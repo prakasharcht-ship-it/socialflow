@@ -1,3 +1,7 @@
+import { inReach, isInLoop, type Branch, type Holds, type Inside, type Placed } from './structure.ts'
+
+export * from './structure.ts'
+
 /** Anything that can be saved and shown in history. */
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
 export type JsonObject = { [key: string]: Json }
@@ -13,12 +17,14 @@ export type RunStatus =
   | 'on hold'
   | 'stopped'
 
-export type StepStatus = 'running' | 'success' | 'filtered' | 'error' | 'retrying' | 'on hold'
+export type StepStatus = 'running' | 'delayed' | 'success' | 'filtered' | 'error' | 'retrying' | 'on hold'
 
 /** One step of a workflow, as saved in a version. */
 export interface StepDefinition {
   /** Never changes, so data from this step keeps working when steps move. */
   key: string
+  /** The branch or loop that this step is in. Missing on the main line. */
+  inside?: Inside
   connector: string
   action: string
   /** The account to use, for steps that need or allow one. */
@@ -62,6 +68,12 @@ export type FieldType =
   | 'secret'
   /** Pictures from an earlier step, or their web addresses. */
   | 'pictures'
+  /** One of your own workflows that can be used as a step. */
+  | 'workflow'
+  /** One box for each thing that the chosen workflow is given. */
+  | 'handOver'
+  /** Never shown. It tells rows of a list apart, whatever their order or name. */
+  | 'id'
 
 /** One box to fill in. The screens draw themselves from this. */
 export interface Field {
@@ -69,6 +81,8 @@ export interface Field {
   label: string
   type: FieldType
   required?: boolean
+  /** The box has to be filled in, but in a run the data in it may turn out to be empty. A single space counts as filled in. */
+  mayTurnOutEmpty?: boolean
   help?: string
   placeholder?: string
   default?: Json
@@ -81,6 +95,8 @@ export interface Field {
   typed?: true
   /** For a list: the boxes in each row. */
   fields?: Field[]
+  /** For a list: what one row is called, such as "rule". */
+  one?: string
 }
 
 export interface Choice {
@@ -119,26 +135,28 @@ export interface AiUse {
   resetsAt: number
 }
 
-/** What the screens may know about a connector. Never any code or secrets. */
 /** For a step that gives one piece of data for each row of a list, under a name that you typed there. */
 export interface Gives {
   /** The keys of the list, and of the boxes with the name and with an example. */
   list: string
   name: string
-  example: string
+  example?: string
 }
 
+/** What the screens may know about a connector. Never any code or secrets. */
 export interface ConnectorInfo {
   key: string
   name: string
   icon: string
   description: string
-  triggers: { key: string; name: string; description: string; kind: TriggerKind; connection: NeedsConnection | null; fields: Field[]; sample: Json }[]
-  actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null }[]
+  triggers: { key: string; name: string; description: string; kind: TriggerKind; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null }[]
+  actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null; holds: Holds | null }[]
   signIns: { key: string; name: string; description: string; fields: Field[]; how: string[]; needsApproval: boolean }[]
 }
 
-export type TriggerKind = 'manual' | 'webhook' | 'clock' | 'check'
+export type TriggerKind = 'manual' | 'webhook' | 'clock' | 'check' | 'call'
+/** The others wait for you or for another workflow, so there is nothing to switch on or off. */
+export const startsByItself = (kind: TriggerKind | undefined): boolean => kind !== 'manual' && kind !== 'call'
 export type NeedsConnection = 'required' | 'optional'
 
 export type ConnectionState = 'ready' | 'needs approval' | 'needs reconnecting'
@@ -226,6 +244,8 @@ export interface Flaw {
   /** The key of the step, "trigger" for what starts it, or null for the workflow as a whole. */
   at: string | null
   text: string
+  /** The step works by itself. Something is missing around it, so it can be tested already. */
+  isAround?: boolean
 }
 
 export interface VersionInfo {
@@ -243,9 +263,11 @@ export interface Folder {
 /** Data to pick from while editing. */
 export interface Example {
   data: Json
-  /** Real data from a test, from the last run or from the clock, or only made up by the connector. */
-  from: 'test' | 'run' | 'clock' | 'made up'
+  /** Real data from a test, from the last run or from the clock, typed by you on purpose, or only made up by the connector. */
+  from: 'test' | 'run' | 'clock' | 'typed' | 'made up'
   at: number | null
+  /** For a loop: what the steps in it get in the first round. */
+  round?: Example
 }
 
 export interface Examples {
@@ -259,9 +281,18 @@ export interface Examples {
 export type StepTest =
   /** Nothing has happened yet. It would really do this, so it needs a yes. */
   | { result: 'asks'; really: string }
-  | { result: 'worked'; input: Json; output: Json; notes: string[]; /** In a real run it waits here for a tap. */ waits: boolean }
+  | { result: 'worked'; input: Json; output: Json; notes: string[]; then: Then | null }
   | { result: 'stops'; input: Json; output: Json; notes: string[]; because: string }
   | { result: 'failed'; input: Json; notes: string[]; message: string; /** Nobody knows whether it arrived. */ unclear: boolean }
+
+/** What a real run would do after this step, if it does not simply go on. */
+export type Then =
+  | { does: 'wait for you' }
+  | { does: 'wait'; until: number }
+  | { does: 'go into'; branch: string }
+  | { does: 'repeat'; items: Json[]; leftOut: number }
+  /** A test never changes what is remembered. */
+  | { does: 'remember' }
 
 export interface RunSummary {
   id: string
@@ -274,11 +305,14 @@ export interface RunSummary {
 }
 
 export interface RunStepDetail {
-  position: number
   key: string
+  /** The how-manieth step of the workflow it is, as the editor counts them. */
+  number: number
+  inside: Inside | null
   connector: string
   action: string
-  status: StepStatus | 'not reached' | 'stopped'
+  /** "not needed" means: it is in a branch that this run did not take. */
+  status: StepStatus | 'not reached' | 'not needed' | 'stopped'
   attempts: number
   input: Json
   output: Json
@@ -286,16 +320,53 @@ export interface RunStepDetail {
   error: string | null
   startedAt: number | null
   finishedAt: number | null
+  /** For a step that holds branches: all of them, and the one that this run took. */
+  branches: (Branch & { taken: boolean })[] | null
+  /** For a step that holds a loop. What happened in a round is loaded when you open it. */
+  rounds: RoundInfo[] | null
+  /** For a step that uses another workflow: the run that it started. */
+  called: { runId: string; workflowName: string } | null
+}
+
+/** One round of a loop. */
+export interface RoundInfo {
+  /** Its name for loading it, such as step3:2. */
+  round: string
+  number: number
+  /** The item, in a few words. */
+  about: string
+  status: StepStatus | 'not reached' | 'stopped'
 }
 
 export interface RunDetail extends RunSummary {
   version: number
   liveVersion: number
+  /** When it goes on by itself. Null while it waits for you or for another run. */
   wakeAt: number | null
   replayOf: string | null
+  /** The run that uses this one as a step. */
+  calledBy: { runId: string; workflowName: string } | null
+  /** The round that it is in, or where it stopped. Empty outside of loops. */
+  round: string
   hold: { why: Hold; connection: { id: string; name: string } | null; review: Review | null } | null
   triggerData: Json
+  /** Everything outside of loops. */
   steps: RunStepDetail[]
+}
+
+/** One of your workflows that another one can use as a step. */
+export interface CallableWorkflow {
+  id: string
+  name: string
+  /** What it is given, with an example of each. */
+  given: { name: string; example: string }[]
+}
+
+/** Something that a workflow remembers from one run to the next. */
+export interface Remembered {
+  name: string
+  value: Json
+  updatedAt: number
 }
 
 /** Follows a path such as trigger.body.items[0].name */
@@ -324,7 +395,27 @@ export function sampleOf({ sample, gives }: { sample: Json; gives?: Gives | null
   const named = list.flatMap((row): [string, Json][] => {
     if (row === null || typeof row !== 'object' || Array.isArray(row)) return []
     const name = String(row[gives!.name] ?? '').trim()
-    return name === '' ? [] : [[name, row[gives!.example] ?? '']]
+    return name === '' ? [] : [[name, gives!.example === undefined ? 'Not known before the next test' : row[gives!.example] || NO_EXAMPLE]]
   })
   return Object.fromEntries(named)
+}
+
+const NO_EXAMPLE = 'No example yet'
+
+/** For a start whose examples you type yourself, next to the names. Null for all others. */
+export function typedExample(start: { sample: Json; gives?: Gives | null | undefined }, input: JsonObject): Example | null {
+  if (start.gives?.example === undefined) return null
+  const data = sampleOf(start, input) as JsonObject
+  return { data, from: Object.values(data).includes(NO_EXAMPLE) ? 'made up' : 'typed', at: null }
+}
+
+/** The examples that count at a place in a workflow. In a loop, that is what the first round gets. */
+export function examplesAt(steps: Placed[], inside: Inside | undefined, before: string | null, found: Record<string, Example>): Record<string, Example> {
+  const here: Record<string, Example> = {}
+  for (const key of ['trigger', ...inReach(steps, inside, before)]) {
+    const example = found[key]
+    if (!example) continue
+    here[key] = (isInLoop(steps, inside, key) && example.round) || example
+  }
+  return here
 }

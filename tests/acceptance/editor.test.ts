@@ -294,7 +294,7 @@ describe('Testing one step', () => {
   it('shows what a filter would stop, and what an approval would show', async () => {
     const id = await world.workflow([filter('step1', 'a', 'is', 'b'), { key: 'step2', connector: 'approval', action: 'ask', input: { text: 'Look at this' } }])
     expect(await test(id, 'step1')).toMatchObject({ result: 'stops' })
-    expect(await test(id, 'step2')).toMatchObject({ result: 'worked', waits: true, output: { approved: true, text: 'Look at this', changed: false } })
+    expect(await test(id, 'step2')).toMatchObject({ result: 'worked', then: { does: 'wait for you' }, output: { approved: true, text: 'Look at this', changed: false } })
     expect(await world.started(id)).toEqual([])
   })
 

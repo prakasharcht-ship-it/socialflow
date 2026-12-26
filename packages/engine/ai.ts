@@ -1,6 +1,6 @@
 import { StepError, type AskAi, type Question } from '#connector-kit'
 import type { AiUse } from '#shared'
-import type { EngineDeps } from './runs.ts'
+import type { EngineDeps } from './start.ts'
 
 /** Sends a request to a model on Cloudflare. Tests put a stand-in here. */
 export type RunModel = (model: string, input: Record<string, unknown>) => Promise<unknown>

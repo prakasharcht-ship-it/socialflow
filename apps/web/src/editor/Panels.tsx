@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { ConnectorInfo, Example, Folder, Json, RunSummary, VersionInfo, WorkflowDetail } from '#shared'
+import type { ConnectorInfo, Example, Folder, Json, Remembered, RunSummary, VersionInfo, WorkflowDetail } from '#shared'
 import { api, go, reasons, unsaved, useLoad, when } from '../lib.ts'
-import { Link, Loading, Problems, statusLabel, tone } from '../parts.tsx'
+import { Data, Link, Loading, Problems, statusLabel, tone } from '../parts.tsx'
 import { Items, TypedStart, type TriggerInfo } from './StartPart.tsx'
 
 /** Starts the published version right now. */
@@ -30,9 +30,10 @@ export function RunNow({ workflow, info, example, changed }: { workflow: Workflo
       <p>
         Every step is done for real{changed ? `, by version ${workflow.version}. Your changes only count after you publish them.` : '.'}
         {info.kind === 'clock' && ' It runs as if the time had come.'}
+        {info.kind === 'call' && ' You play the other workflow, and type what this one is given.'}
       </p>
       {info.kind === 'check' && <Items trigger={workflow.live!.trigger} chosen={item} verb="Start with this one" onChoose={setItem} />}
-      {info.kind === 'webhook' || info.kind === 'manual' ? (
+      {info.kind === 'webhook' || info.kind === 'manual' || info.kind === 'call' ? (
         <TypedStart kind={info.kind} start={example.data} actions={(data) => button(data, data !== undefined)} />
       ) : info.kind === 'clock' ? (
         // The server fills in the time itself.
@@ -147,10 +148,49 @@ export function Settings({ workflow, onReload }: { workflow: WorkflowDetail; onR
         </form>
       )}
       {problems.length > 0 && <Problems list={problems} />}
+      <Memory workflowId={workflow.id} />
       <button className="danger fit" onClick={remove}>
         Delete this workflow
       </button>
     </div>
+  )
+}
+
+/** What the workflow remembers from one run to the next. */
+function Memory({ workflowId }: { workflowId: string }) {
+  const { data, reload } = useLoad<Remembered[]>(`/workflows/${workflowId}/storage`)
+  const [problems, setProblems] = useState<string[]>([])
+  if (!data?.length) return null
+  const forget = (name: string) => {
+    if (!confirm(`Forget “${name}”? The next run starts without it.`)) return
+    api('POST', `/workflows/${workflowId}/storage/forget`, { name }).then(reload, (error: unknown) => setProblems(reasons(error)))
+  }
+  return (
+    <section className="field">
+      <h3>What it remembers</h3>
+      <ul className="rows">
+        {data.map(({ name, value, updatedAt }) => (
+          <li key={name} className="version">
+            <div className="row-main">
+              <span className="row-title">{name}</span>
+              {value !== null && typeof value === 'object' ? (
+                <details>
+                  <summary>{Array.isArray(value) ? `A list with ${value.length} ${value.length === 1 ? 'item' : 'items'}` : 'Several values'}</summary>
+                  <Data value={value} />
+                </details>
+              ) : (
+                <Data value={value} />
+              )}
+              <span className="row-detail">Saved {when(updatedAt)}</span>
+            </div>
+            <button className="small" onClick={() => forget(name)}>
+              Forget
+            </button>
+          </li>
+        ))}
+      </ul>
+      {problems.length > 0 && <Problems list={problems} />}
+    </section>
   )
 }
 

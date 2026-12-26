@@ -1,9 +1,17 @@
 import { connectors } from '#connectors'
 import { CUT_OFF, CUT_OFF_AFTER, checkSaved, findAction, findTrigger, onPublish, switchOff, switchOn, usedPaths, type EngineDeps } from '#engine'
 import {
+  branchesOf,
+  DEEPEST,
   EVERY,
+  groupsAround,
+  inReach,
+  sampleOf,
   USUAL_EVERY,
+  within,
+  type CallableWorkflow,
   type Flaw,
+  type Inside,
   type JsonObject,
   type RunStatus,
   type StepDefinition,
@@ -19,9 +27,9 @@ import { newToken } from './token.ts'
 
 const MAX_STEPS = 50
 
-/** Everything that has to be put right before this can run. An empty list means: ready. */
-export async function checkDefinition(deps: EngineDeps, ownerId: string, definition: WorkflowDefinition): Promise<Flaw[]> {
-  return [...findFlaws(definition), ...(await checkAccounts(deps, ownerId, definition))]
+/** Everything that has to be put right before this can run. An empty list means: ready. The id is null for a new workflow. */
+export async function checkDefinition(deps: EngineDeps, ownerId: string, id: string | null, definition: WorkflowDefinition): Promise<Flaw[]> {
+  return [...findFlaws(definition), ...(await checkAccounts(deps, ownerId, definition)), ...(await checkCalls(deps, ownerId, id, definition))]
 }
 
 function findFlaws({ trigger, steps }: WorkflowDefinition): Flaw[] {
@@ -32,11 +40,63 @@ function findFlaws({ trigger, steps }: WorkflowDefinition): Flaw[] {
     if (!action) return say('Choose what this step does.')
     checkSaved(action.fields, step.input).forEach(say)
     action.problems?.(step.input).forEach(say)
-    const known = ['trigger', ...steps.slice(0, i).map((s) => s.key)]
-    const early = [...new Set(usedPaths(step.input))].filter((path) => !known.includes(path.split(/[.[]/)[0]!.trim()))
-    return early.forEach((path) => say(`{{${path}}} is not available here. A step can only use data from the start or from steps above it.`))
+
+    const names = branchesOf(action.holds, step.input).map((branch) => branch.name.toLowerCase())
+    if (new Set(names).size < names.length) say('Give every branch a name of its own.')
+    if (action.holds && within(steps, step.key).length === 0) flaws.push({ at: step.key, text: 'Put at least one step into it.', isAround: true })
+    const holder = step.inside && steps.find((s) => s.key === step.inside!.step)
+    if (holder && !branchesOf(findAction(connectors, holder.connector, holder.action)?.holds, holder.input).some((branch) => branch.key === step.inside!.branch)) {
+      say('The branch that this step was in is gone. Move the step or delete it.')
+    }
+    if (groupsAround(steps, step.inside).length > DEEPEST) say(`Branches and loops can be in each other ${DEEPEST} times at most.`)
+
+    const known = ['trigger', ...inReach(steps, step.inside, step.key)]
+    for (const path of new Set(usedPaths(step.input))) {
+      const key = path.split(/[.[]/)[0]!.trim()
+      if (known.includes(key)) continue
+      const isAbove = steps.slice(0, i).some((s) => s.key === key)
+      say(
+        isAbove
+          ? `{{${path}}} is not available here, because that step is in another branch or in a loop. After a loop, use the results of the loop itself.`
+          : `{{${path}}} is not available here. A step can only use data from the start or from steps above it.`,
+      )
+    }
   })
   return flaws
+}
+
+/** Whether the workflows that are used as a step can be used that way. */
+async function checkCalls(deps: EngineDeps, ownerId: string, id: string | null, { steps }: WorkflowDefinition): Promise<Flaw[]> {
+  const calls = steps.flatMap((step) => {
+    const field = findAction(connectors, step.connector, step.action)?.fields.find((f) => f.type === 'workflow')
+    const workflow = field && step.input[field.key]
+    return typeof workflow === 'string' && workflow !== '' ? [{ at: step.key, workflow }] : []
+  })
+  if (calls.length === 0) return []
+  const callable = await listCallable(deps, ownerId)
+  return calls.flatMap(({ at, workflow }) => {
+    if (workflow === id) return [{ at, text: 'A workflow can not use itself, because it would never end.' }]
+    return callable.some((w) => w.id === workflow) ? [] : [{ at, text: 'The workflow that this step uses was deleted, is not published, or does not start with “When another workflow uses this one”.' }]
+  })
+}
+
+/** The published workflows that start when another one uses them as a step. */
+export async function listCallable({ db }: EngineDeps, ownerId: string): Promise<CallableWorkflow[]> {
+  const starts = connectors.flatMap((c) => Object.entries(c.triggers).flatMap(([key, trigger]) => (trigger.kind === 'call' ? [{ connector: c.key, key, trigger }] : [])))
+  const { results } = await db
+    .prepare(
+      `SELECT w.id, w.name, v.definition ->> '$.trigger.trigger' AS part, v.definition ->> '$.trigger.connector' AS connector, v.definition -> '$.trigger.input' AS input
+       FROM workflows w JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
+       WHERE w.owner_id = ? AND connector IN (SELECT value FROM json_each(?)) ORDER BY w.name COLLATE NOCASE`,
+    )
+    .bind(ownerId, JSON.stringify(starts.map((start) => start.connector)))
+    .all<{ id: string; name: string; part: string; connector: string; input: string }>()
+  return results.flatMap(({ id, name, part, connector, input }) => {
+    const start = starts.find((s) => s.connector === connector && s.key === part)
+    if (!start) return []
+    const given = sampleOf(start.trigger, JSON.parse(input) as JsonObject) as JsonObject
+    return [{ id, name, given: Object.entries(given).map(([key, example]) => ({ name: key, example: String(example) })) }]
+  })
 }
 
 export function checkTrigger({ connector, trigger, every, input }: TriggerDefinition): Flaw[] {
@@ -72,10 +132,18 @@ export function readDefinition(given: unknown): WorkflowDefinition | null {
     const step = asObject(value)
     const key = word(step['key'])
     if (!/^step\d{1,4}$/.test(key) || steps.some((s) => s.key === key)) return null
+    const inside = readInside(step['inside'])
+    // What holds a step always comes before it, so nothing can be inside of itself.
+    if (inside && !steps.some((s) => s.key === inside.step)) return null
     const [connector, action, input] = [word(step['connector']), word(step['action']), asObject(step['input'])]
-    steps.push({ key, connector, action, ...connectionOf(step), input: findAction(connectors, connector, action)?.hide?.(input) ?? input })
+    steps.push({ key, ...(inside ? { inside } : {}), connector, action, ...connectionOf(step), input: findAction(connectors, connector, action)?.hide?.(input) ?? input })
   }
   return { trigger: readTrigger(trigger), steps }
+}
+
+function readInside(given: unknown): Inside | null {
+  const { step, branch } = asObject(given)
+  return typeof step === 'string' && typeof branch === 'string' ? { step, branch: branch.slice(0, 40) } : null
 }
 
 export function readTrigger(given: unknown): TriggerDefinition {
@@ -152,7 +220,7 @@ export async function publish(deps: EngineDeps, ownerId: string, id: string, rev
   if (row === null) return null
   if (row.draft === null) return { problems: ['There is nothing new to publish.'] }
   const definition = JSON.parse(row.draft) as WorkflowDefinition
-  const flaws = await checkDefinition(deps, ownerId, definition)
+  const flaws = await checkDefinition(deps, ownerId, id, definition)
   if (flaws.length > 0) return { problems: inWords(flaws, definition) }
 
   const before = row.definition === null ? null : (JSON.parse(row.definition) as WorkflowDefinition).trigger
@@ -297,7 +365,7 @@ export async function getWorkflow(deps: EngineDeps, ownerId: string, id: string,
     live,
     draft,
     revision: row.revision,
-    problems: await checkDefinition(deps, ownerId, (draft ?? live)!),
+    problems: await checkDefinition(deps, ownerId, id, (draft ?? live)!),
     webhookUrl: `${origin}/hooks/${row.webhook_token}`,
     status: { nextAt: row.next_at, checkedAt: row.checked_at, found: row.found, problem: cutOff ? CUT_OFF : row.problem, held: row.held },
   }
@@ -319,8 +387,16 @@ export async function newWebhookAddress({ db, now }: EngineDeps, ownerId: string
   return changed !== null
 }
 
-/** Also deletes its versions, runs and history. */
-export async function deleteWorkflow({ db, now }: EngineDeps, ownerId: string, id: string): Promise<boolean> {
+/** Also deletes its versions, runs and history. Refuses while another workflow uses it as a step. */
+export async function deleteWorkflow({ db, now }: EngineDeps, ownerId: string, id: string): Promise<boolean | { problems: string[] }> {
+  const { results } = await db
+    .prepare(
+      `SELECT w.name FROM workflows w JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
+       WHERE w.owner_id = ? AND w.id <> ? AND EXISTS (SELECT 1 FROM json_tree(v.definition, '$.steps') t WHERE t.atom = ?)`,
+    )
+    .bind(ownerId, id, id)
+    .all<{ name: string }>()
+  if (results.length > 0) return { problems: [`Still used as a step in ${results.map(({ name }) => `“${name}”`).join(', ')}. Take it out there first.`] }
   const gone = await db.prepare('DELETE FROM workflows WHERE id = ? AND owner_id = ? RETURNING id').bind(id, ownerId).first()
   if (gone !== null) await audit(db, ownerId, 'deleted', id, now()).run()
   return gone !== null

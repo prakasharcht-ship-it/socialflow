@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Field } from '#shared'
+import type { Field, Json } from '#shared'
 import httpRequest from '../../connectors/http-request/index.ts'
 import filterConnector from '../../connectors/filter/index.ts'
 import { checkSaved, fill } from '../../packages/engine/fill.ts'
@@ -84,7 +84,7 @@ describe('Filling in data', () => {
 })
 
 describe('Filter', () => {
-  const says = async (value: string | number | boolean | null, test: string, compare = '') => {
+  const says = async (value: Json, test: string, compare = '') => {
     const result = await filterConnector.actions['onlyIf']!.run({ match: 'all', rules: [{ value, test, compare }] }, { request, requestKey: '' } as never)
     return result.do === 'next'
   }
@@ -92,7 +92,16 @@ describe('Filter', () => {
     ['Chennai', 'is', 'chennai ', true], ['a', 'isNot', 'b', true], ['Hello World', 'contains', 'WORLD', true], ['Hello', 'lacks', 'x', true],
     ['Hello', 'starts', 'he', true], [12, 'more', '9', true], ['12', 'less', '9', false], ['abc', 'more', '1', false], [null, 'less', '5', false],
     ['', 'empty', '', true], [null, 'exists', '', false], [0, 'exists', '', true], ['x', 'unknown-test', '', false],
+    ['1,200', 'more', '1000', true], ['3,5', 'more', '1', false],
   ])('%s %s %s → %s', async (value, test, compare, expected) => expect(await says(value, test, compare)).toBe(expected))
+
+  it.each([['more', '3', true], ['more', '4', false], ['less', '5', true], ['is', '4', true], ['is', '3', false], ['isNot', '3', true], ['exists', '', true], ['empty', '', false], ['contains', 'plan', true]])(
+    'four pictures: %s %s → %s',
+    async (test, compare, expected) => expect(await says(['plan', 'section', 'view', 'model'], test, compare)).toBe(expected),
+  )
+  it('an empty list is empty', async () => {
+    expect([await says([], 'empty'), await says([], 'exists'), await says([], 'less', '1')]).toEqual([true, false, true])
+  })
 })
 
 describe('Keys and passwords', () => {

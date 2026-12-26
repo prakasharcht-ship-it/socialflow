@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { Attention, ConnectorInfo, Folder, TriggerKind, WorkflowDefinition, WorkflowSummary } from '#shared'
+import { startsByItself, type Attention, type ConnectorInfo, type Folder, type TriggerKind, type WorkflowDefinition, type WorkflowSummary } from '#shared'
 import { appsOf } from '../editor/Panels.tsx'
 import { api, go, reasons, upcoming, useConnectors, useLoad, when } from '../lib.ts'
 import { Link, Loading, Problem, Problems, statusLabel, tone } from '../parts.tsx'
@@ -101,7 +101,7 @@ function Row({ workflow, connectors }: { workflow: WorkflowSummary; connectors: 
           )}
         </span>
       </span>
-      <Beam apps={apps} state={workflow.isOn || (kind === 'manual' && workflow.published) ? 'on' : workflow.published ? 'off' : 'draft'} />
+      <Beam apps={apps} state={(startsByItself(kind) ? workflow.isOn : workflow.published) ? 'on' : workflow.published ? 'off' : 'draft'} />
     </Link>
   )
 }
@@ -220,6 +220,7 @@ function Beginnings() {
 function howItStarts({ isOn, nextAt, published }: WorkflowSummary, kind: TriggerKind | undefined, name: string): string {
   if (!published) return 'Not published yet'
   if (kind === 'manual') return 'Starts when you press Run now'
+  if (kind === 'call') return 'Runs when another workflow uses it'
   if (!isOn) return `Off, starts with ${name}`
   if (nextAt !== null && kind === 'clock') return `On, runs next ${upcoming(nextAt)}`
   if (nextAt !== null && kind === 'check') return `On, looks for new items next ${upcoming(nextAt)}`

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { minuteTick } from '#engine'
 import type { TriggerDefinition } from '#shared'
 import { switchWorkflow } from '../../apps/api/workflows.ts'
-import { nextTime, type Rule } from '../../connectors/schedule/times.ts'
+import { nextTime, type Rule } from '#connector-kit'
 import { http, MINUTE, World } from '../helpers.ts'
 
 let world: World

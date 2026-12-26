@@ -92,13 +92,14 @@ export default defineConnector({
       },
       slow: true,
       choices: { channel: (_input, request) => readChannels(request) },
-      find: async (input, { request, since }) => {
+      find: async (input, { request, since, others }) => {
         const channel = await readChannel(request, text(input, 'channel'))
         const start = new Date(since - CLOCK_DIFFERENCE_MS).toISOString()
         const data = await look(request, POSTS, {
           input: { organizationId: channel['organizationId']!, filter: { channelIds: [text(input, 'channel')], createdAt: { start } }, sort: [{ field: 'createdAt', direction: 'desc' }] },
         })
-        const found = nodes(data['posts']).find((post) => sameText(text(post, 'text'), text(input, 'text')) && list(post['assets']).length === pictures(input, 'pictures').length)
+        const known = others.map((other) => (other as JsonObject | null)?.['id'])
+        const found = nodes(data['posts']).find((post) => !known.includes(text(post, 'id')) && sameText(text(post, 'text'), text(input, 'text')) && list(post['assets']).length === pictures(input, 'pictures').length)
         if (found) return outputOf(found)
         if (((data['posts'] as JsonObject)['pageInfo'] as JsonObject | undefined)?.['hasNextPage'] === true) {
           throw new StepError('permanent', 'There are too many new posts in Buffer to find out if this one is among them.')

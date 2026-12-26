@@ -451,3 +451,37 @@ describe('The AI', () => {
     expect(await go()).toMatchObject({ status, message: expect.stringContaining(words) })
   })
 })
+
+describe('Posting every picture by itself, with the same words', () => {
+  const each = async () => {
+    const list = ['1', '2', '3'].map((n) => ({ url: `https://pictures.example.com/${n}.jpg`, alt: `Picture ${n}` }))
+    const id = await world.workflow([
+      { key: 'step1', connector: 'loop', action: 'each', input: { list: '{{trigger.body.pictures}}' } },
+      { key: 'step2', inside: { step: 'step1', branch: 'each' }, connector: 'buffer', action: 'createPost', input: { channel: 'chan-li', text: 'The same words', pictures: '{{step1.item}}', when: 'next' }, connection: accounts.buffer },
+    ])
+    return world.start(id, { body: { pictures: list } })
+  }
+  const posted = () => buffer.posts.map((post) => post.sent.assets[0].image.metadata.altText)
+
+  it('does not take the post of an earlier round for the one that never arrived', async () => {
+    let creates = 0
+    buffer.beforeCreate = () => (++creates === 2 ? { status: 502 } : null)
+    const run = await each()
+    await world.work()
+    expect(await world.run(run)).toMatchObject({ status: 'retrying', round: 'step1:2' })
+    await world.pass(3)
+    expect(await world.status(run)).toBe('success')
+    expect(posted()).toEqual(['Picture 1', 'Picture 2', 'Picture 3'])
+  })
+
+  it('finds the post that did arrive, and does not post it twice', async () => {
+    let creates = 0
+    buffer.afterCreate = () => (++creates === 2 ? { status: 502 } : null)
+    const run = await each()
+    await world.work()
+    expect(await world.status(run)).toBe('retrying')
+    await world.pass(3)
+    expect(await world.status(run)).toBe('success')
+    expect(posted()).toEqual(['Picture 1', 'Picture 2', 'Picture 3'])
+  })
+})

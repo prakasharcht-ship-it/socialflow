@@ -38,6 +38,9 @@ export function fill(fields: Field[], saved: JsonObject, data: JsonObject): Fill
     }
     if (field.type === 'json') return fillDeep(parseJson(value))
     if (field.type === 'yesNo') return value === true || value === 'true'
+    if (field.type === 'id' || field.type === 'workflow') return value
+    // Its boxes are not known here, and all of them hold text.
+    if (field.type === 'handOver') return isGroup(value) ? Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, typeof inner === 'string' ? fillText(inner) : inner])) : {}
     if (typeof value !== 'string') return value
     if (field.type === 'url') return fillAddress(value)
     if (field.type === 'number') {
@@ -67,11 +70,12 @@ export function fill(fields: Field[], saved: JsonObject, data: JsonObject): Fill
   function fillDeep(value: Json): Json {
     if (typeof value === 'string') return fillText(value)
     if (Array.isArray(value)) return value.map(fillDeep)
-    if (value === null || typeof value !== 'object') return value
-    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, fillDeep(inner)]))
+    return isGroup(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, fillDeep(inner)])) : value
   }
 
   function find(path: string): Json {
+    // A step in a branch that this run did not take. That is as it should be.
+    if (!Object.hasOwn(data, path.split(/[.[]/)[0]!.trim())) return null
     const found = lookUp(data, path)
     if (found === undefined) {
       notes.add(`Nothing was found for {{${path}}}, so it was left empty.`)
@@ -94,7 +98,7 @@ export function checkSaved(fields: Field[], saved: JsonObject, where = ''): stri
   for (const field of fields) {
     if (!isShown(field, fields, saved)) continue
     const value = saved[field.key] ?? field.default ?? null
-    if (field.required && isEmpty(value)) problems.push(`${where}“${field.label}” is empty.`)
+    if (field.required ? isEmpty(value) : field.mayTurnOutEmpty && (value === null || value === '')) problems.push(`${where}“${field.label}” is empty.`)
     if (field.type === 'dropdown' && !field.live && !isEmpty(value) && !field.options?.some((o) => o.value === value)) {
       problems.push(`${where}“${field.label}” has a choice that does not exist.`)
     }
@@ -119,7 +123,11 @@ function parseJson(value: Json): Json {
 
 function asRows(value: Json): JsonObject[] {
   if (!Array.isArray(value)) return []
-  return value.filter((row): row is JsonObject => row !== null && typeof row === 'object' && !Array.isArray(row))
+  return value.filter(isGroup)
+}
+
+function isGroup(value: Json): value is JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function asText(value: Json): string {

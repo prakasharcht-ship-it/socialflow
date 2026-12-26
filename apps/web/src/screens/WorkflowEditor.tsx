@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { USUAL_EVERY, sampleOf, type ConnectorInfo, type Examples, type Json, type JsonObject, type StepDefinition, type WorkflowDetail } from '#shared'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { branchesOf, examplesAt, isInLoop, sampleOf, startsByItself, typedExample, USUAL_EVERY, within, type ConnectorInfo, type Example, type Examples, type Json, type JsonObject, type StepDefinition, type WorkflowDefinition, type WorkflowDetail } from '#shared'
 import { useAccounts, type Accounts } from '../ConnectionForm.tsx'
 import { Chooser } from '../editor/Chooser.tsx'
-import { DataContext, DataList, withNames, type Pickable, type Source } from '../editor/data.tsx'
+import { withNames, type Source } from '../editor/data.tsx'
 import { Drawing, type Bay } from '../editor/Drawing.tsx'
+import { Head, Held } from '../editor/Head.tsx'
 import { LastRuns, RunNow, Settings, Versions } from '../editor/Panels.tsx'
+import { copyOf, lineName, linesFor, lostIn, moveTo, partOf, putAt, readPart, siblings, tidy, without, type BranchesOf } from '../editor/places.ts'
+import { Sheet } from '../editor/Sheet.tsx'
 import { StartExample, StartSettings } from '../editor/StartPart.tsx'
 import { StepSettings, TryStep, type ActionInfo } from '../editor/StepPart.tsx'
 import { useDraft } from '../editor/useDraft.ts'
 import { startValues } from '../Fields.tsx'
-import { api, clock, look, reasons, upcoming, useConnectors, useLoad, usePath, useWide, when } from '../lib.ts'
+import { api, look, reasons, upcoming, useConnectors, useLoad, usePath, useWide } from '../lib.ts'
 import { Link, Loading, Problem, Problems } from '../parts.tsx'
 
 export function WorkflowEditor({ id }: { id: string }) {
@@ -45,22 +48,39 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
   const start = starter?.triggers.find((t) => t.key === trigger.trigger)
   const kind = connectors.find((c) => c.key === workflow.live?.trigger.connector)?.triggers.find((t) => t.key === workflow.live?.trigger.trigger)
 
+  const actionOf = (step: StepDefinition) => connectors.find((c) => c.key === step.connector)?.actions.find((a) => a.key === step.action)
+  const branches: BranchesOf = (step) => branchesOf(actionOf(step)?.holds, step.input)
+
   // ---- What each part gives to the next ones
-  const sources = useMemo((): Source[] => {
+  const everything = useMemo((): Source[] => {
     const parts = steps.map((step, i) => {
-      const connector = connectors.find((c) => c.key === step.connector)
-      const action = connector?.actions.find((a) => a.key === step.action)
-      return { key: step.key, mark: String(i + 1), app: connector?.name ?? 'Not chosen yet', sample: action && sampleOf(action, step.input), gives: action?.gives }
+      const action = actionOf(step)
+      return { key: step.key, mark: String(i + 1), app: connectors.find((c) => c.key === step.connector)?.name ?? 'Not chosen yet', sample: action && sampleOf(action, step.input), gives: action?.gives }
     })
-    return [{ key: 'trigger', mark: 'Start', app: starter?.name ?? 'Not chosen yet', sample: start?.sample, gives: null }, ...parts].map(({ sample = null, gives, ...part }) => {
+    const typed = start && typedExample(start, trigger.input)
+    const first = { key: 'trigger', mark: 'Start', app: starter?.name ?? 'Not chosen yet', sample: start?.sample, gives: null }
+    return [first, ...parts].map(({ sample = null, gives, ...part }) => {
+      if (typed && part.key === 'trigger') return { ...part, example: typed }
       const real = examples.data?.found[part.key]
-      if (!real || real.from === 'made up') return { ...part, example: { data: real && !gives ? real.data : sample, from: 'made up', at: null } }
+      if (!real || real.from === 'made up') return { ...part, example: { ...real, data: real && !gives ? real.data : sample, from: 'made up', at: null } }
       return { ...part, example: gives ? { ...real, data: withNew(real.data, sample) } : real }
     })
-  }, [steps, connectors, starter, start, examples.data])
+  }, [trigger, steps, connectors, starter, start, examples.data])
 
-  // Another app in the same place has other data.
-  const shape = [trigger, ...steps].map((part) => `${part.connector}/${'trigger' in part ? part.trigger : part.action}`).join()
+  /** The parts whose data can be used at a place. In a loop, they show what the first round gets. */
+  const sourcesAt = (inside: StepDefinition['inside'], before: string | null): Source[] => {
+    const here = examplesAt(steps, inside, before, Object.fromEntries(everything.map((source): [string, Example] => [source.key, source.example])))
+    const list = everything.flatMap((source) => (here[source.key] ? [{ ...source, example: here[source.key]! }] : []))
+    // In a loop, the item is what you need most.
+    const isLoop = (source: Source) => isInLoop(steps, inside, source.key)
+    return [...list.filter(isLoop).reverse(), ...list.filter((source) => !isLoop(source))]
+  }
+
+  // Another app in the same place has other data. What a loop goes through and what another workflow gives depends on the settings too.
+  const shape = [
+    `${trigger.connector}/${trigger.trigger}`,
+    ...steps.map((step) => `${step.connector}/${step.action}${branches(step).length > 0 || actionOf(step)?.fields.some((field) => field.type === 'workflow') ? JSON.stringify(step.input) : ''}`),
+  ].join()
   const loadedShape = useRef(shape)
   useEffect(() => {
     if (draft.saving || loadedShape.current === shape) return
@@ -74,10 +94,20 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
   const toggle = (part: string) => (part === open ? close() : (setNotice(undefined), show(part)))
 
   // ---- Changing the steps
-  const setSteps = (next: StepDefinition[]) => draft.change({ trigger, steps: next })
-  const newKey = () => {
+  const setSteps = (next: StepDefinition[]) => draft.change({ trigger, steps: tidy(next, branches) })
+  /** Names for new steps that were never used before. */
+  const newKeys = () => {
     const used = [...steps, ...(workflow.live?.steps ?? [])].map((s) => s.key).concat(Object.keys(examples.data?.found ?? {}))
-    return `step${Math.max(0, ...used.map((key) => Number(/^step(\d+)$/.exec(key)?.[1] ?? 0))) + 1}`
+    let last = Math.max(0, ...used.map((key) => Number(/^step(\d+)$/.exec(key)?.[1] ?? 0)))
+    return () => `step${++last}`
+  }
+  /** Other settings can take a branch away, and the steps in it with it. */
+  const setStep = (next: StepDefinition) => {
+    const changed = steps.map((old) => (old.key === next.key ? next : old))
+    const lost = lostIn(changed, branches).filter((step) => !lostIn(steps, branches).includes(step))
+    if (lost.length > 0 && !confirm(`This also deletes ${lost.length === 1 ? 'the step' : `the ${lost.length} steps`} in there. Go on?`)) return false
+    setSteps(changed.filter((step) => !lost.includes(step)))
+    return true
   }
   const onlyAccount = (connector: ConnectorInfo, needs: string | null) => {
     const mine = accounts?.connections.filter((c) => c.connector === connector.key) ?? []
@@ -90,10 +120,6 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
     ...onlyAccount(connector, action.connection),
     input: startValues(action.fields),
   })
-  const putAt = (at: number, step: StepDefinition) => {
-    setSteps([...steps.slice(0, at), step, ...steps.slice(at)])
-    look(`?part=${step.key}`)
-  }
 
   // ---- Everything that talks to the server
   const act = async (work: () => Promise<void>) => {
@@ -115,7 +141,7 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
     act(async () => {
       if (!(await draft.save())) return
       const { version } = await api<{ version: number }>('POST', `/workflows/${workflow.id}/publish`, { revision: draft.revision() })
-      const off = !workflow.isOn && start?.kind !== 'manual'
+      const off = !workflow.isOn && startsByItself(start?.kind)
       setNotice({ text: off ? `Version ${version} is published. It is still off.` : `Version ${version} is published and runs from now on.`, ...(off ? { action: { label: 'Switch it on', do: () => void act(async () => void (await post('switch', { on: true }))) } } : {}) })
     })
   const throwAway = () => {
@@ -135,13 +161,17 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
     })
 
   // ---- The part that is open
-  const missingAt = (key: string) => draft.problems.filter((flaw) => flaw.at === key).map((flaw) => flaw.text)
-  const bays: Bay[] = sources.map(({ key, mark, app }, i) => {
-    const step = steps[i - 1]
-    const what = i === 0 ? start?.name : connectors.find((c) => c.key === step?.connector)?.actions.find((a) => a.key === step?.action)?.name
-    return { key, mark, app, what: what ?? 'Choose what starts it', finished: missingAt(key).length === 0 }
+  const kindOf = (definition: WorkflowDefinition, key: string) => {
+    const step = definition.steps.find((s) => s.key === key)
+    return key === 'trigger' ? `${definition.trigger.connector} ${definition.trigger.trigger}` : `${step?.connector} ${step?.action}`
+  }
+  // What was missing in something else that you chose before does not count any more.
+  const missingAt = (key: string) => (kindOf(draft.checked, key) === kindOf(draft.definition, key) ? draft.problems.filter((flaw) => flaw.at === key) : [])
+  const bays: Bay[] = everything.map(({ key, mark, app }, i) => {
+    const what = i === 0 ? (start?.name ?? 'Choose what starts it') : (actionOf(steps[i - 1]!)?.name ?? 'Choose what it does')
+    return { key, mark, app, what, finished: missingAt(key).length === 0 }
   })
-  const position = steps.findIndex((s) => s.key === open)
+  const numberOf = (step: StepDefinition) => steps.indexOf(step) + 1
 
   const panel = (): { title: ReactNode; about?: string; tools?: ReactNode; sources?: Source[]; left: ReactNode; right?: ReactNode } | null => {
     if (open === 'trigger' && starter && start) {
@@ -156,7 +186,7 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
         left: (
           <>
             <StartSettings connector={starter} info={start} trigger={trigger} accounts={accounts} onReloadAccounts={onReloadAccounts} onChange={(next) => draft.change({ trigger: next, steps })} />
-            <Missing list={missingAt('trigger')} sources={sources} />
+            <Missing list={missingAt('trigger').map((flaw) => flaw.text)} sources={everything} />
           </>
         ),
         right: (
@@ -165,7 +195,7 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
             workflow={workflow}
             info={start}
             trigger={trigger}
-            example={sources[0]!.example}
+            example={everything[0]!.example}
             listening={examples.data?.listening ?? false}
             save={draft.save}
             onReload={examples.reload}
@@ -190,12 +220,54 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
         ),
       }
     }
-    const adding = /^add(\d+)$/.exec(open)
-    if (adding) {
-      const at = Math.min(Number(adding[1]), steps.length)
+    const place = readPart(open, steps)
+    if (place) {
+      const holder = steps.find((step) => step.key === place.inside?.step)
+      const branch = holder && branches(holder).find((b) => b.key === place.inside!.branch)
+      const next = steps.find((step) => step.key === place.before)
       return {
-        title: at === steps.length ? 'What happens next?' : `What happens before step ${at + 1}?`,
-        left: <Chooser connectors={connectors} parts={(c) => c.actions} onPick={(connector, action) => putAt(at, makeStep(newKey(), connector, action))} />,
+        title: next ? `What happens before step ${numberOf(next)}?` : branch ? `${lineName(branch)}: what happens ${siblings(steps, { key: '', inside: place.inside } as StepDefinition).length > 0 ? 'next' : 'first'}?` : 'What happens next?',
+        left: (
+          <Chooser
+            connectors={connectors}
+            parts={(c) => c.actions}
+            onPick={(connector, action) => {
+              const step = makeStep(newKeys()(), connector, action)
+              setSteps(putAt(steps, place, [step], branches))
+              look(`?part=${step.key}`)
+            }}
+          />
+        ),
+      }
+    }
+    const moving = steps.find((step) => open === `move-${step.key}`)
+    if (moving) {
+      return {
+        title: `Where should step ${numberOf(moving)} go?`,
+        about: 'It goes to the end of what is there. After that, you can move it earlier.',
+        left: (
+          <ul className="choices beginnings">
+            {linesFor(steps, moving, branches).map(({ inside, mark, name }) => {
+              const there = steps.filter((step) => step.inside?.step === inside?.step && step.inside?.branch === inside?.branch)
+              return (
+                <li key={partOf({ inside, before: null })}>
+                  <button
+                    className="choice"
+                    onClick={() => {
+                      setSteps(moveTo(steps, moving.key, { inside, before: null }, branches))
+                      show(moving.key)
+                    }}
+                  >
+                    <b>
+                      {mark && <span className="mark">{mark}</span>} {name}
+                    </b>
+                    <span className="help">{there.length === 0 ? 'Nothing is there yet.' : `After ${there.map((step) => `${numberOf(step)} ${connectors.find((c) => c.key === step.connector)?.name}`).at(-1)}`}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        ),
       }
     }
     const change = /^change-(step\d+)$/.exec(open)
@@ -207,8 +279,8 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
             connectors={connectors}
             parts={(c) => c.actions}
             onPick={(connector, action) => {
-              setSteps(steps.map((old) => (old.key === change[1] ? makeStep(old.key, connector, action) : old)))
-              look(`?part=${change[1]}`)
+              const old = steps.find((step) => step.key === change[1])!
+              if (setStep({ ...makeStep(old.key, connector, action), ...(old.inside ? { inside: old.inside } : {}) })) look(`?part=${old.key}`)
             }}
           />
         ),
@@ -216,60 +288,73 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
     }
     if (open === 'run' && workflow.live && kind) {
       const same = workflow.live.trigger.connector === trigger.connector && workflow.live.trigger.trigger === trigger.trigger
-      return { title: 'Run now', left: <RunNow workflow={workflow} info={kind} example={same ? sources[0]!.example : { data: kind.sample, from: 'made up', at: null }} changed={draft.changed} /> }
+      return { title: 'Run now', left: <RunNow workflow={workflow} info={kind} example={same ? everything[0]!.example : { data: kind.sample, from: 'made up', at: null }} changed={draft.changed} /> }
     }
     if (open === 'versions') return { title: 'Versions', left: <Versions workflow={workflow} connectors={connectors} changed={draft.changed} onOpen={openVersion} /> }
     if (open === 'settings') return { title: 'Settings', left: <Settings workflow={workflow} onReload={reload} /> }
 
-    const step = steps[position]
+    const step = steps.find((s) => s.key === open)
     if (!step) return null
     const connector = connectors.find((c) => c.key === step.connector)
-    const action = connector?.actions.find((a) => a.key === step.action)
-    const earlier = sources.slice(0, position + 1)
-    const move = (to: number) => {
-      const next = steps.slice()
-      next.splice(to, 0, ...next.splice(position, 1))
-      setSteps(next)
-    }
+    const action = actionOf(step)
+    const line = siblings(steps, step)
+    const at = line.indexOf(step)
+    const inIt = within(steps, step.key).length
     return {
-      title: <Title mark={String(position + 1)} app={connector?.name ?? 'Unknown'} />,
+      title: <Title mark={String(numberOf(step))} app={connector?.name ?? 'Unknown'} />,
       about: action ? `${action.name}. ${action.description}` : 'This connector is no longer part of Lintel.',
       tools: (
         <>
           <button className="small" onClick={() => show(`change-${step.key}`)}>
             Choose something else
           </button>
-          <button className="small" onClick={() => putAt(position + 1, { ...step, key: newKey() })}>
-            Copy
+          <button
+            className="small"
+            onClick={() => {
+              const copies = copyOf(steps, step.key, newKeys())
+              setSteps(putAt(steps, { inside: step.inside, before: line[at + 1]?.key ?? null }, copies, branches))
+              look(`?part=${copies[0]!.key}`)
+            }}
+          >
+            {inIt > 0 ? 'Copy all of it' : 'Copy'}
           </button>
-          {position > 0 && (
-            <button className="small" onClick={() => move(position - 1)}>
+          {at > 0 && (
+            <button className="small" onClick={() => setSteps(moveTo(steps, step.key, { inside: step.inside, before: line[at - 1]!.key }, branches))}>
               Move earlier
             </button>
           )}
-          {position < steps.length - 1 && (
-            <button className="small" onClick={() => move(position + 1)}>
+          {at < line.length - 1 && (
+            <button className="small" onClick={() => setSteps(moveTo(steps, line[at + 1]!.key, { inside: step.inside, before: step.key }, branches))}>
               Move later
+            </button>
+          )}
+          {linesFor(steps, step, branches).length > 0 && (
+            <button className="small" onClick={() => show(`move-${step.key}`)}>
+              Move to another place
             </button>
           )}
           <button
             className="small danger"
             onClick={() => {
               const before = steps
-              setSteps(steps.filter((old) => old.key !== step.key))
+              setSteps(without(steps, step.key))
               close()
-              setNotice({ text: `Step ${position + 1}, ${connector?.name ?? step.connector}, is deleted.`, action: { label: 'Undo', do: () => (setSteps(before), setNotice(undefined)) } })
+              const what = `Step ${numberOf(step)}, ${connector?.name ?? step.connector},`
+              setNotice({
+                text: inIt === 0 ? `${what} is deleted.` : `${what} is deleted, and ${inIt === 1 ? 'the step' : `the ${inIt} steps`} in it.`,
+                action: { label: 'Undo', do: () => (setSteps(before), setNotice(undefined)) },
+              })
             }}
           >
             Delete
           </button>
         </>
       ),
-      sources: earlier,
+      sources: sourcesAt(step.inside, step.key),
       left: connector && action && (
         <>
-          <StepSettings connector={connector} action={action} step={step} accounts={accounts} onReloadAccounts={onReloadAccounts} onChange={(next) => setSteps(steps.map((old) => (old.key === step.key ? next : old)))} />
-          <TryStep key={step.key} workflowId={workflow.id} stepKey={step.key} sources={sources} draft={draft} missing={missingAt(step.key)} onDone={examples.reload} />
+          <StepSettings connector={connector} action={action} step={step} accounts={accounts} onReloadAccounts={onReloadAccounts} onChange={setStep} />
+          <TryStep key={step.key} workflowId={workflow.id} stepKey={step.key} branches={branches(step)} sources={everything} draft={draft} missing={missingAt(step.key)} onDone={examples.reload} />
         </>
       ),
     }
@@ -290,7 +375,7 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
           </Problem>
         )}
         {workflow.status.held > 0 && <Held count={workflow.status.held} busy={busy} onAnswer={(start) => act(async () => void (await post('held', { start })))} />}
-        {problems.length > 0 && <Problems list={problems.map((text) => withNames(text, sources))} />}
+        {problems.length > 0 && <Problems list={problems.map((text) => withNames(text, everything))} />}
         {notice && (
           <div className="notice" role="status">
             <span>{notice.text}</span>
@@ -301,10 +386,10 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
             )}
           </div>
         )}
-        <Drawing bays={bays} isOn={workflow.isOn} open={open === 'start' ? 'trigger' : open.replace('change-', '')} onOpen={toggle} />
+        <Drawing bays={bays} steps={steps} branches={branches} isOn={workflow.isOn} open={open === 'start' ? 'trigger' : open.replace(/^(change|move)-/, '')} onOpen={toggle} />
       </div>
       {opened ? (
-        <Sheet key={open} {...opened} sources={opened.sources ?? []} wide={wide} onClose={close} />
+        <Sheet key={open} {...opened} sources={opened.sources ?? []} everything={everything} wide={wide} onClose={close} />
       ) : (
         <div className="wide-part stack">
           <p className="help">Tap a part to see or change what it does.</p>
@@ -378,186 +463,4 @@ function Missing({ list, sources }: { list: string[]; sources: Source[] }) {
       ))}
     </ul>
   )
-}
-
-interface SheetProps {
-  title: ReactNode
-  about?: string
-  tools?: ReactNode
-  /** Data that the boxes in here can use. */
-  sources: Source[]
-  left: ReactNode
-  right?: ReactNode
-  wide: boolean
-  onClose: () => void
-}
-
-/** The settings of one part: below the drawing, or over the whole screen of a phone. */
-function Sheet({ title, about, tools, sources, left, right, wide, onClose }: SheetProps) {
-  const sheet = useRef<HTMLElement>(null)
-  const picker = useRef<HTMLDialogElement>(null)
-  const boxes = useRef(new Map<string, Pickable>())
-  const [active, setActive] = useState<string>()
-  const [first, setFirst] = useState<string>()
-
-  useEffect(() => {
-    // On a phone it covers everything, so the reading starts here.
-    if (wide) sheet.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    else sheet.current?.querySelector('h2')?.focus()
-  }, [])
-
-  const add = useCallback((id: string, box: Pickable) => {
-    boxes.current.set(id, box)
-    // Without a tap before, the data goes into the first box.
-    setFirst(sheet.current?.querySelector('.token-box')?.id)
-    return () => {
-      boxes.current.delete(id)
-      setFirst(sheet.current?.querySelector('.token-box')?.id)
-    }
-  }, [])
-  const use = useCallback((id: string, box: Pickable) => {
-    boxes.current.set(id, box)
-    setActive(id)
-  }, [])
-  const tools_ = useMemo(() => ({ sources, use, add, open: () => picker.current?.showModal() }), [sources, use, add])
-
-  const target = boxes.current.get(active ?? '') ?? boxes.current.get(first ?? '')
-  const list = (
-    <DataList
-      sources={sources}
-      target={target?.label ?? null}
-      onPick={(path) => {
-        picker.current?.close()
-        target?.insert(path)
-      }}
-    />
-  )
-  const second = right ?? (sources.length > 0 && wide && (
-    <>
-      <h3>Data you can use</h3>
-      {list}
-    </>
-  ))
-  return (
-    <section ref={sheet} className={`sheet${second ? ' two' : ''}`}>
-      <header className="sheet-head">
-        <h2 tabIndex={-1}>{title}</h2>
-        <button className="small" onClick={onClose}>
-          {wide ? 'Close' : 'Done'}
-        </button>
-      </header>
-      {about && <p className="help">{about}</p>}
-      {tools && <div className="buttons tools">{tools}</div>}
-      <div className="sheet-body">
-        <div className="sheet-left">
-          {sources.length > 0 ? <DataContext value={tools_}>{left}</DataContext> : left}
-        </div>
-        {second && <div className="sheet-right">{second}</div>}
-      </div>
-      {sources.length > 0 && !wide && (
-        <dialog ref={picker} className="picker" aria-label="Insert data">
-          <header className="sheet-head">
-            <h2>Insert data</h2>
-            <button className="small" onClick={() => picker.current?.close()}>
-              Cancel
-            </button>
-          </header>
-          {list}
-        </dialog>
-      )}
-    </section>
-  )
-}
-
-interface HeadProps {
-  workflow: WorkflowDetail
-  kind: string | undefined
-  busy: boolean
-  open: string
-  onFlip: () => void
-  onOpen: (part: string) => void
-  onRenamed: () => void
-}
-
-function Head({ workflow, kind, busy, open, onFlip, onOpen, onRenamed }: HeadProps) {
-  const [name, setName] = useState(workflow.name)
-  const [problem, setProblem] = useState('')
-  useEffect(() => setName(workflow.name), [workflow.name])
-  const rename = async () => {
-    if (name.trim() === workflow.name) return
-    try {
-      await api('PATCH', `/workflows/${workflow.id}`, { name })
-      setProblem('')
-      onRenamed()
-    } catch (error) {
-      setProblem(reasons(error).join(' '))
-    }
-  }
-  const { isOn, version } = workflow
-  const button = (part: string, label: string) => (
-    <button aria-expanded={open === part} onClick={() => onOpen(part)}>
-      {label}
-    </button>
-  )
-  return (
-    <div className="editor-head">
-      <h1>
-        <textarea
-          className="name"
-          aria-label="Name of the workflow"
-          rows={1}
-          value={name}
-          maxLength={100}
-          onChange={(e) => setName(e.target.value.replace(/\s+/g, ' '))}
-          onBlur={() => void rename()}
-          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())}
-        />
-      </h1>
-      {problem && <p className="error-text">{problem}</p>}
-      <div className="state">
-        {kind !== 'manual' && (
-          <button role="switch" aria-checked={isOn} aria-label="Workflow is on" className="switch" disabled={busy || version === 0} onClick={onFlip}>
-            <span />
-          </button>
-        )}
-        <p>
-          <b>{version === 0 ? 'Not published yet' : kind === 'manual' ? 'Ready' : isOn ? 'On' : 'Off'}</b>
-          <span className="help">{version === 0 ? 'Put it together below, then publish it.' : inWords(kind, isOn, workflow.status)}</span>
-        </p>
-      </div>
-      <div className="buttons">
-        {version > 0 && button('run', 'Run now')}
-        {version > 0 && button('versions', 'Versions')}
-        {button('settings', 'Settings')}
-      </div>
-    </div>
-  )
-}
-
-function Held({ count, busy, onAnswer }: { count: number; busy: boolean; onAnswer: (start: boolean) => void }) {
-  return (
-    <div className="verdict tone-you">
-      <h2>{count} new items came at once</h2>
-      <p>That can be right, or a mistake in the settings. Lintel waits for you before it starts them.</p>
-      <div className="buttons">
-        <button className="main" disabled={busy} onClick={() => confirm(`Start ${count} runs now?`) && onAnswer(true)}>
-          Start them all
-        </button>
-        <button disabled={busy} onClick={() => confirm(`Skip ${count} items? They will not start later either.`) && onAnswer(false)}>
-          Skip them
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function inWords(kind: string | undefined, isOn: boolean, { nextAt, checkedAt, found }: WorkflowDetail['status']): string {
-  if (kind === 'manual') return 'It starts when you press Run now.'
-  if (kind === 'clock') return isOn && nextAt !== null ? `It runs next ${upcoming(nextAt)}.` : 'Nothing starts by itself. Run now still works.'
-  if (kind === 'check') {
-    if (!isOn || nextAt === null) return 'It does not look. When you switch it on, everything that is already there counts as old.'
-    const last = checkedAt === null ? '' : ` The last look was ${when(checkedAt)}${found === null ? '' : `, with ${found} in the list`}.`
-    return `It looks for new items again at ${clock(nextAt)}.${last}`
-  }
-  return isOn ? 'It runs when data arrives.' : 'Data that arrives is refused. Run now still works.'
 }

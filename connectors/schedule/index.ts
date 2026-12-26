@@ -1,8 +1,5 @@
-import { defineConnector, text } from '#connector-kit'
+import { defineConnector, isTimeZone, nextTime, spokenTime, text, WEEKDAYS, type Rule } from '#connector-kit'
 import type { JsonObject } from '#shared'
-import { localTime, nextTime, type Rule } from './times.ts'
-
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 export default defineConnector({
   key: 'schedule',
@@ -63,18 +60,7 @@ export default defineConnector({
         return problems
       },
       next: (input, after) => nextTime(rule(input), after),
-      data: (input, at) => {
-        const timeZone = text(input, 'timeZone')
-        const local = localTime(at, timeZone)
-        const two = (n: number) => String(n).padStart(2, '0')
-        return {
-          date: `${local.year}-${two(local.month)}-${two(local.day)}`,
-          time: `${two(local.hour)}:${two(local.minute)}`,
-          weekday: WEEKDAYS[new Date(Date.UTC(local.year, local.month - 1, local.day)).getUTCDay()]!,
-          timeZone,
-          at: new Date(at).toISOString(),
-        }
-      },
+      data: (input, at) => spokenTime(at, text(input, 'timeZone')),
     },
   },
   actions: {},
@@ -96,13 +82,4 @@ function rule(input: JsonObject): Rule {
 function isWhole(value: unknown, from: number, to: number): boolean {
   const number = typeof value === 'string' && value.trim() === '' ? NaN : Number(value)
   return Number.isInteger(number) && number >= from && number <= to
-}
-
-function isTimeZone(name: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: name })
-    return true
-  } catch {
-    return false
-  }
 }

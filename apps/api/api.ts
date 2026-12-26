@@ -8,6 +8,7 @@ import {
   decide,
   decideHeld,
   findTrigger,
+  goOnNow,
   getPicture,
   keepExample,
   listen,
@@ -18,6 +19,7 @@ import {
   readOwnHost,
   repeatWholeRun,
   settleHold,
+  skipRound,
   startRun,
   stopRun,
   testStep,
@@ -30,7 +32,8 @@ import { listAttention } from './attention.ts'
 import { changeConnection, checkAccounts, createConnection, deleteConnection, finishApproval, listConnections, returnAddress, startApproval, testConnection } from './connections.ts'
 import { makeDeps } from './deps.ts'
 import { createFolder, deleteFolder, listFolders, renameFolder } from './folders.ts'
-import { getRun, listRuns } from './history.ts'
+import { getRound, getRun, listRuns } from './history.ts'
+import { forget, listRemembered } from './storage.ts'
 import { clearedCookie, codeState, isRightCode, readSession, sessionCookie } from './session.ts'
 import {
   checkDefinition,
@@ -41,6 +44,7 @@ import {
   dropDraft,
   getWorkflow,
   inWords,
+  listCallable,
   listVersions,
   listWorkflows,
   newWebhookAddress,
@@ -134,14 +138,17 @@ api.get('/connectors', (c) => {
     name,
     icon,
     description,
-    triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, connection: t.connection ?? null, fields: t.fields, sample: t.sample })),
-    actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, connection: a.connection ?? null, fields: a.fields, sample: a.sample, gives: a.gives ?? null })),
+    triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, connection: t.connection ?? null, fields: t.fields, sample: t.sample, gives: t.gives ?? null })),
+    actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, connection: a.connection ?? null, fields: a.fields, sample: a.sample, gives: a.gives ?? null, holds: a.holds ?? null })),
     signIns: Object.entries(signIns).map(([k, s]) => ({ key: k, name: s.name, description: s.description, fields: s.fields, how: s.how ?? [], needsApproval: s.approval !== undefined })),
   }))
   return c.json(list)
 })
 
 api.get('/workflows', async (c) => c.json(await listWorkflows(c.var.deps, c.var.userId)))
+
+/** Those that another workflow can use as a step. */
+api.get('/callable', async (c) => c.json(await listCallable(c.var.deps, c.var.userId)))
 
 /** A finished workflow is published right away. With `draft`, it may be unfinished, and nothing can start it yet. */
 api.post('/workflows', async (c) => {
@@ -151,7 +158,7 @@ api.post('/workflows', async (c) => {
   const definition = readDefinition(body?.['definition'])
   if (definition === null) return refuse(c, ['This is not a workflow that Lintel can read.'])
   const publish = body?.['draft'] !== true
-  const problems = [...(name === '' ? ['Give the workflow a name.'] : []), ...(publish ? inWords(await checkDefinition(deps, userId, definition), definition) : [])]
+  const problems = [...(name === '' ? ['Give the workflow a name.'] : []), ...(publish ? inWords(await checkDefinition(deps, userId, null, definition), definition) : [])]
   if (problems.length > 0) return refuse(c, problems)
   return c.json({ id: await createWorkflow(deps, userId, name, definition, { publish }) }, 201)
 })
@@ -180,7 +187,7 @@ api.put('/workflows/:id/draft', async (c) => {
   if (definition === null) return refuse(c, ['This is not a workflow that Lintel can read.'])
   const saved = await saveDraft(deps, userId, c.req.param('id'), Number(body?.['revision']), definition)
   if (saved === null) return c.json(CHANGED, 409)
-  return c.json({ ...saved, problems: await checkDefinition(deps, userId, definition) })
+  return c.json({ ...saved, problems: await checkDefinition(deps, userId, c.req.param('id'), definition) })
 })
 
 api.post('/workflows/:id/drop-draft', async (c) => {
@@ -239,7 +246,7 @@ api.post('/workflows/:id/test', async (c) => {
   if (workflow.revision !== Number(body?.['revision'])) return c.json(CHANGED, 409)
   const key = String(body?.['step'])
   const definition = (workflow.draft ?? workflow.live)!
-  const missing = workflow.problems.filter((problem) => problem.at === key)
+  const missing = workflow.problems.filter((problem) => problem.at === key && !problem.isAround)
   if (missing.length > 0) return refuse(c, missing.map((problem) => problem.text))
   const yes = typeof body?.['yes'] === 'string' && /^[\w-]{16,64}$/.test(body['yes']) ? body['yes'] : null
   const work = (async () => {
@@ -251,6 +258,15 @@ api.post('/workflows/:id/test', async (c) => {
   c.executionCtx.waitUntil(work.catch(() => {}))
   const answer = await work
   return answer ? c.json(answer) : c.json(NOT_FOUND, 404)
+})
+
+// ---- What a workflow remembers
+
+api.get('/workflows/:id/storage', async (c) => c.json(await listRemembered(c.var.deps, c.var.userId, c.req.param('id'))))
+
+api.post('/workflows/:id/storage/forget', async (c) => {
+  const name = String((await readJson(c.req.raw))?.['name'] ?? '')
+  return (await forget(c.var.deps, c.var.userId, c.req.param('id'), name)) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)
 })
 
 // ---- Folders
@@ -331,9 +347,11 @@ api.post('/workflows/:id/new-address', async (c) =>
   (await newWebhookAddress(c.var.deps, c.var.userId, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404),
 )
 
-api.delete('/workflows/:id', async (c) =>
-  (await deleteWorkflow(c.var.deps, c.var.userId, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404),
-)
+api.delete('/workflows/:id', async (c) => {
+  const gone = await deleteWorkflow(c.var.deps, c.var.userId, c.req.param('id'))
+  if (typeof gone === 'object') return refuse(c, gone.problems)
+  return gone ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)
+})
 
 /** Run now. Works while the workflow is off, so you can test before switching it on. */
 api.post('/workflows/:id/run', async (c) => {
@@ -396,10 +414,18 @@ api.get('/runs/:id', async (c) => {
   return run ? c.json(run) : c.json(NOT_FOUND, 404)
 })
 
+/** What happened in one round of a loop. */
+api.get('/runs/:id/round', async (c) => {
+  const steps = await getRound(c.var.deps, c.var.userId, c.req.param('id'), c.req.query('round') ?? '')
+  return steps ? c.json(steps) : c.json(NOT_FOUND, 404)
+})
+
 const controls: Record<string, (deps: EngineDeps, userId: string, runId: string, body: Record<string, unknown> | null) => Promise<ControlResult>> = {
   continue: continueRun,
   repeat: repeatWholeRun,
   stop: stopRun,
+  'go-on-now': goOnNow,
+  skip: skipRound,
   'send-again': (deps, userId, runId) => settleHold(deps, userId, runId, 'send again'),
   'it-worked': (deps, userId, runId) => settleHold(deps, userId, runId, 'it worked'),
   approve: async (deps, userId, runId, body) =>

@@ -30,13 +30,13 @@ const PLAIN = (() => {
  * "2 caption", and is saved as {{step2.caption}}.
  */
 export function TokenBox({ id, label, labelledBy, describedBy, long, code, placeholder, text, onChange }: Props) {
-  const { sources, use, add, open } = useData()!
+  const { sources, everything, use, add, open } = useData()!
   const box = useRef<HTMLDivElement>(null)
   /** What the page shows right now. Anything else came from outside. */
   const shown = useRef<string | null>(null)
   const caret = useRef<Range | null>(null)
-  const latest = useRef({ onChange, sources })
-  latest.current = { onChange, sources }
+  const latest = useRef({ onChange, sources, everything })
+  latest.current = { onChange, sources, everything }
 
   useLayoutEffect(() => {
     if (shown.current === text) return
@@ -47,9 +47,9 @@ export function TokenBox({ id, label, labelledBy, describedBy, long, code, place
 
   // The names of steps change when steps move.
   useLayoutEffect(() => {
-    for (const tag of box.current!.querySelectorAll<HTMLElement>('.tag')) dress(tag, sources)
+    for (const tag of box.current!.querySelectorAll<HTMLElement>('.tag')) dress(tag, sources, everything)
     box.current!.toggleAttribute('data-empty', text === '')
-  }, [text, sources])
+  }, [text, sources, everything])
 
   useEffect(() => {
     const remember = () => {
@@ -64,7 +64,7 @@ export function TokenBox({ id, label, labelledBy, describedBy, long, code, place
   const report = () => {
     const element = box.current!
     tidy(element)
-    for (const tag of element.querySelectorAll<HTMLElement>('.tag')) dress(tag, latest.current.sources)
+    for (const tag of element.querySelectorAll<HTMLElement>('.tag')) dress(tag, latest.current.sources, latest.current.everything)
     const next = read(element)
     element.toggleAttribute('data-empty', next === '')
     if (next === shown.current) return
@@ -188,8 +188,8 @@ function makeTag(path: string): HTMLElement {
   return tag
 }
 
-function dress(tag: HTMLElement, sources: Source[]): void {
-  const { mark, label, state } = nameOf(tag.dataset['path']!, sources)
+function dress(tag: HTMLElement, sources: Source[], everything: Source[]): void {
+  const { mark, label, state } = nameOf(tag.dataset['path']!, sources, everything)
   const look = `${mark}/${label}/${state}`
   if (tag.dataset['look'] === look) return
   tag.dataset['look'] = look

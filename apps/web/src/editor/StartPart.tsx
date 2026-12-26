@@ -129,7 +129,7 @@ export function StartExample({ workflow, info, trigger, example, listening, save
   return (
     <>
       <h3>Example data</h3>
-      <p className="help">{info.kind === 'clock' ? 'The next steps can use what the clock says.' : 'The next steps show you these values to pick from, and are tested with them.'}</p>
+      <p className="help">{info.kind === 'clock' ? 'The next steps can use what the clock says.' : info.kind === 'call' ? 'The next steps are tested with the examples that you type on this page.' : 'The next steps show you these values to pick from, and are tested with them.'}</p>
       {info.kind === 'webhook' && (
         <CopyBox label="Your secret address" value={workflow.webhookUrl} help="Anyone who has this address can start the workflow, so give it only to the app that should use it.">
           <button type="button" className="small" onClick={() => confirm('Make a new address? The old one stops working right away.') && onNewAddress()}>
@@ -271,7 +271,7 @@ interface TypedProps {
 export function TypedStart({ kind, start, actions }: TypedProps) {
   const id = useId()
   const whole: JsonObject = start !== null && typeof start === 'object' && !Array.isArray(start) ? start : {}
-  const body = whole['body'] ?? {}
+  const body = kind === 'call' ? whole : (whole['body'] ?? {})
   const flat = body !== null && typeof body === 'object' && !Array.isArray(body) && Object.values(body).every((value) => value === null || typeof value !== 'object')
   const [asJson, setAsJson] = useState(!flat)
   const [pairs, setPairs] = useState(() => (flat ? Object.entries(body as JsonObject).map(([name, value]) => ({ name, value: value === null ? '' : String(value) })) : []))
@@ -285,7 +285,7 @@ export function TypedStart({ kind, start, actions }: TypedProps) {
       given = undefined
     }
   } else given = Object.fromEntries(pairs.filter((pair) => pair.name.trim() !== '').map(({ name, value }) => [name.trim(), asValue(value)]))
-  const data = given === undefined ? undefined : kind === 'webhook' ? { method: 'POST', query: {}, ...whole, body: given } : { ...whole, body: given }
+  const data = given === undefined || kind === 'call' ? given : kind === 'webhook' ? { method: 'POST', query: {}, ...whole, body: given } : { ...whole, body: given }
 
   return (
     <div className="form">

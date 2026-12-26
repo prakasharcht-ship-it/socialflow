@@ -9,6 +9,8 @@ export interface Draft {
   definition: WorkflowDefinition
   /** What is missing before it can be published. */
   problems: Flaw[]
+  /** The state of the draft that the problems are about. You may have changed something since. */
+  checked: WorkflowDefinition
   /** It differs from what runs. */
   changed: boolean
   /** Something you just did is not on the server yet. */
@@ -26,7 +28,7 @@ export interface Draft {
 export function useDraft(loaded: WorkflowDetail): Draft {
   const { id } = loaded
   const [definition, show] = useState(() => (loaded.draft ?? loaded.live)!)
-  const [problems, setProblems] = useState(loaded.problems)
+  const [{ problems, checked }, setCheck] = useState({ problems: loaded.problems, checked: definition })
   const [changed, setChanged] = useState(loaded.draft !== null)
   const [saving, setSaving] = useState(false)
   const [trouble, setTrouble] = useState<Draft['trouble']>(null)
@@ -43,7 +45,7 @@ export function useDraft(loaded: WorkflowDetail): Draft {
         try {
           const done = await api<{ revision: number; changed: boolean; problems: Flaw[] }>('PUT', `/workflows/${id}/draft`, { revision: now.revision, definition: sending }, { keepalive: text.length < 20_000 })
           Object.assign(now, { revision: done.revision, saved: sending, lost: '' })
-          setProblems(done.problems)
+          setCheck({ problems: done.problems, checked: sending })
           setChanged(done.changed)
           setTrouble(null)
         } catch (error) {
@@ -77,7 +79,7 @@ export function useDraft(loaded: WorkflowDetail): Draft {
     const next = (loaded.draft ?? loaded.live)!
     Object.assign(now, { definition: next, saved: next, revision: loaded.revision, lost: '' })
     show(next)
-    setProblems(loaded.problems)
+    setCheck({ problems: loaded.problems, checked: next })
     setChanged(loaded.draft !== null)
     setTrouble(null)
   }, [loaded, now])
@@ -103,6 +105,7 @@ export function useDraft(loaded: WorkflowDetail): Draft {
   return {
     definition,
     problems,
+    checked,
     changed: changed || saving,
     saving,
     trouble,

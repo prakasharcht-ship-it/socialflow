@@ -1,7 +1,5 @@
-import { defineConnector, rows, text } from '#connector-kit'
+import { checkNames, defineConnector, rows, text } from '#connector-kit'
 import type { JsonObject } from '#shared'
-
-const NAME = /^[A-Za-z][A-Za-z0-9_ -]{0,39}$/
 
 export default defineConnector({
   key: 'ai-text',
@@ -35,13 +33,7 @@ export default defineConnector({
       // Asking twice costs a little of the free allowance and does no harm.
       repeat: () => 'safe',
       really: () => null,
-      problems: (input) => {
-        const names = rows(input, 'answers').map((row) => text(row, 'name').trim())
-        return [
-          ...names.filter((name) => name !== '' && !NAME.test(name)).map((name) => `“${name}” can not be a name. Use letters, numbers and spaces, and start with a letter.`),
-          ...(new Set(names).size < names.length ? ['Two answers have the same name.'] : []),
-        ]
-      },
+      problems: (input) => checkNames(rows(input, 'answers').map((row) => text(row, 'name')), 'answers'),
       run: async (input, { ai, leftEmpty }) => {
         const answers = readAnswers(input)
         const material = leftEmpty('text') ? null : text(input, 'text').trim()

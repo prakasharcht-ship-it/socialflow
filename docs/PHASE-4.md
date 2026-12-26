@@ -162,8 +162,9 @@ When you do not want `Idea for Monday` any more, turn its switch off, or delete 
 Every test above was also done exactly as written, on both screen sizes, with stand-ins
 for Instagram, Buffer and the AI.
 
-**Not tested yet:** this version on Cloudflare itself, and the new test button with the
-real Instagram, Buffer and AI. Tests 1 to 3 do that.
+Since then it was also tried on Cloudflare itself: testing a step with the real AI, the
+warning before something real, building and publishing a workflow, going back to an old
+version, and folders.
 
 ## What can still go wrong
 
@@ -173,8 +174,7 @@ real Instagram, Buffer and AI. Tests 1 to 3 do that.
    its answers, test the step again.
 3. **Publishing another start begins anew.** If you change which account or list a
    workflow looks at, everything that is already there counts as old.
-4. **Branches, waiting times and loops do not exist yet.** A workflow is one straight line
-   of steps for now. The rest comes in Phase 5.
+4. **Branches, waiting times and loops** came later, see [Phase 5](PHASE-5.md).
 5. **You are still not told outside Lintel that something waits.** That comes in Phase 6.
 6. **More processing on Cloudflare.** The free plan allows 10 ms for each piece of work.
    The new pages ask the database simple questions, so it should fit, but only Cloudflare

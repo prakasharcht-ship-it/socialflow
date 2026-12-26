@@ -3,7 +3,7 @@ import type { Choice, JsonObject } from '#shared'
 import { ConnectionProblem, openConnection } from './connections.ts'
 import { fill } from './fill.ts'
 import { findAction } from './find.ts'
-import type { EngineDeps } from './runs.ts'
+import type { EngineDeps } from './start.ts'
 
 /** Reads the choices of a "live" dropdown from the account. Returns null if there is no such dropdown. */
 export async function loadChoices(

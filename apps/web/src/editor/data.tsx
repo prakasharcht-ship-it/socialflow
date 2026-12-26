@@ -19,6 +19,8 @@ export interface Pickable {
 
 interface DataTools {
   sources: Source[]
+  /** Also the parts whose data can not be used in this place. */
+  everything: Source[]
   /** Tells which box gets the data that you tap. */
   use: (id: string, box: Pickable) => void
   add: (id: string, box: Pickable) => () => void
@@ -35,11 +37,11 @@ const split = (path: string) => path.split(/[.[\]]+/).filter(Boolean)
 const spoken = (key: string) => key.replace(/([a-z\d])([A-Z])(?=[a-z])/g, (_, before: string, capital: string) => `${before} ${capital.toLowerCase()}`)
 
 /** trigger.pictures[0].url is "pictures 1 url" of the start. */
-export function nameOf(path: string, sources: Source[]): { mark: string; label: string; state: 'fine' | 'unknown' | 'gone' } {
+export function nameOf(path: string, sources: Source[], everything = sources): { mark: string; label: string; state: 'fine' | 'unknown' | 'gone' } {
   const [root = '', ...rest] = split(path.trim())
   const label = rest.map((part) => (/^\d+$/.test(part) ? Number(part) + 1 : spoken(part))).join(' ') || 'everything'
   const source = sources.find((s) => s.key === root)
-  if (!source) return { mark: '?', label, state: 'gone' }
+  if (!source) return { mark: everything.find((s) => s.key === root)?.mark ?? '?', label, state: 'gone' }
   const there = source.example.from === 'made up' || lookUp({ [root]: source.example.data }, path) !== undefined
   return { mark: source.mark, label, state: there ? 'fine' : 'unknown' }
 }
@@ -55,6 +57,7 @@ export function withNames(text: string, sources: Source[]): string {
 export function whereFrom({ from, at }: Example): string {
   if (from === 'made up') return 'Only a made-up example so far'
   if (from === 'clock') return 'If it ran right now'
+  if (from === 'typed') return 'The examples that you typed'
   return `${from === 'test' ? 'From your test' : 'From the last run'}, ${when(at!)}`
 }
 
@@ -96,15 +99,18 @@ function Branch({ path, value, real, disabled, onPick }: { path: string; value: 
           </button>
         )
         if (inner === null || typeof inner !== 'object') return <li key={key}>{row(inner === null || inner === '' ? 'empty' : String(inner))}</li>
-        const pictures = asPictures(inner)
+        const isList = Array.isArray(inner)
+        // One picture, such as the item of a loop, can be used as a whole as well.
+        const pictures = asPictures(isList ? inner : [inner])
         const empty = isEmptyObject(inner)
         return (
           <li key={key}>
-            {Array.isArray(inner) && row(empty ? 'empty' : pictures ? (inner.length === 1 ? '1 picture' : `all ${inner.length} pictures`) : `all ${inner.length} of them`, pictures)}
+            {isList && row(empty ? 'empty' : inner.length === 1 ? `1 ${pictures ? 'picture' : 'item'}` : `all ${inner.length} ${pictures ? 'pictures' : 'of them'}`, pictures)}
+            {!isList && pictures && row('1 picture', pictures)}
             {!empty && (
-              <details open={!Array.isArray(inner)}>
-                <summary>{Array.isArray(inner) ? 'Only one of them' : name}</summary>
-                <Branch path={here} value={Array.isArray(inner) ? inner.slice(0, 5) : inner} real={real} disabled={disabled} onPick={onPick} />
+              <details open={!isList}>
+                <summary>{isList ? 'Only one of them' : pictures ? 'Only a part of it' : name}</summary>
+                <Branch path={here} value={isList ? inner.slice(0, 5) : inner} real={real} disabled={disabled} onPick={onPick} />
               </details>
             )}
           </li>

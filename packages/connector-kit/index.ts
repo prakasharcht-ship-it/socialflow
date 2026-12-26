@@ -1,4 +1,4 @@
-import type { Choice, Field, Gives, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
+import type { Choice, Field, Gives, Holds, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
 
 /**
  * Why a step failed. The engine decides what to do from this alone:
@@ -33,6 +33,16 @@ export type ActionResult =
   | { do: 'stop'; output: Json; because: string }
   /** Wait until the person has seen this and tapped. That may take days. */
   | { do: 'wait'; show: Review }
+  /** Go on at this moment. The run uses nothing until then. */
+  | { do: 'sleep'; until: number; output: Json }
+  /** Only for a step that holds branches: do this one, and then what comes after all of them. */
+  | { do: 'enter'; branch: string; output: Json }
+  /** Only for a step that holds a loop: do the steps in it once for each item. */
+  | { do: 'repeat'; items: Json[]; leftOut: number }
+  /** Change what this workflow remembers. The engine does it exactly once, even after a crash. */
+  | { do: 'remember'; name: string; change: { set: Json } | { add: number } }
+  /** Start another workflow, wait until it is done, and go on with its result. */
+  | { do: 'call'; workflow: string; data: JsonObject }
 
 /**
  * The only way for a connector to reach the internet. It refuses private
@@ -61,6 +71,10 @@ export interface ActionContext {
   leftEmpty: (field: string) => boolean
   /** The same for every try of this step in this run, and never reused. */
   requestKey: string
+  /** The clock. A connector never looks at another one, so that tests can turn it. */
+  now: number
+  /** What this workflow remembers under a name. Undefined if there is nothing yet. */
+  remembered: (name: string) => Promise<Json | undefined>
 }
 
 export interface OutboundInit {
@@ -82,6 +96,8 @@ interface AnyTrigger {
   description: string
   fields: Field[]
   sample: Json
+  /** If a list decides what comes in, the example follows that list. */
+  gives?: Gives
   connection?: NeedsConnection
   /** Problems to show when the workflow is saved. */
   problems?: (input: JsonObject) => string[]
@@ -110,7 +126,8 @@ export interface Item {
   data: Json
 }
 
-export type Trigger = (AnyTrigger & { kind: 'manual' | 'webhook' }) | ScheduleTrigger | CheckTrigger
+/** "call" means: started by another workflow that uses this one as a step. */
+export type Trigger = (AnyTrigger & { kind: 'manual' | 'webhook' | 'call' }) | ScheduleTrigger | CheckTrigger
 
 /** One way to sign in to an app. */
 export interface SignIn {
@@ -163,6 +180,8 @@ export interface Action {
   sample: Json
   /** If a list decides what comes out, the example follows that list. */
   gives?: Gives
+  /** Other steps can be put into this one. Then it has to answer with "enter" or "repeat". */
+  holds?: Holds
   /** Needs no other app, so the next step can follow straight away. */
   local?: boolean
   /**
@@ -177,8 +196,10 @@ export interface Action {
    * For "ask", if the app can be asked: did an earlier try, sent after `since`,
    * arrive after all? Gives its output, or null if it is certainly not there.
    * Then the engine looks first, and only asks the person if looking fails.
+   * `others` is what this run already did the same way, for example in earlier
+   * rounds of a loop. It can look the same, but it is not what was lost.
    */
-  find?: (input: JsonObject, context: ActionContext & { since: number }) => Promise<Json | null>
+  find?: (input: JsonObject, context: ActionContext & { since: number; others: Json[] }) => Promise<Json | null>
   /** The choices for dropdowns marked "live", read from the account. */
   choices?: Record<string, (input: JsonObject, request: Request) => Promise<Choice[]>>
   /** Problems to show when the workflow is saved, before it ever runs. */
@@ -210,6 +231,8 @@ export interface Connector {
 
 export { oauth2, type OAuthSettings } from './oauth2.ts'
 export { answerToError, readAnswer } from './answers.ts'
+export { checkRules, describeRule, firstThatFails, ruleFields } from './rules.ts'
+export { isTimeZone, localTime, momentOf, nextTime, readDate, spokenTime, WEEKDAYS, type LocalTime, type Rule } from './times.ts'
 
 export function defineConnector(connector: Connector): Connector {
   return connector
@@ -222,6 +245,31 @@ export function text(input: JsonObject, key: string): string {
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
+/** Reads a number, also from text such as "1,200.50". Null if it is not one, or if nobody can be sure, as with "3,5". */
+export function number(input: JsonObject, key: string): number | null {
+  const value = input[key]
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  const given = typeof value === 'string' ? value.trim() : ''
+  const plain = /^[+-]?\d{1,3}(,\d{2,3})*,\d{3}(\.\d+)?$/.test(given) ? given.replaceAll(',', '') : given
+  return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(plain) ? Number(plain) : null
+}
+
+/** Whether a box holds inserted data, so that nothing can be said about it before a run. */
+export function hasData(value: Json | undefined): boolean {
+  return typeof value === 'string' && value.includes('{{')
+}
+
+const NAME = /^[A-Za-z][A-Za-z0-9_ -]{0,39}$/
+
+/** For names that later steps use to point at a piece of data, so nothing in them may confuse a path. */
+export function checkNames(names: string[], what: string): string[] {
+  const given = names.map((name) => name.trim()).filter((name) => name !== '')
+  return [
+    ...given.filter((name) => !NAME.test(name)).map((name) => `“${name}” can not be a name. Use letters, numbers and spaces, and start with a letter.`),
+    ...(new Set(given).size < given.length ? [`Two ${what} have the same name.`] : []),
+  ]
+}
+
 /** Reads the rows of a list field. */
 export function rows(input: JsonObject, key: string): JsonObject[] {
   const value = input[key]
@@ -229,10 +277,10 @@ export function rows(input: JsonObject, key: string): JsonObject[] {
   return value.filter((row): row is JsonObject => typeof row === 'object' && row !== null && !Array.isArray(row))
 }
 
-/** Reads a box for pictures: a list from an earlier step, or web addresses typed one below the other. */
+/** Reads a box for pictures: a list from an earlier step, one picture such as the item of a loop, or web addresses typed one below the other. */
 export function pictures(input: JsonObject, key: string): Picture[] {
   const value = input[key]
-  const list = Array.isArray(value) ? value : text(input, key).split(/\s+/)
+  const list = Array.isArray(value) ? value : value !== null && typeof value === 'object' ? [value] : text(input, key).split(/\s+/)
   return list.flatMap((item): Picture[] => {
     if (typeof item === 'string') return item.trim() === '' ? [] : [{ url: item.trim(), alt: '' }]
     if (item === null || typeof item !== 'object' || Array.isArray(item) || typeof item['url'] !== 'string') return []

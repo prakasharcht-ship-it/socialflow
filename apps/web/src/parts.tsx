@@ -38,9 +38,10 @@ const STATUS: Record<RunStatus | RunStepDetail['status'], { label: string; tone:
   'on hold': { label: 'Needs you', tone: 'you' },
   stopped: { label: 'Stopped by you', tone: 'quiet' },
   'not reached': { label: 'Not reached', tone: 'none' },
+  'not needed': { label: 'Not needed', tone: 'none' },
 }
 
-export const RUN_STATUSES: RunStatus[] = ['success', 'filtered', 'error', 'on hold', 'retrying', 'running', 'waiting', 'stopped']
+export const RUN_STATUSES: RunStatus[] = ['success', 'filtered', 'error', 'on hold', 'delayed', 'retrying', 'running', 'waiting', 'stopped']
 
 export function statusLabel(status: RunStatus | RunStepDetail['status']): string {
   return STATUS[status].label
@@ -50,8 +51,8 @@ export function tone(status: RunStatus | RunStepDetail['status']): string {
   return STATUS[status].tone
 }
 
-export function Status({ status }: { status: RunStatus | RunStepDetail['status'] }) {
-  return <span className={`status tone-${tone(status)}`}>{statusLabel(status)}</span>
+export function Status({ status, label = statusLabel(status) }: { status: RunStatus | RunStepDetail['status']; label?: string }) {
+  return <span className={`status tone-${tone(status)}`}>{label}</span>
 }
 
 export function Problem({ children, action }: { children: ReactNode; action?: ReactNode }) {

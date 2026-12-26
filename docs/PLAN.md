@@ -1,7 +1,7 @@
 # Lintel: the plan
 
-Status: **approved. Phases 1 to 3 are built**, see [set it up](PHASE-1.md),
-[what Phase 2 adds](PHASE-2.md) and [what Phase 3 adds](PHASE-3.md).
+Status: **approved. Phases 1 to 5 are built**, see [set it up](PHASE-1.md), and what
+Phase [2](PHASE-2.md), [3](PHASE-3.md), [4](PHASE-4.md) and [5](PHASE-5.md) add.
 Limits and prices were read from the official pages on 26 December 2026.
 
 Lintel is a personal automation tool: "when this happens in app A, do these
@@ -75,7 +75,7 @@ Yes, for personal use, with the design choices in the last column.
 
 | Free limit | Allowed | What it means here | Design choice |
 | --- | --- | --- | --- |
-| Processing time | 10 ms per piece of work. Waiting for other apps is not counted | The tightest limit | One app step per piece of work. No password checking, which is slow on purpose. Measured on a test computer, database included: about 14 ms for a whole run over two pieces of work, and 10 to 12 ms for a minute tick with one look at a list. At most 3 lists are looked at per tick |
+| Processing time | 10 ms per piece of work. Waiting for other apps is not counted | The tightest limit | One app step per piece of work, or ten that ask nobody outside, such as Formatter and Paths. No password checking, which is slow on purpose. Measured on a test computer, database included: about 14 ms for a whole run over two pieces of work, and 10 to 12 ms for a minute tick with one look at a list. At most 3 lists are looked at per tick |
 | Outgoing requests | 50 per piece of work | Enough for one step | Buffer fetches the pictures itself, so a post with 20 of them takes about 22 requests |
 | Queue | 10,000 operations a day. One step uses about 3 | About 3,300 app steps a day | Timed checks do not use the queue. 10 workflows checking every 5 minutes would use 8,640 of the 10,000 by themselves |
 | Queue memory | 24 hours, fixed | A message left longer is deleted | Delays and approvals wait in the database, never in the queue |
@@ -105,6 +105,8 @@ lintel/
     manual/  webhook/  http-request/  filter/          Phase 1
     schedule/                                          Phase 2
     instagram/  ai-text/  approval/  buffer/           Phase 3
+    paths/  loop/  delay/  formatter/  storage/
+    another-workflow/                                  Phase 5
   database/
     migrations/     numbered changes to the tables
   tests/
@@ -133,7 +135,7 @@ added in the phase that needs them. Lintel creates and updates them by itself.
 | `real_tests` | Tests that really sent something | New. The database refuses the same yes twice |
 | `seen_items` | Keys of items already handled | The database itself refuses the same key twice |
 | `runs` | One row per run: status, version, wake-up time, why it is on hold | Replaces the `delays` table. A delay is a wake-up time on the run |
-| `run_steps` | Input, output, status, time and attempts of every step. Also what waits for a tap | The database refuses the same step twice in one run. No separate table for approvals is needed |
+| `run_steps` | Input, output, status, time and attempts of every step. Also what waits for a tap | The database refuses the same step twice in one run. Each round of a loop has rows of its own. No separate table for approvals is needed |
 | `ai_use` | How much of the free AI was used, per day | New |
 | `storage` | Small values remembered between runs | |
 | `rate_limits` | How much of each app's allowance is used | New |
@@ -220,8 +222,8 @@ its setup asks for payment details (it does not charge them), so it is optional.
 - **Reels and videos.** Images and image carousels first.
 - **Instant Instagram trigger.** Meta's webhook examples cover comments, mentions and
   messages, not your own new posts. A timed check every 15 minutes is used instead.
-- **More than one user**, templates, sub-workflows, code steps, and building a
-  workflow from a description. They come later or when needed.
+- **More than one user**, templates, code steps, and building a workflow from a
+  description. They come later or when needed.
 
 ## 10. Phases
 

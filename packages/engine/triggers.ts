@@ -4,7 +4,7 @@ import { ConnectionProblem, openConnection, readOwnHost, type OpenConnection } f
 import { fill } from './fill.ts'
 import { findTrigger } from './find.ts'
 import { request } from './outbound.ts'
-import { BLOCKED_NET, enqueue, SAFETY_NET, wakeSome, type EngineDeps } from './runs.ts'
+import { BLOCKED_NET, enqueue, SAFETY_NET, wakeSome, type EngineDeps } from './start.ts'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE

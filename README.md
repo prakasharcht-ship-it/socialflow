@@ -7,12 +7,14 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 - [Schedules, timed checks and connections](docs/PHASE-2.md), what Phase 2 adds
 - [From Instagram to your LinkedIn page](docs/PHASE-3.md), what Phase 3 adds
 - [Build your own workflows](docs/PHASE-4.md), what Phase 4 adds
+- [Branches, waits and loops](docs/PHASE-5.md), what Phase 5 adds
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
 
-Phases 1 to 4 of 7 are built: Run now, Webhook, Schedule, timed checks that never
-handle an item twice, Filter, HTTP Request, Instagram, AI text, Approval, Buffer,
-encrypted connections (API key, login, OAuth 2), automatic retries, history, sign-in,
-and an editor with drafts, versions, folders, data to tap on and tests of one step.
+Phases 1 to 5 of 7 are built: Run now, Webhook, Schedule, timed checks that never
+handle an item twice, Filter, Paths, Loop, Delay, Formatter, Storage, workflows that use
+each other, HTTP Request, Instagram, AI text, Approval, Buffer, encrypted connections
+(API key, login, OAuth 2), automatic retries, history, sign-in, and an editor with
+drafts, versions, folders, data to tap on and tests of one step.
 
 ## For whoever works on the code
 
@@ -20,7 +22,7 @@ and an editor with drafts, versions, folders, data to tap on and tests of one st
 npm install
 npm run check        # types
 npm test             # acceptance tests, inside Cloudflare's own runtime
-npm run test:crash   # really kills the server in the middle of a run
+npm run test:crash   # really kills the server in the middle of runs
 npm run dev          # needs a .dev.vars file, see .dev.vars.example
 ```
 
@@ -34,3 +36,9 @@ It returns the sentence that warns you, or `null` if a test is harmless. An acti
 whose answers are named by the person who builds the workflow says so with `gives`, and
 a box that takes no data from other steps has `typed: true`. `connectors/ai-text` uses
 both.
+
+A step can also steer the run. It says with `holds` that other steps lie in it, and
+answers with what to do: go into a branch, repeat, wait, remember, or start another
+workflow. `connectors/paths`, `loop`, `delay`, `storage` and `another-workflow` are only
+that, so the engine does not know any of them by name either. An action that asks nobody
+outside has `local: true`. Up to ten of those are done in one piece of work.

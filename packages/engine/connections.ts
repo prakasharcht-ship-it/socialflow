@@ -2,7 +2,8 @@ import { StepError, type Fresh, type OutboundInit, type OutboundResponse, type R
 import type { ConnectionState, JsonObject } from '#shared'
 import { findSignIn } from './find.ts'
 import { checkAddress, request } from './outbound.ts'
-import { persist, wakeSome, type EngineDeps } from './runs.ts'
+import { wakeSome, type EngineDeps } from './start.ts'
+import { persist } from './work.ts'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE

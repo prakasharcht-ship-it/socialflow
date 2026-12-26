@@ -1,5 +1,5 @@
 import { renewDue } from './connections.ts'
-import { BLOCKED_NET, enqueue, wakeBlocked, type EngineDeps } from './runs.ts'
+import { BLOCKED_NET, enqueue, wakeBlocked, wakeCallers, type EngineDeps } from './start.ts'
 import { runDueTriggers } from './triggers.ts'
 
 const MINUTE = 60_000
@@ -11,6 +11,7 @@ const MAX_CRASHES = 5
 export async function minuteTick(deps: EngineDeps, options: { keepHistoryDays: number }): Promise<void> {
   const parts = {
     'waking runs': () => wakeRuns(deps),
+    'waking callers': () => wakeCallers(deps),
     triggers: () => runDueTriggers(deps),
     'renewing sign-ins': () => renewDue(deps),
     'deleting old history': () => deleteOld(deps, options.keepHistoryDays),
@@ -38,7 +39,7 @@ async function wakeRuns(deps: EngineDeps): Promise<void> {
   const message = `This step stopped unexpectedly ${MAX_CRASHES} times. It may need more processing time than the free plan allows.`
   const [, given, blocked] = await db.batch<{ workflow_id: string }>([
     db
-      .prepare(`UPDATE run_steps SET status = 'error', error = ?2, finished_at = ?1 WHERE status = 'running' AND run_id IN (SELECT id FROM runs WHERE ${stuck})`)
+      .prepare(`UPDATE run_steps SET status = 'error', error = ?2, finished_at = ?1, unsure_since = COALESCE(unsure_since, started_at) WHERE status = 'running' AND run_id IN (SELECT id FROM runs WHERE ${stuck})`)
       .bind(now, message),
     db
       .prepare(`UPDATE runs SET status = 'error', message = ?2, lease = NULL, wake_at = NULL, finished_at = ?1 WHERE ${stuck} RETURNING workflow_id`)
@@ -68,7 +69,7 @@ async function wakeRuns(deps: EngineDeps): Promise<void> {
 async function deleteOld({ db, now }: EngineDeps, days: number): Promise<void> {
   if (Math.floor(now() / MINUTE) % 60 !== 7) return
   await db
-    .prepare('DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE created_at < ? AND finished_at IS NOT NULL ORDER BY created_at LIMIT 200)')
+    .prepare('DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE created_at < ?1 AND finished_at < ?1 ORDER BY created_at LIMIT 200)')
     .bind(now() - days * DAY)
     .run()
 }

@@ -25,6 +25,9 @@ export class World {
   calls: Call[] = []
   /** What the other app does. Throw to act as a broken connection. */
   app: (call: Call) => Response | Promise<Response> = () => Response.json({ ok: true })
+  /** What the AI says. Throw to act as the AI of Cloudflare with a problem. */
+  brain: (input: any) => unknown = () => ({ response: { text: 'From the AI' }, usage: { prompt_tokens: 100, completion_tokens: 50 } })
+  asked: any[] = []
   deps: EngineDeps
 
   constructor(extra: Connector[] = []) {
@@ -46,12 +49,16 @@ export class World {
       }) as unknown as typeof fetch,
       now: () => this.time,
       vault: makeVault(CODE),
+      ai: async (_model, input) => {
+        this.asked.push(input)
+        return this.brain(input)
+      },
     }
   }
 
   static async create(extra: Connector[] = []): Promise<World> {
     await prepareDatabase(env.DB)
-    await env.DB.batch([env.DB.prepare('DELETE FROM workflows'), env.DB.prepare('DELETE FROM connections')])
+    await env.DB.batch([env.DB.prepare('DELETE FROM workflows'), env.DB.prepare('DELETE FROM connections'), env.DB.prepare('DELETE FROM ai_use')])
     return new World(extra)
   }
 

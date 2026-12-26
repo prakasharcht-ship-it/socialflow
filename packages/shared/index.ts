@@ -60,6 +60,8 @@ export type FieldType =
   | 'timeZone'
   /** Encrypted when saved, and never shown again. Only for connections. */
   | 'secret'
+  /** Pictures from an earlier step, or their web addresses. */
+  | 'pictures'
 
 /** One box to fill in. The screens draw themselves from this. */
 export interface Field {
@@ -70,11 +72,49 @@ export interface Field {
   help?: string
   placeholder?: string
   default?: Json
-  options?: { value: string; label: string }[]
+  options?: Choice[]
+  /** For a dropdown: the choices are read from the account while you look at it. */
+  live?: true
   /** Shown only when another field has one of these values. */
   showIf?: { field: string; is: string[] }
   /** For a list: the boxes in each row. */
   fields?: Field[]
+}
+
+export interface Choice {
+  value: string
+  label: string
+}
+
+export interface Picture {
+  url: string
+  /** What the picture shows, in words, for people who can not see it. */
+  alt: string
+}
+
+/** What a person looks at before a run may go on. */
+export interface Review {
+  text: string
+  pictures: Picture[]
+  /** The most characters the text may have. */
+  most: number | null
+}
+
+/** What a waiting run goes on with, after the person tapped. */
+export interface Approved {
+  approved: true
+  text: string
+  pictures: Picture[]
+  /** True when the person changed the text. */
+  changed: boolean
+}
+
+/** How much of the free AI was used today. */
+export interface AiUse {
+  used: number
+  free: number
+  /** When counting starts anew. */
+  resetsAt: number
 }
 
 /** What the screens may know about a connector. Never any code or secrets. */
@@ -85,7 +125,7 @@ export interface ConnectorInfo {
   description: string
   triggers: { key: string; name: string; description: string; kind: TriggerKind; connection: NeedsConnection | null; fields: Field[]; sample: Json }[]
   actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json }[]
-  signIns: { key: string; name: string; description: string; fields: Field[]; needsApproval: boolean }[]
+  signIns: { key: string; name: string; description: string; fields: Field[]; how: string[]; needsApproval: boolean }[]
 }
 
 export type TriggerKind = 'manual' | 'webhook' | 'clock' | 'check'
@@ -109,8 +149,11 @@ export interface ConnectionInfo {
   usedBy: string[]
 }
 
-/** Why a run is on hold: nobody knows if a post arrived, too many items came at once, or an account needs you. */
-export type Hold = 'unclear' | 'many' | 'connection'
+/**
+ * Why a run is on hold: nobody knows if a post arrived, too many items came at
+ * once, an account needs you, or it waits for your tap.
+ */
+export type Hold = 'unclear' | 'many' | 'connection' | 'decision'
 
 /** What a workflow is waiting for, and how its last look went. */
 export interface TriggerStatus {
@@ -168,7 +211,7 @@ export interface RunStepDetail {
   key: string
   connector: string
   action: string
-  status: StepStatus | 'not reached'
+  status: StepStatus | 'not reached' | 'stopped'
   attempts: number
   input: Json
   output: Json
@@ -183,7 +226,7 @@ export interface RunDetail extends RunSummary {
   liveVersion: number
   wakeAt: number | null
   replayOf: string | null
-  hold: { why: Hold; connection: { id: string; name: string } | null } | null
+  hold: { why: Hold; connection: { id: string; name: string } | null; review: Review | null } | null
   triggerData: Json
   steps: RunStepDetail[]
 }

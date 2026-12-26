@@ -85,7 +85,7 @@ Do these in order. Each one proves something different.
 
 ### Test 1. Watch a run happen
 
-1. Choose **Start with the example**, then **Save**.
+1. Choose **A small example**, then **Save**.
 2. Choose **Run now**, and **Run now** again.
 
 **You should see:** "Done in ..." after a few seconds, and three beams. Tap **HTTP
@@ -105,7 +105,7 @@ test website and came back.
 
 1. Open the same address again, but without `?name=Ravi`.
 
-**You should see:** a run that says "Stopped by filter". HTTP Request says "Not
+**You should see:** a run that says "Stopped as planned". HTTP Request says "Not
 reached", so nothing was sent.
 
 ### Test 4. An app that is down

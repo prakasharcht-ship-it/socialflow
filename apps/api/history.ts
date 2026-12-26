@@ -1,5 +1,5 @@
 import type { EngineDeps } from '#engine'
-import type { Hold, Json, RunDetail, RunStatus, RunStepDetail, RunSummary, StepStatus, WorkflowDefinition } from '#shared'
+import type { Hold, Json, Review, RunDetail, RunStatus, RunStepDetail, RunSummary, StepStatus, WorkflowDefinition } from '#shared'
 
 const PAGE = 30
 
@@ -75,17 +75,21 @@ export async function getRun({ db }: EngineDeps, ownerId: string, id: string): P
     }>()
 
   const definition = JSON.parse(row.definition) as WorkflowDefinition
+  // While a step waits for your tap, its output is what there is to look at.
+  const asks = results.find((r) => r.status === 'on hold' && row.hold === 'decision')
   const steps = definition.steps.map((step, position): RunStepDetail => {
     const saved = results.find((r) => r.position === position)
+    // You stopped the run while this step was busy or waiting.
+    const cut = row.status === 'stopped' && saved !== undefined && !['success', 'filtered', 'error'].includes(saved.status)
     return {
       position,
       key: step.key,
       connector: step.connector,
       action: step.action,
-      status: saved?.status ?? 'not reached',
+      status: cut ? 'stopped' : (saved?.status ?? 'not reached'),
       attempts: saved?.attempts ?? 0,
       input: parse(saved?.input),
-      output: parse(saved?.output),
+      output: saved === asks || cut ? null : parse(saved?.output),
       notes: (parse(saved?.notes) as string[] | null) ?? [],
       error: saved?.error ?? null,
       startedAt: saved?.started_at ?? null,
@@ -98,7 +102,14 @@ export async function getRun({ db }: EngineDeps, ownerId: string, id: string): P
     liveVersion: row.live_version,
     wakeAt: row.status === 'retrying' || row.status === 'delayed' ? row.wake_at : null,
     replayOf: row.replay_of,
-    hold: row.hold === null ? null : { why: row.hold, connection: row.connection_id === null ? null : { id: row.connection_id, name: row.connection_name! } },
+    hold:
+      row.hold === null
+        ? null
+        : {
+            why: row.hold,
+            connection: row.connection_id === null ? null : { id: row.connection_id, name: row.connection_name! },
+            review: asks ? (parse(asks.output) as unknown as Review) : null,
+          },
     triggerData: parse(row.trigger_data),
     steps,
   }

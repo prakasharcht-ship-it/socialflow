@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { ConnectionInfo, ConnectorInfo } from '#shared'
+import type { AiUse, ConnectionInfo, ConnectorInfo } from '#shared'
 import { Approve, ConnectionForm, useAccounts } from '../ConnectionForm.tsx'
-import { api, go, useConnectors } from '../lib.ts'
+import { api, clock, go, useConnectors, useLoad } from '../lib.ts'
 import { Link, Loading, Problem, Problems } from '../parts.tsx'
 
 export function Connections() {
@@ -19,6 +19,7 @@ export function Connections() {
         <button className="main" onClick={() => go('/connections/new')}>
           Add a connection
         </button>
+        <Ai />
       </section>
     )
   }
@@ -48,7 +49,24 @@ export function Connections() {
           )
         })}
       </ul>
+      <Ai />
     </>
+  )
+}
+
+/** The AI needs no sign-in, but it has a limit per day. */
+function Ai() {
+  const { data } = useLoad<AiUse>('/ai-use')
+  if (!data) return null
+  const { used, free, resetsAt } = data
+  const share = used >= free ? 100 : Math.min(99, Math.round((used / free) * 100))
+  return (
+    <section className="field">
+      <h2>Free AI</h2>
+      <p>{used === 0 ? 'Not used yet today.' : `${share}% of today’s free allowance is used.`} It starts anew at {clock(resetsAt)}.</p>
+      <meter min={0} max={free} value={Math.min(used, free)} aria-label="Free AI used today" />
+      <p className="help">It is part of your free Cloudflare account and needs no sign-in. One caption takes about 1%.</p>
+    </section>
   )
 }
 

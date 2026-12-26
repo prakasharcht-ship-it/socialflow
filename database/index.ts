@@ -1,10 +1,12 @@
 import engine from './migrations/0001_engine.sql'
 import triggersAndConnections from './migrations/0002_triggers_and_connections.sql'
+import approvalAndAi from './migrations/0003_approval_and_ai.sql'
 
 /** Add new files at the end. Never change one that has been deployed. */
 const migrations: { id: number; sql: string }[] = [
   { id: 1, sql: engine },
   { id: 2, sql: triggersAndConnections },
+  { id: 3, sql: approvalAndAi },
 ]
 
 let ready: Promise<void> | undefined

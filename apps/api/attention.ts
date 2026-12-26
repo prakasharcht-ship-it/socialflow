@@ -3,7 +3,14 @@ import type { Attention } from '#shared'
 
 /** Everything that does not go on by itself. There are no emails yet, so this is where you find out. */
 export async function listAttention({ db, now }: EngineDeps, ownerId: string): Promise<Attention[]> {
-  const [connections, many, unclear, triggers] = await db.batch<Record<string, string | number>>([
+  const [approvals, connections, many, unclear, triggers] = await db.batch<Record<string, string | number>>([
+    // One by one, because each of them is something to look at.
+    db
+      .prepare(
+        `SELECT r.id, w.name, s.output ->> '$.text' AS text FROM workflows w JOIN runs r ON r.workflow_id = w.id AND r.hold = 'decision'
+         JOIN run_steps s ON s.run_id = r.id AND s.position = r.position WHERE w.owner_id = ? ORDER BY r.created_at LIMIT 20`,
+      )
+      .bind(ownerId),
     db.prepare(`SELECT id, name, problem FROM connections WHERE owner_id = ? AND state = 'needs reconnecting'`).bind(ownerId),
     db
       .prepare(`SELECT w.id, w.name, COUNT(*) AS held FROM workflows w JOIN runs r ON r.workflow_id = w.id AND r.hold = 'many' WHERE w.owner_id = ? GROUP BY w.id`)
@@ -19,6 +26,7 @@ export async function listAttention({ db, now }: EngineDeps, ownerId: string): P
       .bind(ownerId, now() - CUT_OFF_AFTER, CUT_OFF),
   ])
   return [
+    ...approvals!.results.map((r) => ({ title: `${r['name']}: waiting for your OK`, detail: String(r['text'] ?? '').slice(0, 200) || 'It has no text yet.', href: `/history/${r['id']}` })),
     ...connections!.results.map((c) => ({ title: `Reconnect “${c['name']}”`, detail: String(c['problem']), href: `/connections/${c['id']}` })),
     ...many!.results.map((w) => ({ title: `${w['name']}: ${w['held']} new items at once`, detail: 'Choose whether to start them or skip them.', href: `/workflows/${w['id']}` })),
     ...unclear!.results.map((w) => ({

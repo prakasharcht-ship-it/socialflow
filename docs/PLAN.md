@@ -1,7 +1,7 @@
 # Lintel: the plan
 
-Status: **approved. Phases 1 and 2 are built**, see [set it up](PHASE-1.md) and
-[what Phase 2 adds](PHASE-2.md).
+Status: **approved. Phases 1 to 3 are built**, see [set it up](PHASE-1.md),
+[what Phase 2 adds](PHASE-2.md) and [what Phase 3 adds](PHASE-3.md).
 Limits and prices were read from the official pages on 26 December 2026.
 
 Lintel is a personal automation tool: "when this happens in app A, do these
@@ -76,7 +76,7 @@ Yes, for personal use, with the design choices in the last column.
 | Free limit | Allowed | What it means here | Design choice |
 | --- | --- | --- | --- |
 | Processing time | 10 ms per piece of work. Waiting for other apps is not counted | The tightest limit | One app step per piece of work. No password checking, which is slow on purpose. Measured on a test computer, database included: about 14 ms for a whole run over two pieces of work, and 10 to 12 ms for a minute tick with one look at a list. At most 3 lists are looked at per tick |
-| Outgoing requests | 50 per piece of work | Enough for one step | A step with many images is split up |
+| Outgoing requests | 50 per piece of work | Enough for one step | Buffer fetches the pictures itself, so a post with 20 of them takes about 22 requests |
 | Queue | 10,000 operations a day. One step uses about 3 | About 3,300 app steps a day | Timed checks do not use the queue. 10 workflows checking every 5 minutes would use 8,640 of the 10,000 by themselves |
 | Queue memory | 24 hours, fixed | A message left longer is deleted | Delays and approvals wait in the database, never in the queue |
 | Database writes | 100,000 rows a day | About 10,000 steps a day, estimating 10 rows each | Few indexes, writes grouped together |
@@ -131,8 +131,8 @@ added in the phase that needs them. Lintel creates and updates them by itself.
 | `trigger_state` | Next time, last look, what it found, what went wrong, webhook address | |
 | `seen_items` | Keys of items already handled | The database itself refuses the same key twice |
 | `runs` | One row per run: status, version, wake-up time, why it is on hold | Replaces the `delays` table. A delay is a wake-up time on the run |
-| `run_steps` | Input, output, status, time and attempts of every step | The database refuses the same step twice in one run |
-| `approvals` | What is waiting for a tap | New |
+| `run_steps` | Input, output, status, time and attempts of every step. Also what waits for a tap | The database refuses the same step twice in one run. No separate table for approvals is needed |
+| `ai_use` | How much of the free AI was used, per day | New |
 | `storage` | Small values remembered between runs | |
 | `rate_limits` | How much of each app's allowance is used | New |
 | `usage` | Successful actions per workflow and month | |

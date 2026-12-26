@@ -32,7 +32,7 @@ const STATUS: Record<RunStatus | RunStepDetail['status'], { label: string; tone:
   running: { label: 'Running', tone: 'busy' },
   delayed: { label: 'Delayed', tone: 'busy' },
   success: { label: 'Done', tone: 'good' },
-  filtered: { label: 'Stopped by filter', tone: 'quiet' },
+  filtered: { label: 'Stopped as planned', tone: 'quiet' },
   error: { label: 'Failed', tone: 'bad' },
   retrying: { label: 'Will try again', tone: 'busy' },
   'on hold': { label: 'Needs you', tone: 'you' },
@@ -107,6 +107,19 @@ export function Data({ value }: { value: Json }) {
       ))}
       {entries.length > 100 && <span className="nothing">and {entries.length - 100} more</span>}
     </dl>
+  )
+}
+
+/** Turns web addresses inside a sentence into links. */
+export function WithLinks({ text }: { text: string }) {
+  return text.split(/(https:\/\/[^\s,]+)/).map((part, i) =>
+    i % 2 === 0 ? (
+      part
+    ) : (
+      <a key={i} href={part} target="_blank" rel="noopener">
+        {part.replace('https://', '')}
+      </a>
+    ),
   )
 }
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { prepareDatabase } from '#database'
 import type { RunDetail, WorkflowDetail } from '#shared'
 import { readSession, sessionCookie } from '../../apps/api/session.ts'
+import { instagramToLinkedIn } from '../../apps/web/src/recipes.ts'
 import { filter, http } from '../helpers.ts'
 
 const ORIGIN = 'https://lintel.example.workers.dev'
@@ -44,7 +45,7 @@ beforeEach(async () => {
 
 describe('Signing in', () => {
   it('everything is closed without it', async () => {
-    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention']] as const) {
+    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention'], ['POST', '/api/runs/x/approve'], ['POST', '/api/runs/x/refuse'], ['POST', '/api/choices'], ['GET', '/api/picture?url=https://example.com/a.jpg'], ['GET', '/api/ai-use']] as const) {
       expect((await call(method, path)).status, path).toBe(401)
     }
   })
@@ -239,5 +240,63 @@ describe('Run now and history', () => {
     const second = (await call('GET', `/api/runs?before=${last.createdAt}_${last.id}`)).body
     expect(new Set([...first.runs, ...second.runs].map((r: { id: string }) => r.id)).size).toBe(36)
     expect((await call('GET', '/api/runs?status=filtered')).body.runs).toHaveLength(1)
+  })
+})
+
+describe('Waiting for a tap', () => {
+  beforeEach(signIn)
+  const ask = (input: object) => [{ key: 'step1', connector: 'approval', action: 'ask', input }, filter('step2', '{{step1.text}}', 'is', 'Changed')]
+  const start = async () => {
+    const { body } = await call('POST', '/api/workflows', { name: 'Ask', definition: { trigger: { connector: 'manual', trigger: 'button', input: {} }, steps: ask({ text: 'Hello {{trigger.body.name}}', most: '20' }) } })
+    const { runId } = (await call('POST', `/api/workflows/${body.id}/run`, { data: { body: { name: 'you' } } })).body
+    await finished(runId)
+    return `/api/runs/${runId}`
+  }
+
+  it('shows the text, and goes on with the changed one', async () => {
+    const path = await start()
+    expect((await call('GET', path)).body).toMatchObject({ status: 'on hold', hold: { why: 'decision', review: { text: 'Hello you', pictures: [], most: 20 } } })
+    expect((await call('GET', '/api/attention')).body).toMatchObject([{ title: 'Ask: waiting for your OK', detail: 'Hello you' }])
+    expect((await call('POST', `${path}/approve`)).status).toBe(409)
+    expect((await call('POST', `${path}/approve`, { text: 'x'.repeat(21) })).body.message).toContain('The most is 20')
+    expect((await call('POST', `${path}/approve`, { text: 'Changed' })).status).toBe(200)
+    expect((await finished(path.split('/').at(-1)!)).status).toBe('success')
+    expect((await call('POST', `${path}/approve`, { text: 'Changed' })).status).toBe(409)
+  })
+
+  it('can be refused', async () => {
+    const path = await start()
+    expect((await call('POST', `${path}/refuse`)).status).toBe(200)
+    expect((await call('GET', path)).body).toMatchObject({ status: 'filtered', message: 'You said no, so nothing was sent.' })
+  })
+})
+
+describe('Help for the forms', () => {
+  beforeEach(signIn)
+
+  it('the setup form builds a workflow that the server accepts', async () => {
+    const definition = instagramToLinkedIn({ instagram: 'x', buffer: 'y', channel: 'z', tone: 'warm', about: 'We build houses.', when: 'next' })
+    const { problems } = (await call('POST', '/api/workflows', { name: 'Ready', definition })).body
+    // Only the accounts are missing here.
+    expect(problems.every((p: string) => p.includes('no longer exists')), problems.join()).toBe(true)
+    expect(problems).toHaveLength(3)
+    expect(JSON.stringify(definition)).toContain('We build houses.')
+  })
+
+  it('choices and pictures say calmly what is wrong', async () => {
+    expect((await call('POST', '/api/choices', { connector: 'filter', action: 'onlyIf', field: 'x', connection: 'y' })).status).toBe(404)
+    expect((await call('POST', '/api/choices', { connector: 'buffer', action: 'createPost', field: 'channel', connection: 'gone' })).status).toBe(422)
+    for (const url of ['', 'nonsense', 'http://127.0.0.1/a.jpg', 'https://10.0.0.1/a.jpg', 'https://localhost/a.jpg', 'file:///etc/passwd', `${ORIGIN}/api/runs`]) {
+      expect((await call('GET', `/api/picture?${new URLSearchParams({ url })}`)).status, url).toBe(404)
+    }
+    expect((await call('GET', '/api/ai-use')).body).toMatchObject({ used: 0, free: 10_000 })
+  })
+
+  it('names for the answers of the AI are checked', async () => {
+    const step = (name: string) => ({ key: 'step1', connector: 'ai-text', action: 'write', input: { task: 'x', text: 'y', answers: [{ name, what: 'z' }, { name: 'text', what: 'z' }] } })
+    const save = async (name: string) => (await call('POST', '/api/workflows', { name: 'x', definition: definition([step(name)] as never) })).body
+    expect((await save('1st.one')).problems[0]).toContain('can not be a name')
+    expect((await save('text')).problems[0]).toContain('the same name')
+    expect((await save('My headline')).id).toBeTruthy()
   })
 })

@@ -1,5 +1,6 @@
-import { StepError, type Action, type ActionResult, type Connector } from '#connector-kit'
-import type { Json, JsonObject, StepDefinition, WorkflowDefinition } from '#shared'
+import { StepError, type Action, type ActionContext, type ActionResult, type Connector } from '#connector-kit'
+import type { Json, JsonObject, Review, StepDefinition, WorkflowDefinition } from '#shared'
+import { makeAi, type RunModel } from './ai.ts'
 import { ConnectionProblem, openConnection, type OpenConnection } from './connections.ts'
 import { fill } from './fill.ts'
 import { findAction } from './find.ts'
@@ -14,6 +15,8 @@ const LONGEST_WAIT = 24 * 60 * MINUTE
 
 /** Longer than any step can take, so an expired lease means the server stopped. */
 const LEASE = 2 * MINUTE
+/** For a step that can take minutes. Cloudflare stops a turn after 15. */
+const SLOW_LEASE = 10 * MINUTE
 
 /** If the queue loses a message, the minute tick sends it again after this. */
 export const SAFETY_NET = 2 * MINUTE
@@ -33,6 +36,7 @@ export interface EngineDeps {
   now: () => number
   /** Locks keys and passwords before they are saved. */
   vault: Vault
+  ai: RunModel
 }
 
 export interface StartResult {
@@ -106,6 +110,24 @@ interface StepRow {
   step_key: string
   status: string
   output: string | null
+  started_at: number
+  unsure_since: number | null
+}
+
+/** The step that is being done right now, with everything needed to save how it went. */
+interface Turn {
+  position: number
+  step: StepDefinition
+  action: Action
+  input: JsonObject
+  /** The input without anything secret. */
+  shown: JsonObject
+  notes: string[]
+  /** Failed tries before this one. */
+  tries: number
+  /** An earlier request, sent after this time, may have arrived without an answer. */
+  unsureSince: number | null
+  account?: OpenConnection
 }
 
 /**
@@ -136,7 +158,7 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
 
   const [versions, saved, settings] = await db.batch<Record<string, unknown>>([
     db.prepare('SELECT definition FROM workflow_versions WHERE workflow_id = ? AND version = ?').bind(run.workflow_id, run.version),
-    db.prepare('SELECT position, step_key, status, output FROM run_steps WHERE run_id = ?').bind(run.id),
+    db.prepare('SELECT position, step_key, status, output, started_at, unsure_since FROM run_steps WHERE run_id = ?').bind(run.id),
     db.prepare(`SELECT value FROM settings WHERE key = 'host'`),
   ])
   const definition = JSON.parse(String(versions!.results[0]!['definition'])) as WorkflowDefinition
@@ -149,15 +171,15 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
   }
 
   const work = new Work(deps, run, lease)
-  const statusAt = (at: number) => stepRows.find((row) => row.position === at)?.status
+  const before = (at: number) => stepRows.find((row) => row.position === at)
 
   let position = run.position
   // If you stopped the run while a step was busy, that step may have finished
   // after all. A finished step is never done again.
-  while (statusAt(position) === 'success') position++
+  while (before(position)?.status === 'success') position++
   // Two tries of the same step can never both be "running". If this one still
   // is, the server stopped in the middle of it.
-  const interrupted = statusAt(position) === 'running'
+  const interrupted = before(position)?.status === 'running'
 
   let first = true
   for (;;) {
@@ -176,27 +198,36 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
       return work.fail(position, step, shown, notes, new StepError('badData', `Empty after filling in the data: ${list}.`))
     }
 
-    if (first && interrupted && action.repeat(input) === 'ask') {
-      return work.hold(position, 'Lintel stopped in the middle of this step.')
+    const turn: Turn = { position, step, action, input, shown, notes, tries: first ? run.tries : 0, unsureSince: null }
+    if (first && action.repeat(input) === 'ask') {
+      turn.unsureSince = before(position)?.unsure_since ?? (interrupted ? before(position)!.started_at : null)
+      if (turn.unsureSince !== null && !action.find) return work.hold(position, step, shown, notes, 'Lintel stopped in the middle of this step.')
     }
 
-    let account: OpenConnection | undefined
     let result: ActionResult
     try {
-      if (step.connection) account = await openConnection(deps, run.owner_id, step.connection)
+      if (step.connection) turn.account = await openConnection(deps, run.owner_id, step.connection)
       else if (action.connection === 'required') throw new StepError('badData', 'This step has no account yet. Choose one in the workflow.')
-      if (!action.local) await work.markStarted(position, step, shown, notes)
-      result = await action.run(input, {
-        request: account?.request ?? ((url, init) => request({ fetch: deps.fetch, ownHost }, url, init)),
+      const context: ActionContext = {
+        request: turn.account?.request ?? ((url, init) => request({ fetch: deps.fetch, ownHost }, url, init)),
+        ai: makeAi(deps, run.owner_id),
         requestKey: `${run.id}-${step.key}`,
-      })
+      }
+      const arrived = turn.unsureSince === null ? null : await action.find!(input, { ...context, since: turn.unsureSince })
+      turn.unsureSince = null
+      if (arrived !== null) result = { do: 'next', output: arrived }
+      else {
+        if (!action.local) await work.markStarted(position, step, action, shown, notes)
+        result = await action.run(input, context)
+      }
     } catch (error) {
-      return work.handleError(position, step, action, input, shown, notes, error, first ? run.tries : 0, account)
+      return work.handleError(turn, error)
     }
 
-    data[step.key] = result.output
     const isLast = position + 1 >= definition.steps.length
     if (result.do === 'stop') return work.stopHere(position, step, shown, notes, result)
+    if (result.do === 'wait') return work.waitForTap(position, step, shown, notes, result.show)
+    data[step.key] = result.output
     // Straight on only after a local step. One step that calls an app per turn
     // keeps every turn small, and gives other runs a chance.
     const goOn = action.local === true && !isLast
@@ -219,8 +250,12 @@ class Work {
     this.lease = lease
   }
 
-  async markStarted(position: number, step: StepDefinition, input: JsonObject, notes: string[]): Promise<void> {
-    await this.saveStep(position, step, 'running', { input, notes }).run()
+  async markStarted(position: number, step: StepDefinition, action: Action, input: JsonObject, notes: string[]): Promise<void> {
+    const { db, now } = this.deps
+    await db.batch([
+      this.saveStep(position, step, 'running', { input, notes }),
+      ...(action.slow ? [db.prepare('UPDATE runs SET wake_at = ? WHERE id = ? AND lease = ?').bind(now() + SLOW_LEASE, this.run.id, this.lease)] : []),
+    ])
   }
 
   /** Saving the step and moving on happen together, or not at all. */
@@ -278,52 +313,61 @@ class Work {
     await this.wakeBlocked()
   }
 
-  async handleError(
-    position: number,
-    step: StepDefinition,
-    action: Action,
-    input: JsonObject,
-    shown: JsonObject,
-    notes: string[],
-    thrown: unknown,
-    tries: number,
-    account: OpenConnection | undefined,
-  ): Promise<void> {
+  async handleError(turn: Turn, thrown: unknown): Promise<void> {
+    const { position, step, action, input, shown, notes, tries, account } = turn
     let error: StepError
     if (thrown instanceof StepError) error = thrown
     else {
       console.error(JSON.stringify({ message: 'A connector broke', runId: this.run.id, step: step.connector, error: String(thrown) }))
       error = new StepError('permanent', 'Something inside Lintel broke while doing this step. This is a bug in Lintel, not in your workflow.')
     }
-    if (error instanceof ConnectionProblem) return this.waitForAccount(position, step, shown, notes, error)
-    if (error.kind === 'signIn' && account) {
-      const broken = await account.refused(error.message)
-      if (broken) return this.waitForAccount(position, step, shown, notes, broken)
-    }
-    if (error.kind !== 'temporary') return this.fail(position, step, shown, notes, error)
-    if (error.received === 'unknown' && action.repeat(input) === 'ask') return this.hold(position, error.message)
+    const { db, now } = this.deps
+    const mayHaveArrived = turn.unsureSince !== null || (error.received === 'unknown' && action.repeat(input) === 'ask')
+    if (error.kind === 'signIn' && account && !(error instanceof ConnectionProblem)) error = (await account.refused(error.message)) ?? error
+    if (error instanceof ConnectionProblem) return this.waitForAccount(position, step, shown, notes, error, mayHaveArrived)
 
     const wait = RETRY_AFTER[tries]
+    if (mayHaveArrived && (!action.find || error.kind !== 'temporary' || wait === undefined)) return this.hold(position, step, shown, notes, error.message)
+    if (error.kind !== 'temporary') return this.fail(position, step, shown, notes, error)
     if (wait === undefined) {
       const message = `${error.message} Lintel tried ${tries + 1} times and gave up.`
       return this.fail(position, step, shown, notes, new StepError('temporary', message))
     }
-    const { db, now } = this.deps
     const wakeAt = now() + Math.min(Math.max(wait, error.retryAfterMs ?? 0), LONGEST_WAIT)
+    const message = mayHaveArrived ? `${error.message} It may have arrived anyway, so Lintel looks there before it sends anything again.` : error.message
     await db.batch([
-      this.saveStep(position, step, 'retrying', { input: shown, notes, error: error.message }),
+      this.saveStep(position, step, 'retrying', { input: shown, notes, error: message }),
+      ...(mayHaveArrived ? [this.markUnsure(position)] : []),
       db
         .prepare(`UPDATE runs SET status = 'retrying', tries = ?, crashes = 0, lease = NULL, wake_at = ?, message = ? WHERE id = ? AND lease = ?`)
-        .bind(tries + 1, wakeAt, error.message, this.run.id, this.lease),
+        .bind(tries + 1, wakeAt, message, this.run.id, this.lease),
+    ])
+    await this.wakeBlocked()
+  }
+
+  /** From now on Lintel looks first. The step keeps its start time, so that is where the search begins. */
+  private markUnsure(position: number): D1PreparedStatement {
+    return this.deps.db.prepare('UPDATE run_steps SET unsure_since = COALESCE(unsure_since, started_at) WHERE run_id = ? AND position = ?').bind(this.run.id, position)
+  }
+
+  /** What there is to see is saved with the step. The run uses nothing while it waits. */
+  async waitForTap(position: number, step: StepDefinition, input: JsonObject, notes: string[], show: Review): Promise<void> {
+    const { db } = this.deps
+    await db.batch([
+      this.saveStep(position, step, 'on hold', { input, notes, output: show as unknown as Json }),
+      db
+        .prepare(`UPDATE runs SET status = 'on hold', hold = 'decision', crashes = 0, lease = NULL, wake_at = NULL, message = 'Waiting for your OK.' WHERE id = ? AND lease = ?`)
+        .bind(this.run.id, this.lease),
     ])
     await this.wakeBlocked()
   }
 
   /** Nothing is lost: the run goes on from this step when the account works again. */
-  async waitForAccount(position: number, step: StepDefinition, input: JsonObject, notes: string[], problem: ConnectionProblem): Promise<void> {
+  async waitForAccount(position: number, step: StepDefinition, input: JsonObject, notes: string[], problem: ConnectionProblem, mayHaveArrived: boolean): Promise<void> {
     const { db } = this.deps
     await db.batch([
       this.saveStep(position, step, 'on hold', { input, notes, error: problem.message }),
+      ...(mayHaveArrived ? [this.markUnsure(position)] : []),
       db
         .prepare(
           `UPDATE runs SET status = 'on hold', hold = 'connection', hold_connection = ?, crashes = 0, lease = NULL, wake_at = NULL, message = ? WHERE id = ? AND lease = ?`,
@@ -334,11 +378,11 @@ class Work {
   }
 
   /** The app may or may not have done the work. Only a person can tell. */
-  async hold(position: number, why: string): Promise<void> {
+  async hold(position: number, step: StepDefinition, input: JsonObject, notes: string[], why: string): Promise<void> {
     const message = `${why} It is not clear whether the other app got the request. Check there first, then choose what to do.`
     const { db } = this.deps
     await db.batch([
-      this.endStep(position, 'on hold', null, message),
+      this.saveStep(position, step, 'on hold', { input, notes, error: message }),
       db
         .prepare(`UPDATE runs SET status = 'on hold', hold = 'unclear', lease = NULL, wake_at = NULL, message = ? WHERE id = ? AND lease = ?`)
         .bind(message, this.run.id, this.lease),

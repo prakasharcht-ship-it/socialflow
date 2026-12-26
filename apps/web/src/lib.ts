@@ -148,6 +148,8 @@ export function paths(root: string, value: Json, limit = 60): DataGroup['items']
     if (inner === null || typeof inner !== 'object') {
       found.push({ path, example: String(inner).slice(0, 40) })
     } else if (depth < 6) {
+      // A list can also be used as a whole, such as all the pictures of a post.
+      if (Array.isArray(inner) && inner.length > 0) found.push({ path, example: inner.length === 1 ? 'the whole list, 1 item' : `the whole list, ${inner.length} items` })
       const entries: [string, Json][] = Array.isArray(inner)
         ? inner.slice(0, 3).map((item, i) => [`${path}[${i}]`, item])
         : Object.entries(inner as JsonObject).filter(([key]) => /^[\w -]+$/.test(key)).map(([key, item]) => [`${path}.${key}`, item])

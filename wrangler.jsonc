@@ -24,6 +24,9 @@
     ]
   },
 
+  // The free AI of Cloudflare. It needs no key.
+  "ai": { "binding": "AI" },
+
   // The minute tick: retries, lost messages and cleaning up.
   "triggers": { "crons": ["* * * * *"] },
 

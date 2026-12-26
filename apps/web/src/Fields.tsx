@@ -1,6 +1,14 @@
-import { useId, useRef } from 'react'
-import { isShown, type Field, type Json, type JsonObject } from '#shared'
-import type { DataGroup } from './lib.ts'
+import { useEffect, useId, useRef, useState } from 'react'
+import { isShown, type Choice, type Field, type Json, type JsonObject } from '#shared'
+import { api, type DataGroup } from './lib.ts'
+import { Problems } from './parts.tsx'
+
+/** Where the choices of a "live" dropdown come from. */
+export interface Source {
+  connector: string
+  action: string
+  connection: string | undefined
+}
 
 interface Props {
   fields: Field[]
@@ -9,18 +17,28 @@ interface Props {
   onChange: (values: JsonObject) => void
   /** The secret boxes were filled in before, and may stay empty. */
   secretsSaved?: boolean
+  source?: Source
 }
 
 /** Draws the boxes of any connector from its definition. */
-export function Fields({ fields, values, data, onChange, secretsSaved = false }: Props) {
+export function Fields({ fields, values, data, onChange, secretsSaved = false, source }: Props) {
   return fields
     .filter((field) => isShown(field, fields, values))
     .map((field) => (
-      <Box key={field.key} field={field} value={values[field.key] ?? field.default ?? null} data={data} secretsSaved={secretsSaved} onChange={(value) => onChange({ ...values, [field.key]: value })} />
+      <Box key={field.key} field={field} value={values[field.key] ?? field.default ?? null} data={data} secretsSaved={secretsSaved} source={source} onChange={(value) => onChange({ ...values, [field.key]: value })} />
     ))
 }
 
-function Box({ field, value, data, secretsSaved, onChange }: { field: Field; value: Json; data: DataGroup[]; secretsSaved: boolean; onChange: (value: Json) => void }) {
+interface BoxProps {
+  field: Field
+  value: Json
+  data: DataGroup[]
+  secretsSaved: boolean
+  source: Source | undefined
+  onChange: (value: Json) => void
+}
+
+function Box({ field, value, data, secretsSaved, source, onChange }: BoxProps) {
   const id = useId()
   if (field.type === 'list') return <Rows field={field} value={value} data={data} onChange={onChange} />
 
@@ -37,6 +55,15 @@ function Box({ field, value, data, secretsSaved, onChange }: { field: Field; val
   )
   const describedBy = field.help ? `${id}-help` : undefined
 
+  if (field.type === 'dropdown' && field.live) {
+    return (
+      <div className="field">
+        {label}
+        <LiveChoices id={id} describedBy={describedBy} field={field.key} source={source} value={String(value ?? '')} onChange={onChange} />
+        {help}
+      </div>
+    )
+  }
   if (field.type === 'dropdown') {
     return (
       <div className="field">
@@ -92,9 +119,57 @@ function Box({ field, value, data, secretsSaved, onChange }: { field: Field; val
   return (
     <div className="field">
       {label}
-      <TextWithData id={id} describedBy={describedBy} long={field.type === 'longText' || field.type === 'json'} code={field.type === 'json'} placeholder={field.placeholder} text={text} data={data} onChange={onChange} />
+      <TextWithData id={id} describedBy={describedBy} long={field.type === 'longText' || field.type === 'json' || field.type === 'pictures'} code={field.type === 'json'} placeholder={field.placeholder} text={text} data={data} onChange={onChange} />
       {help}
     </div>
+  )
+}
+
+/** A dropdown with what is in your account right now. */
+function LiveChoices({ id, describedBy, field, source, value, onChange }: { id: string; describedBy: string | undefined; field: string; source: Source | undefined; value: string; onChange: (value: string) => void }) {
+  const [round, setRound] = useState(0)
+  const [found, setFound] = useState<{ choices?: Choice[]; problem?: string }>({})
+  const { connector, action, connection } = source ?? {}
+  useEffect(() => {
+    setFound({})
+    if (!connection) return
+    let live = true
+    api<Choice[]>('POST', '/choices', { connector, action, field, connection }).then(
+      (choices) => {
+        if (!live) return
+        setFound({ choices })
+        // With only one possible answer there is nothing to ask.
+        if (value === '' && choices.length === 1) onChange(choices[0]!.value)
+      },
+      (error: Error) => live && setFound({ problem: error.message }),
+    )
+    return () => {
+      live = false
+    }
+  }, [connector, action, field, connection, round])
+
+  const { choices, problem } = found
+  if (!connection) return <span className="help">Choose the account first.</span>
+  return (
+    <>
+      <select id={id} aria-describedby={describedBy} value={value} disabled={!choices && !problem} onChange={(e) => onChange(e.target.value)}>
+        {value === '' && <option value="">{choices || problem ? 'Choose…' : 'Loading your list'}</option>}
+        {value !== '' && !choices?.some((c) => c.value === value) && <option value={value}>{choices ? 'What you chose is no longer there' : 'As you chose before'}</option>}
+        {choices?.map((choice) => (
+          <option key={choice.value} value={choice.value}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+      {problem && <Problems list={[problem]} />}
+      {problem && (
+        <div className="buttons">
+          <button type="button" className="small" onClick={() => setRound(round + 1)}>
+            Load the list again
+          </button>
+        </div>
+      )}
+    </>
   )
 }
 

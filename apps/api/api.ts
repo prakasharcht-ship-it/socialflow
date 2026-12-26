@@ -2,8 +2,24 @@ import { Hono, type Context as ContextOf } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { StepError } from '#connector-kit'
 import { connectors } from '#connectors'
-import { continueRun, dataForNow, decideHeld, previewTrigger, repeatWholeRun, settleHold, startRun, stopRun, type ControlResult, type EngineDeps } from '#engine'
-import type { ConnectorInfo, Json } from '#shared'
+import {
+  continueRun,
+  dataForNow,
+  decide,
+  decideHeld,
+  getPicture,
+  loadChoices,
+  previewTrigger,
+  readAiUse,
+  readOwnHost,
+  repeatWholeRun,
+  settleHold,
+  startRun,
+  stopRun,
+  type ControlResult,
+  type EngineDeps,
+} from '#engine'
+import type { ConnectorInfo, Json, JsonObject } from '#shared'
 import { listAttention } from './attention.ts'
 import { changeConnection, checkAccounts, createConnection, deleteConnection, finishApproval, listConnections, returnAddress, startApproval, testConnection } from './connections.ts'
 import { makeDeps } from './deps.ts'
@@ -93,7 +109,7 @@ api.get('/connectors', (c) => {
     description,
     triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, connection: t.connection ?? null, fields: t.fields, sample: t.sample })),
     actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, connection: a.connection ?? null, fields: a.fields, sample: a.sample })),
-    signIns: Object.entries(signIns).map(([k, s]) => ({ key: k, name: s.name, description: s.description, fields: s.fields, needsApproval: s.approval !== undefined })),
+    signIns: Object.entries(signIns).map(([k, s]) => ({ key: k, name: s.name, description: s.description, fields: s.fields, how: s.how ?? [], needsApproval: s.approval !== undefined })),
   }))
   return c.json(list)
 })
@@ -147,6 +163,31 @@ api.post('/triggers/preview', async (c) => {
   }
 })
 
+/** The choices of a dropdown that depend on your account, such as your channels. */
+api.post('/choices', async (c) => {
+  const body = (await readJson(c.req.raw)) ?? {}
+  const word = (key: string) => String(body[key] ?? '')
+  const input = typeof body['input'] === 'object' && body['input'] !== null ? (body['input'] as JsonObject) : {}
+  try {
+    const choices = await loadChoices(c.var.deps, c.var.userId, { connector: word('connector'), action: word('action'), field: word('field'), connection: word('connection'), input })
+    return choices ? c.json(choices) : c.json(NOT_FOUND, 404)
+  } catch (error) {
+    if (error instanceof StepError) return refuse(c, [error.message])
+    throw error
+  }
+})
+
+/** Shows a picture from another site. The browser is only allowed to load pictures from Lintel. */
+api.get('/picture', async (c) => {
+  try {
+    const picture = await getPicture({ fetch: c.var.deps.fetch, ownHost: await readOwnHost(c.var.deps.db) }, c.req.query('url') ?? '')
+    if (picture) return picture
+  } catch (error) {
+    if (!(error instanceof StepError)) throw error
+  }
+  return c.json({ message: 'This picture can not be shown any more.' }, 404)
+})
+
 /** Start or skip the runs that wait because too many items came at once. */
 api.post('/workflows/:id/held', async (c) => {
   const start = (await readJson(c.req.raw))?.['start'] === true
@@ -177,6 +218,8 @@ api.post('/workflows/:id/run', async (c) => {
 })
 
 // ---- Connections
+
+api.get('/ai-use', async (c) => c.json(await readAiUse(c.var.deps, c.var.userId)))
 
 api.get('/attention', async (c) => c.json(await listAttention(c.var.deps, c.var.userId)))
 
@@ -219,19 +262,22 @@ api.get('/runs/:id', async (c) => {
   return run ? c.json(run) : c.json(NOT_FOUND, 404)
 })
 
-const controls: Record<string, (deps: EngineDeps, userId: string, runId: string) => Promise<ControlResult>> = {
+const controls: Record<string, (deps: EngineDeps, userId: string, runId: string, body: Record<string, unknown> | null) => Promise<ControlResult>> = {
   continue: continueRun,
   repeat: repeatWholeRun,
   stop: stopRun,
   'send-again': (deps, userId, runId) => settleHold(deps, userId, runId, 'send again'),
   'it-worked': (deps, userId, runId) => settleHold(deps, userId, runId, 'it worked'),
+  approve: async (deps, userId, runId, body) =>
+    typeof body?.['text'] === 'string' ? decide(deps, userId, runId, { text: body['text'] }) : { ok: false, why: 'The text did not arrive. Reload the page and try again.' },
+  refuse: (deps, userId, runId) => decide(deps, userId, runId, 'no'),
 }
 
 api.post('/runs/:id/:control', async (c) => {
   const name = c.req.param('control')
   const control = Object.hasOwn(controls, name) ? controls[name] : undefined
   if (!control) return c.json(NOT_FOUND, 404)
-  const result = await control(c.var.deps, c.var.userId, c.req.param('id'))
+  const result = await control(c.var.deps, c.var.userId, c.req.param('id'), await readJson(c.req.raw))
   return result.ok ? c.json({ runId: result.runId }) : c.json({ message: result.why }, 409)
 })
 

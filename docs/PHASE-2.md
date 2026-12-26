@@ -38,7 +38,7 @@ and send them to me. The log does not contain your keys.
 
 ### Test 1. Start by itself, at a time that you choose
 
-1. Choose **New workflow**. Name it `Good morning`.
+1. Choose **New workflow**, then **An empty workflow**. Name it `Good morning`.
 2. Under "What starts it", choose **At a set time**.
 3. Under "How often", choose **Every hour**.
 4. Look at a clock and add 3 minutes. Type only the minutes in "Minutes past the hour".
@@ -69,7 +69,7 @@ Turn the switch **Off** when you do not want it any more.
 This uses a public list of earthquakes from the United States Geological Survey.
 Small ones happen many times a day, so you do not have to wait long.
 
-1. Choose **New workflow**. Name it `New earthquakes`.
+1. Choose **New workflow**, then **An empty workflow**. Name it `New earthquakes`.
 2. Under "What starts it", choose **When a web list has a new item**.
 3. In "Web address of the list", paste
    `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson`

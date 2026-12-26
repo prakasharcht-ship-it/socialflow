@@ -16,5 +16,7 @@ export async function makeDeps(env: Env): Promise<EngineDeps> {
     fetch: (input, init) => fetch(input, init),
     now: () => Date.now(),
     vault: vault.vault,
+    // The model names in the types are a snapshot. Cloudflare checks the name itself.
+    ai: (model, input) => env.AI.run(model as string, input),
   }
 }

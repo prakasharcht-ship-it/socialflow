@@ -1,6 +1,6 @@
 /**
  * Pulls the plug: kills the whole server while a run is in the middle of a step,
- * starts it again, and checks what the run did. Three cases, each on its own
+ * starts it again, and checks what the run did. Four cases, each on its own
  * server, because the local queue handles only one message at a time.
  *
  * npm run test:crash
@@ -12,6 +12,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { PretendBuffer } from '../pretend.ts'
 import { pretendApp } from './app.mjs'
 
 const CODE = crypto.randomUUID() + crypto.randomUUID()
@@ -30,23 +31,32 @@ async function startServer(port, folder, app) {
   return { pullThePlug: () => process.kill(-server.pid, 'SIGKILL') }
 }
 
-/** Lintel calls a step dead after 2 minutes. This is as if the server stayed off that long. */
-function twoMinutesLater(folder) {
+/** Lintel calls a step dead after 2 minutes, and one with uploads after 10. This is as if the server stayed off that long. */
+function minutesLater(folder, minutes) {
   const files = globSync(join(folder, '**/*.sqlite')).filter((file) => file.includes('D1') && !file.includes('metadata'))
   assert.equal(files.length, 1)
   const db = new DatabaseSync(files[0])
-  assert.equal(db.prepare('UPDATE runs SET wake_at = wake_at - 125000 WHERE lease IS NOT NULL').run().changes, 1)
+  assert.equal(db.prepare('UPDATE runs SET wake_at = wake_at - ? WHERE lease IS NOT NULL').run(minutes * 60_000 + 5000).changes, 1)
   db.close()
 }
 
-async function crash(port, secondStep, check) {
+async function crash(port, secondStep, check, minutes = 2) {
   const home = `http://127.0.0.1:${port}`
   let hang = true
-  const app = await pretendApp(async ({ url }) => {
+  const buffer = new PretendBuffer(() => Date.now())
+  const app = await pretendApp(async (request) => {
+    const { url } = request
+    if (url.includes('buffer.com')) {
+      const before = buffer.posts.length
+      const answer = buffer.answer(request)
+      // The post is there now, but Lintel never hears about it.
+      while (hang && buffer.posts.length > before) await wait(20)
+      return answer
+    }
     while (hang && url.endsWith('/2')) await wait(20)
     return { body: { ok: true } }
   })
-  const requests = () => app.calls.map((call) => Number(call.url.at(-1)))
+  const requests = () => app.calls.filter((call) => !call.url.includes('buffer.com')).map((call) => Number(call.url.at(-1)))
 
   let cookie = ''
   const call = async (method, path, body) => {
@@ -66,22 +76,25 @@ async function crash(port, secondStep, check) {
   try {
     await call('POST', '/sign-in', { code: CODE })
     const step = (n, input) => ({ key: `step${n}`, connector: 'http-request', action: 'send', input: { url: `https://app.example.com/${n}`, ...input } })
+    if (secondStep.connector === 'buffer') {
+      secondStep.connection = (await call('POST', '/connections', { connector: 'buffer', signIn: 'key', name: 'Buffer', values: { key: buffer.key } })).id
+    }
     const { id } = await call('POST', '/workflows', {
       name: 'Crash',
       definition: {
         trigger: { connector: 'manual', trigger: 'button', input: {} },
-        steps: [step(1, { method: 'POST' }), step(2, secondStep), step(3, { method: 'POST' })],
+        steps: [step(1, { method: 'POST' }), secondStep.connector ? { key: 'step2', ...secondStep } : step(2, secondStep), step(3, { method: 'POST' })],
       },
     })
     const { runId } = await call('POST', `/workflows/${id}/run`, {})
-    while (requests().length < 2) await wait(20)
+    while (requests().length < 2 && buffer.posts.length === 0) await wait(20)
     assert.equal((await call('GET', `/runs/${runId}`)).steps[1].status, 'running')
 
     server.pullThePlug()
     await wait(500)
     await assert.rejects(fetch(home), 'the server is really dead')
     hang = false
-    twoMinutesLater(folder)
+    minutesLater(folder, minutes)
     server = await startServer(port, folder, app)
 
     const settled = async () => {
@@ -92,7 +105,7 @@ async function crash(port, secondStep, check) {
       }
       throw new Error('The run never went on')
     }
-    await check({ run: await settled(), requests, settled, app, control: (name) => call('POST', `/runs/${runId}/${name}`) })
+    await check({ run: await settled(), requests, buffer, settled, app, control: (name) => call('POST', `/runs/${runId}/${name}`) })
   } finally {
     server.pullThePlug()
     app.close()
@@ -120,6 +133,18 @@ const results = await Promise.allSettled([
     assert.deepEqual(requests(), [1, 2, 3])
     console.log('✓ Posting: did not post twice. It asked first, then went on.')
   }),
+  crash(
+    8794,
+    { connector: 'buffer', action: 'createPost', input: { channel: 'chan-li', text: 'Hello', pictures: 'https://pictures.example.com/1.jpg', when: 'next' } },
+    async ({ run, requests, buffer }) => {
+      assert.equal(run.status, 'success', run.message)
+      assert.equal(buffer.posts.length, 1)
+      assert.equal(run.steps[1].output.id, 'post1')
+      assert.deepEqual(requests(), [1, 3])
+      console.log('✓ Buffer: looked first, found the post, did not post twice, and finished.')
+    },
+    10,
+  ),
 ])
 const failed = results.filter((result) => result.status === 'rejected')
 for (const { reason } of failed) console.error(reason)

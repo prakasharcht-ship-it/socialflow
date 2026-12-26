@@ -10,7 +10,7 @@ export async function pretendApp(answer) {
     calls.push(call)
     const { status = 200, body = {}, headers = {} } = (await answer(call, calls)) ?? {}
     response.writeHead(status, { 'content-type': 'application/json', ...headers })
-    response.end(JSON.stringify(body))
+    response.end(Buffer.isBuffer(body) ? body : JSON.stringify(body))
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   return { calls, address: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() }

@@ -10,7 +10,11 @@ const [port, folder, app] = process.argv.slice(2)
 
 const worker = await unstable_startWorker({
   config: 'wrangler.jsonc',
-  bindings: { SIGN_IN_CODE: { type: 'plain_text', value: process.env.SIGN_IN_CODE ?? '' } },
+  entrypoint: 'tests/local/entry.mjs',
+  bindings: {
+    SIGN_IN_CODE: { type: 'plain_text', value: process.env.SIGN_IN_CODE ?? '' },
+    AI: { type: 'service', service: 'lintel', entrypoint: 'PretendAi' },
+  },
   dev: {
     server: { hostname: '127.0.0.1', port: Number(port) },
     persist: folder,

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ConnectorInfo, Field, Json, JsonObject, RunDetail, RunStatus, RunStepDetail } from '#shared'
 import { api, clock, duration, go, useConnectors, useLoad, when } from '../lib.ts'
 import { Beam, Data, Link, Loading, Problem, Status, statusLabel, Structure, tone } from '../parts.tsx'
+import { ReviewSheet } from '../ReviewSheet.tsx'
 
 const MOVING: RunStatus[] = ['waiting', 'running']
 const LATER: RunStatus[] = ['retrying', 'delayed']
@@ -18,11 +19,11 @@ export function Run({ id }: { id: string }) {
   if (error && !run) return <Problem action={<Link href="/history">All runs</Link>}>{error.message}</Problem>
   if (!run || !connectors) return <Loading what="Opening the run" />
 
-  const press = (control: string) => async () => {
+  const press = (control: string, body?: unknown) => async () => {
     setBusy(true)
     setProblem('')
     try {
-      const { runId } = await api<{ runId: string }>('POST', `/runs/${id}/${control}`)
+      const { runId } = await api<{ runId: string }>('POST', `/runs/${id}/${control}`, body)
       if (runId === id) reload()
       else go(`/history/${runId}`)
     } catch (e) {
@@ -41,67 +42,71 @@ export function Run({ id }: { id: string }) {
       <h1>
         <Link href={`/workflows/${run.workflowId}`}>{run.workflowName}</Link>
       </h1>
-      <section className={`verdict tone-${tone(run.status)}`} aria-live="polite">
-        <h2>{headline(run)}</h2>
-        {run.message && <p>{run.message}</p>}
-        {run.wakeAt && <p>The next try is at about {clock(run.wakeAt)}.</p>}
-        <div className="buttons">
-          {run.hold?.why === 'connection' && run.hold.connection && (
-            <button className="main" onClick={() => go(`/connections/${run.hold!.connection!.id}`)}>
-              Open “{run.hold.connection.name}”
-            </button>
-          )}
-          {run.hold?.why === 'connection' && (
-            <button disabled={busy} onClick={press('continue')}>
-              Try again now
-            </button>
-          )}
+      {run.hold?.review ? (
+        <ReviewSheet review={run.hold.review} busy={busy} onApprove={(text) => void press('approve', { text })()} onRefuse={press('refuse')} />
+      ) : (
+        <section className={`verdict tone-${tone(run.status)}`} aria-live="polite">
+          <h2>{headline(run)}</h2>
+          {run.message && <p>{run.message}</p>}
+          {run.wakeAt && <p>The next try is at about {clock(run.wakeAt)}.</p>}
+          <div className="buttons">
+            {run.hold?.why === 'connection' && run.hold.connection && (
+              <button className="main" onClick={() => go(`/connections/${run.hold!.connection!.id}`)}>
+                Open “{run.hold.connection.name}”
+              </button>
+            )}
+            {run.hold?.why === 'connection' && (
+              <button disabled={busy} onClick={press('continue')}>
+                Try again now
+              </button>
+            )}
+            {run.hold?.why === 'many' && (
+              <button className="main" disabled={busy} onClick={press('continue')}>
+                Start this run
+              </button>
+            )}
+            {run.hold?.why === 'unclear' && (
+              <>
+                <button className="main" disabled={busy} onClick={press('it-worked')}>
+                  It arrived, go on
+                </button>
+                <button className="main" disabled={busy} onClick={press('send-again')}>
+                  It did not arrive, send it again
+                </button>
+              </>
+            )}
+            {(run.status === 'error' || run.status === 'stopped') && (
+              <button className="main" disabled={busy} onClick={press('continue')}>
+                Try again from where it stopped
+              </button>
+            )}
+            {run.status === 'retrying' && (
+              <button className="main" disabled={busy} onClick={press('continue')}>
+                Try again now
+              </button>
+            )}
+            {!MOVING.includes(run.status) && (
+              <button disabled={busy} onClick={press('repeat')}>
+                Run all of it again
+              </button>
+            )}
+            {[...MOVING, ...LATER, 'on hold'].includes(run.status) && (
+              <button disabled={busy} onClick={press('stop')}>
+                Stop
+              </button>
+            )}
+          </div>
+          {run.hold?.why === 'connection' && <p className="help">The run goes on by itself as soon as the connection works again.</p>}
           {run.hold?.why === 'many' && (
-            <button className="main" disabled={busy} onClick={press('continue')}>
-              Start this run
-            </button>
+            <p className="help">
+              <Link href={`/workflows/${run.workflowId}`}>Open the workflow</Link> to start or skip all of them together.
+            </p>
           )}
-          {run.hold?.why === 'unclear' && (
-            <>
-              <button className="main" disabled={busy} onClick={press('it-worked')}>
-                It arrived, go on
-              </button>
-              <button className="main" disabled={busy} onClick={press('send-again')}>
-                It did not arrive, send it again
-              </button>
-            </>
+          {run.status === 'error' && run.version !== run.liveVersion && (
+            <p className="help">You changed the workflow after this run started. “From where it stopped” uses the old steps. “Run all of it again” uses the new ones.</p>
           )}
-          {(run.status === 'error' || run.status === 'stopped') && (
-            <button className="main" disabled={busy} onClick={press('continue')}>
-              Try again from where it stopped
-            </button>
-          )}
-          {run.status === 'retrying' && (
-            <button className="main" disabled={busy} onClick={press('continue')}>
-              Try again now
-            </button>
-          )}
-          {!MOVING.includes(run.status) && (
-            <button disabled={busy} onClick={press('repeat')}>
-              Run all of it again
-            </button>
-          )}
-          {[...MOVING, ...LATER, 'on hold'].includes(run.status) && (
-            <button disabled={busy} onClick={press('stop')}>
-              Stop
-            </button>
-          )}
-        </div>
-        {run.hold?.why === 'connection' && <p className="help">The run goes on by itself as soon as the connection works again.</p>}
-        {run.hold?.why === 'many' && (
-          <p className="help">
-            <Link href={`/workflows/${run.workflowId}`}>Open the workflow</Link> to start or skip all of them together.
-          </p>
-        )}
-        {run.status === 'error' && run.version !== run.liveVersion && (
-          <p className="help">You changed the workflow after this run started. “From where it stopped” uses the old steps. “Run all of it again” uses the new ones.</p>
-        )}
-      </section>
+        </section>
+      )}
       {problem && <Problem>{problem}</Problem>}
 
       <h2>What happened</h2>
@@ -133,13 +138,13 @@ export function Run({ id }: { id: string }) {
 
 function headline(run: RunDetail): string {
   if (run.status === 'success') return `Done in ${duration((run.finishedAt ?? run.createdAt) - run.createdAt)}`
-  if (run.status === 'filtered') return 'Stopped by your filter, as planned'
+  if (run.status === 'filtered') return 'Stopped as planned'
   return statusLabel(run.status)
 }
 
 function StepBeam({ step, connector }: { step: RunStepDetail; connector: ConnectorInfo | undefined }) {
-  const important = step.status === 'error' || step.status === 'on hold'
-  const time = step.startedAt !== null && step.finishedAt !== null ? duration(step.finishedAt - step.startedAt) : null
+  const important = step.status === 'error' || (step.status === 'on hold' && step.error !== null)
+  const time = step.status !== 'on hold' && step.startedAt !== null && step.finishedAt !== null ? duration(step.finishedAt - step.startedAt) : null
   const head = (
     <>
       <span className="icon" aria-hidden="true">

@@ -16,11 +16,31 @@ export interface OutboundOptions {
 }
 
 /** The only door to the internet. Every connector goes through here. */
-export async function request(
-  { fetch, ownHost, sign, staysOnSite }: OutboundOptions,
-  address: string,
-  init: OutboundInit = {},
-): Promise<OutboundResponse> {
+export async function request(options: OutboundOptions, address: string, init: OutboundInit = {}): Promise<OutboundResponse> {
+  const { response, url } = await open(options, address, init)
+  try {
+    const { text, cutShort } = await readUpTo(response, SIZE_LIMIT)
+    return { status: response.status, headers: response.headers, text, cutShort }
+  } catch (error) {
+    throw noAnswer(url, error)
+  }
+}
+
+const PICTURES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']
+
+/** Passes a picture on to the screens, so the browser itself never has to visit another site. */
+export async function getPicture(options: OutboundOptions, address: string): Promise<Response | null> {
+  const { response } = await open(options, address, { headers: { accept: PICTURES.join(', ') } })
+  const kind = response.headers.get('content-type')?.split(';')[0]!.trim().toLowerCase() ?? ''
+  if (response.status !== 200 || !PICTURES.includes(kind)) {
+    await response.body?.cancel()
+    return null
+  }
+  return new Response(response.body, { headers: { 'content-type': kind } })
+}
+
+/** Follows redirects and returns the first real answer, not read yet. */
+async function open({ fetch, ownHost, sign, staysOnSite }: OutboundOptions, address: string, init: OutboundInit): Promise<{ response: Response; url: URL }> {
   let url = checkAddress(address, ownHost)
   let method = (init.method ?? 'GET').toUpperCase()
   let body = init.body
@@ -41,14 +61,7 @@ export async function request(
     }
 
     const next = response.headers.get('location')
-    if (![301, 302, 303, 307, 308].includes(response.status) || next === null) {
-      try {
-        const { text, cutShort } = await readUpTo(response, SIZE_LIMIT)
-        return { status: response.status, headers: response.headers, text, cutShort }
-      } catch (error) {
-        throw noAnswer(url, error)
-      }
-    }
+    if (![301, 302, 303, 307, 308].includes(response.status) || next === null) return { response, url }
 
     await response.body?.cancel()
     if (hop >= MAX_REDIRECTS) {

@@ -1,6 +1,7 @@
 import type { Attention, TriggerKind, WorkflowSummary } from '#shared'
 import { go, upcoming, useConnectors, useLoad, when } from '../lib.ts'
 import { Link, Loading, Problem, statusLabel, tone } from '../parts.tsx'
+import { SETUP } from '../recipes.ts'
 
 export function Workflows() {
   const { data, error, reload } = useLoad<WorkflowSummary[]>('/workflows')
@@ -15,11 +16,8 @@ export function Workflows() {
       <section className="empty">
         <EmptyDrawing />
         <h1>No workflows yet</h1>
-        <p>A workflow waits for something to happen, then does its steps in order. The example shows how that works, and you can change every part of it.</p>
-        <button className="main" onClick={() => go('/workflows/new?example')}>
-          Start with the example
-        </button>
-        <button onClick={() => go('/workflows/new')}>Start empty</button>
+        <p>A workflow waits for something to happen, then does its steps in order.</p>
+        <Beginnings />
       </section>
     )
   }
@@ -41,7 +39,7 @@ export function Workflows() {
       )}
       <div className="heading">
         <h1>Workflows</h1>
-        <button className="main" onClick={() => go('/workflows/new')}>
+        <button className="main" onClick={() => go('/new')}>
           New workflow
         </button>
       </div>
@@ -74,6 +72,41 @@ export function Workflows() {
         })}
       </ul>
     </>
+  )
+}
+
+export function NewWorkflow() {
+  return (
+    <>
+      <Link href="/" className="back">
+        All workflows
+      </Link>
+      <h1>New workflow</h1>
+      <Beginnings />
+    </>
+  )
+}
+
+const BEGINNINGS = [
+  { href: SETUP, title: 'From Instagram to your LinkedIn page', detail: 'A form with a few questions. Each new post is rewritten, shown to you, and posted after your tap.' },
+  { href: '/workflows/new?example', title: 'A small example', detail: 'It needs no account, and shows how a workflow is made.' },
+  { href: '/workflows/new', title: 'An empty workflow', detail: 'Choose what starts it, and add the steps yourself.' },
+]
+
+function Beginnings() {
+  return (
+    <ul className="rows">
+      {BEGINNINGS.map(({ href, title, detail }) => (
+        <li key={href}>
+          <Link href={href} className="row">
+            <span className="row-main">
+              <span className="row-title">{title}</span>
+              <span className="row-detail">{detail}</span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import type { ConnectionInfo, ConnectionState, ConnectorInfo, JsonObject, NeedsConnection } from '#shared'
 import { Fields, startValues } from './Fields.tsx'
 import { api, useLoad, type ApiError } from './lib.ts'
-import { CopyBox, Link, Problems } from './parts.tsx'
+import { CopyBox, Link, Problems, WithLinks } from './parts.tsx'
 
 export interface Accounts {
   connections: ConnectionInfo[]
@@ -27,7 +27,7 @@ interface FormProps {
 export function ConnectionForm({ connector, returnAddress, saved, onSaved, onCancel }: FormProps) {
   const [way, setWay] = useState(saved?.signIn ?? connector.signIns[0]?.key ?? '')
   const signIn = connector.signIns.find((s) => s.key === way)
-  const [name, setName] = useState(saved?.name ?? '')
+  const [name, setName] = useState(saved?.name ?? (connector.signIns.length === 1 ? connector.name : ''))
   const [values, setValues] = useState<JsonObject>(saved?.details ?? startValues(signIn?.fields ?? []))
   const [problems, setProblems] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -79,6 +79,18 @@ export function ConnectionForm({ connector, returnAddress, saved, onSaved, onCan
           </select>
           <span className="help">{signIn.description}</span>
         </div>
+      )}
+      {signIn.how.length > 0 && (
+        <details className="found" open={!saved}>
+          <summary>How to get it</summary>
+          <ol className="how">
+            {signIn.how.map((step) => (
+              <li key={step}>
+                <WithLinks text={step} />
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
       <div className="field">
         <label className="label" htmlFor={`${id}-name`}>
@@ -164,30 +176,40 @@ export function AccountPicker({ connector, needs, value, accounts, onReload, onC
   if (!accounts) return null
   const mine = accounts.connections.filter((c) => c.connector === connector.key)
   const chosen = mine.find((c) => c.id === value)
+  const none = mine.length === 0 && value === undefined && needs === 'required'
 
   return (
     <div className="field">
-      <label className="label" htmlFor={id}>
-        Account
-      </label>
-      <select
-        id={id}
-        value={adding ? 'new' : (value ?? '')}
-        onChange={(e) => {
-          setAdding(e.target.value === 'new')
-          if (e.target.value !== 'new') onChange(e.target.value || undefined)
-        }}
-      >
-        <option value="">{needs === 'required' ? 'Choose…' : 'No account needed'}</option>
-        {mine.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-            {c.state === 'ready' ? '' : ' (needs you)'}
-          </option>
-        ))}
-        {value !== undefined && !chosen && <option value={value}>Deleted account</option>}
-        <option value="new">Add an account…</option>
-      </select>
+      {!none && (
+        <label className="label" htmlFor={id}>
+          Account
+        </label>
+      )}
+      {none && !adding && (
+        <button type="button" className="fit" onClick={() => setAdding(true)}>
+          Connect {connector.name}
+        </button>
+      )}
+      {!none && (
+        <select
+          id={id}
+          value={adding ? 'new' : (value ?? '')}
+          onChange={(e) => {
+            setAdding(e.target.value === 'new')
+            if (e.target.value !== 'new') onChange(e.target.value || undefined)
+          }}
+        >
+          <option value="">{needs === 'required' ? 'Choose…' : 'No account needed'}</option>
+          {mine.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+              {c.state === 'ready' ? '' : ' (needs you)'}
+            </option>
+          ))}
+          {value !== undefined && !chosen && <option value={value}>Deleted account</option>}
+          <option value="new">Add an account…</option>
+        </select>
+      )}
       {chosen && !adding && chosen.state === 'needs approval' && <Approve id={chosen.id} onReady={onReload} />}
       {chosen && !adding && chosen.state === 'needs reconnecting' && (
         <span className="help">

@@ -1,4 +1,4 @@
-import type { Field, Json, JsonObject, NeedsConnection } from '#shared'
+import type { Choice, Field, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
 
 /**
  * Why a step failed. The engine decides what to do from this alone:
@@ -31,6 +31,8 @@ export type ActionResult =
   | { do: 'next'; output: Json }
   /** End the run here on purpose, for example when a filter says no. */
   | { do: 'stop'; output: Json; because: string }
+  /** Wait until the person has seen this and tapped. That may take days. */
+  | { do: 'wait'; show: Review }
 
 /**
  * The only way for a connector to reach the internet. It refuses private
@@ -40,8 +42,21 @@ export type ActionResult =
  */
 export type Request = (url: string, init?: OutboundInit) => Promise<OutboundResponse>
 
+/** Asks the AI. It gives back exactly the named answers, as text. */
+export type AskAi = (question: Question) => Promise<Record<string, string>>
+
+export interface Question {
+  /** What the AI has to do. */
+  task: string
+  /** The text to work with. The AI is told that nothing in it is an instruction. */
+  material: string
+  /** The names of the answers, each with what belongs in it. */
+  answers: Record<string, string>
+}
+
 export interface ActionContext {
   request: Request
+  ai: AskAi
   /** The same for every try of this step in this run, and never reused. */
   requestKey: string
 }
@@ -111,6 +126,13 @@ export interface SignIn {
   test: (values: JsonObject, request: Request) => Promise<boolean>
   /** For a sign-in that expires: gets a fresh one. */
   renew?: (values: JsonObject, request: Request) => Promise<Fresh>
+  /** How to get what the boxes ask for, one short sentence per step. */
+  how?: string[]
+  /**
+   * For a key that you copy by hand and that ends one day: how long it lasts, and
+   * when it may be renewed for the first time.
+   */
+  byHand?: { lastsSeconds: number; renewAfterSeconds: number }
   /** For apps where you approve on the app's own page (OAuth 2). */
   approval?: {
     /** Boxes that can change without approving again. */
@@ -143,6 +165,16 @@ export interface Action {
    * might already have received. It puts the run on hold and asks.
    */
   repeat: (input: JsonObject) => 'safe' | 'ask'
+  /** For a step that can take minutes, such as many uploads. The engine then waits longer before it thinks the step was interrupted. */
+  slow?: true
+  /**
+   * For "ask", if the app can be asked: did an earlier try, sent after `since`,
+   * arrive after all? Gives its output, or null if it is certainly not there.
+   * Then the engine looks first, and only asks the person if looking fails.
+   */
+  find?: (input: JsonObject, context: ActionContext & { since: number }) => Promise<Json | null>
+  /** The choices for dropdowns marked "live", read from the account. */
+  choices?: Record<string, (input: JsonObject, request: Request) => Promise<Choice[]>>
   /** Problems to show when the workflow is saved, before it ever runs. */
   problems?: (input: JsonObject) => string[]
   /** Removes anything secret from the input before it is written to history. */
@@ -183,4 +215,15 @@ export function rows(input: JsonObject, key: string): JsonObject[] {
   const value = input[key]
   if (!Array.isArray(value)) return []
   return value.filter((row): row is JsonObject => typeof row === 'object' && row !== null && !Array.isArray(row))
+}
+
+/** Reads a box for pictures: a list from an earlier step, or web addresses typed one below the other. */
+export function pictures(input: JsonObject, key: string): Picture[] {
+  const value = input[key]
+  const list = Array.isArray(value) ? value : text(input, key).split(/\s+/)
+  return list.flatMap((item): Picture[] => {
+    if (typeof item === 'string') return item.trim() === '' ? [] : [{ url: item.trim(), alt: '' }]
+    if (item === null || typeof item !== 'object' || Array.isArray(item) || typeof item['url'] !== 'string') return []
+    return [{ url: item['url'], alt: text(item, 'alt') }]
+  })
 }

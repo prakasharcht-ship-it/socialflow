@@ -67,7 +67,7 @@ a {
 /* ---- Page */
 
 main {
-  max-width: 46rem;
+  max-width: 62rem;
   margin: 0 auto;
   padding: 1.25rem 1rem calc(8rem + env(safe-area-inset-bottom));
   display: grid;
@@ -76,6 +76,7 @@ main {
 }
 main > * {
   min-width: 0;
+  max-width: 46rem;
 }
 main > section,
 main > ul,
@@ -83,6 +84,9 @@ main > .field,
 main > .structure,
 main > .heading,
 main > .form,
+main > .lead,
+main > .span,
+main > .questions,
 main > .problem,
 main > div:has(> .problem),
 main > .filters {
@@ -92,7 +96,7 @@ main > h2 {
   margin-top: 0.75rem;
 }
 .top {
-  max-width: 46rem;
+  max-width: 62rem;
   margin: 0 auto;
   padding: 0.75rem 1rem;
   display: flex;
@@ -698,7 +702,7 @@ details[open] > summary.beam-head::after {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.625rem max(1rem, (100vw - 44rem) / 2);
+  padding: 0.625rem max(1rem, (100vw - 60rem) / 2);
   background: var(--ink);
   color: var(--paper);
 }
@@ -846,4 +850,199 @@ main.alone {
 
 legend {
   padding: 0;
+}
+
+/* ---- The setup form. It uses the whole width, like the review below. */
+
+.fit {
+  justify-self: start;
+}
+.span,
+.questions,
+.review {
+  max-width: none;
+}
+.lead {
+  display: grid;
+  gap: 0.5rem;
+}
+.lead p {
+  font-size: 1.125rem;
+  color: var(--graphite);
+}
+
+/* One beam on four posts. On a phone it lies on its side. */
+.span {
+  border-left: 12px solid var(--ink);
+  display: grid;
+}
+.span li {
+  position: relative;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.6rem 0 0.6rem 2.25rem;
+  color: var(--graphite);
+}
+.span li::before {
+  content: '';
+  position: absolute;
+  background: var(--line);
+  left: 0;
+  top: 0.95rem;
+  width: 1.5rem;
+  height: 0.7rem;
+}
+.span .ready {
+  color: var(--ink);
+}
+.span .ready::before {
+  background: var(--ink);
+}
+.span .still {
+  color: var(--pencil);
+}
+.stands {
+  border-color: var(--canary);
+}
+
+.questions {
+  display: grid;
+}
+.question {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem 0;
+}
+.question + .question {
+  border-top: 1px solid var(--line);
+}
+.question-about {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+}
+.question-answer {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+  min-width: 0;
+}
+.finish {
+  display: grid;
+  gap: 0.625rem;
+  justify-items: start;
+  padding-top: 1.5rem;
+  border-top: 1.5px solid var(--ink);
+}
+.try {
+  display: grid;
+  gap: 0.75rem;
+}
+
+meter {
+  width: min(100%, 24rem);
+  height: 0.75rem;
+}
+
+/* ---- What waits for your tap */
+
+.review {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  background: var(--sheet);
+  border: 1.5px solid var(--ink);
+  border-top: 9px solid var(--canary);
+  border-radius: 2px;
+}
+.review-words {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  min-width: 0;
+}
+.review textarea {
+  /* Grows with the text, where the browser can do that. */
+  field-sizing: content;
+  min-height: 14rem;
+}
+.pictures {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 78%;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+}
+.pictures.single {
+  grid-auto-columns: 100%;
+}
+.pictures li {
+  scroll-snap-align: start;
+}
+.pictures img,
+.picture-gone {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: contain;
+  background: var(--paper);
+}
+.picture-gone {
+  display: grid;
+  place-content: center;
+  padding: 1rem;
+  color: var(--graphite);
+}
+
+@media (min-width: 52rem) {
+  .span {
+    grid-template-columns: repeat(4, 1fr);
+    border-left: 0;
+    border-top: 14px solid var(--ink);
+    border-bottom: 3px solid var(--line);
+  }
+  .stands {
+    border-top-color: var(--canary);
+    border-bottom-color: var(--ink);
+  }
+  .span li {
+    align-content: start;
+    min-height: 8.5rem;
+    padding: 1.25rem 1rem 1rem 2rem;
+  }
+  .span li::before,
+  .span li:last-child::after {
+    top: 0;
+    width: 0.8rem;
+    height: 100%;
+  }
+  .span li:last-child {
+    padding-right: 2rem;
+  }
+  .span li:last-child::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    background: var(--line);
+  }
+  .span .ready:last-child::after {
+    background: var(--ink);
+  }
+  .question {
+    grid-template-columns: 17rem minmax(0, 32rem);
+    gap: 3rem;
+    padding: 2rem 0;
+  }
+  .finish {
+    padding-left: 20rem;
+  }
+  .review.with-pictures {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 1rem 1.5rem;
+    padding: 1.25rem 1.5rem 1.5rem;
+  }
+  .review > h2 {
+    grid-column: 1 / -1;
+  }
 }

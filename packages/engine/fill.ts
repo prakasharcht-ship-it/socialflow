@@ -95,7 +95,7 @@ export function checkSaved(fields: Field[], saved: JsonObject, where = ''): stri
     if (!isShown(field, fields, saved)) continue
     const value = saved[field.key] ?? field.default ?? null
     if (field.required && isEmpty(value)) problems.push(`${where}“${field.label}” is empty.`)
-    if (field.type === 'dropdown' && !isEmpty(value) && !field.options?.some((o) => o.value === value)) {
+    if (field.type === 'dropdown' && !field.live && !isEmpty(value) && !field.options?.some((o) => o.value === value)) {
       problems.push(`${where}“${field.label}” has a choice that does not exist.`)
     }
     if (field.type === 'json' && !isEmpty(value)) {

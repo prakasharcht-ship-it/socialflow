@@ -215,6 +215,7 @@ function Editor({ connectors, saved, lastRun, reload, ...start }: EditorProps) {
               c.actions.map((a) => (
                 <button key={`${c.key}/${a.key}`} className="small" onClick={() => add(c, a)}>
                   <span aria-hidden="true">{c.icon}</span> {c.name}
+                  {c.actions.length + c.triggers.length > 1 && `: ${a.name.toLowerCase()}`}
                 </button>
               )),
             )}
@@ -296,7 +297,7 @@ function Step(props: {
               }}
             />
           )}
-          <Fields fields={action?.fields ?? []} values={step.input} data={props.data} onChange={(input) => props.onChange({ ...step, input })} />
+          <Fields fields={action?.fields ?? []} values={step.input} data={props.data} source={{ connector: step.connector, action: step.action, connection: step.connection }} onChange={(input) => props.onChange({ ...step, input })} />
           <div className="buttons">
             {props.onUp && (
               <button className="small" onClick={props.onUp}>

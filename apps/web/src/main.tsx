@@ -9,7 +9,9 @@ import { History } from './screens/History.tsx'
 import { Run } from './screens/Run.tsx'
 import { Setup, SignIn } from './screens/SignIn.tsx'
 import { WorkflowEditor } from './screens/WorkflowEditor.tsx'
-import { Workflows } from './screens/Workflows.tsx'
+import { InstagramToLinkedIn } from './screens/InstagramToLinkedIn.tsx'
+import { NewWorkflow, Workflows } from './screens/Workflows.tsx'
+import { SETUP } from './recipes.ts'
 
 function App() {
   const session = useLoad<{ signInCode: 'ready' | 'missing' | 'too short'; signedIn: boolean }>('/session')
@@ -69,6 +71,10 @@ function App() {
           <History search={path.split('?')[1] ?? ''} />
         ) : section === 'workflows' && id ? (
           <WorkflowEditor key={id} id={id === 'new' ? null : id} />
+        ) : section === 'new' ? (
+          <NewWorkflow />
+        ) : path === SETUP ? (
+          <InstagramToLinkedIn />
         ) : section === 'connections' && id ? (
           id === 'new' ? <NewConnection /> : <Connection key={id} id={id} />
         ) : section === 'connections' ? (

@@ -5,11 +5,13 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 
 - [Set it up and try it](docs/PHASE-1.md), step by step, no programming needed
 - [Schedules, timed checks and connections](docs/PHASE-2.md), what Phase 2 adds
+- [From Instagram to your LinkedIn page](docs/PHASE-3.md), what Phase 3 adds
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
 
-Phases 1 and 2 of 7 are built: Run now, Webhook, Schedule, timed checks that never
-handle an item twice, Filter, HTTP Request, encrypted connections (API key, login,
-OAuth 2), automatic retries, history and sign-in.
+Phases 1 to 3 of 7 are built: Run now, Webhook, Schedule, timed checks that never
+handle an item twice, Filter, HTTP Request, Instagram, AI text, Approval, Buffer,
+encrypted connections (API key, login, OAuth 2), automatic retries, history and
+sign-in.
 
 ## For whoever works on the code
 

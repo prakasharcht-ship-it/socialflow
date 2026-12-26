@@ -7,28 +7,55 @@ import {
   dataForNow,
   decide,
   decideHeld,
+  findTrigger,
   getPicture,
+  keepExample,
+  listen,
   loadChoices,
   previewTrigger,
   readAiUse,
+  readExamples,
   readOwnHost,
   repeatWholeRun,
   settleHold,
   startRun,
   stopRun,
+  testStep,
   type ControlResult,
   type EngineDeps,
 } from '#engine'
 import type { ConnectorInfo, Json, JsonObject } from '#shared'
+import { audit } from './audit.ts'
 import { listAttention } from './attention.ts'
 import { changeConnection, checkAccounts, createConnection, deleteConnection, finishApproval, listConnections, returnAddress, startApproval, testConnection } from './connections.ts'
 import { makeDeps } from './deps.ts'
+import { createFolder, deleteFolder, listFolders, renameFolder } from './folders.ts'
 import { getRun, listRuns } from './history.ts'
 import { clearedCookie, codeState, isRightCode, readSession, sessionCookie } from './session.ts'
-import { createWorkflow, deleteWorkflow, getWorkflow, listWorkflows, newWebhookAddress, readDraft, readTrigger, saveWorkflow, switchWorkflow } from './workflows.ts'
+import {
+  checkDefinition,
+  checkTrigger,
+  createWorkflow,
+  deleteWorkflow,
+  describeWorkflow,
+  dropDraft,
+  getWorkflow,
+  inWords,
+  listVersions,
+  listWorkflows,
+  newWebhookAddress,
+  openVersion,
+  publish,
+  readDefinition,
+  readName,
+  readTrigger,
+  saveDraft,
+  switchWorkflow,
+} from './workflows.ts'
 
 const OWNER = 'owner'
 const NOT_FOUND = { message: 'This no longer exists.' }
+const CHANGED = { message: 'This workflow was changed somewhere else, for example in another tab. Reload the page to see how it is now.' }
 
 interface Context {
   Bindings: Env
@@ -108,7 +135,7 @@ api.get('/connectors', (c) => {
     icon,
     description,
     triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, connection: t.connection ?? null, fields: t.fields, sample: t.sample })),
-    actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, connection: a.connection ?? null, fields: a.fields, sample: a.sample })),
+    actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, connection: a.connection ?? null, fields: a.fields, sample: a.sample, gives: a.gives ?? null })),
     signIns: Object.entries(signIns).map(([k, s]) => ({ key: k, name: s.name, description: s.description, fields: s.fields, how: s.how ?? [], needsApproval: s.approval !== undefined })),
   }))
   return c.json(list)
@@ -116,10 +143,17 @@ api.get('/connectors', (c) => {
 
 api.get('/workflows', async (c) => c.json(await listWorkflows(c.var.deps, c.var.userId)))
 
+/** A finished workflow is published right away. With `draft`, it may be unfinished, and nothing can start it yet. */
 api.post('/workflows', async (c) => {
-  const draft = await checkDraft(c, await readJson(c.req.raw))
-  if ('problems' in draft) return refuse(c, draft.problems)
-  return c.json({ id: await createWorkflow(c.var.deps, c.var.userId, draft) }, 201)
+  const { deps, userId } = c.var
+  const body = await readJson(c.req.raw)
+  const name = readName(body?.['name'])
+  const definition = readDefinition(body?.['definition'])
+  if (definition === null) return refuse(c, ['This is not a workflow that Lintel can read.'])
+  const publish = body?.['draft'] !== true
+  const problems = [...(name === '' ? ['Give the workflow a name.'] : []), ...(publish ? inWords(await checkDefinition(deps, userId, definition), definition) : [])]
+  if (problems.length > 0) return refuse(c, problems)
+  return c.json({ id: await createWorkflow(deps, userId, name, definition, { publish }) }, 201)
 })
 
 api.get('/workflows/:id', async (c) => {
@@ -127,16 +161,116 @@ api.get('/workflows/:id', async (c) => {
   return workflow ? c.json(workflow) : c.json(NOT_FOUND, 404)
 })
 
-api.put('/workflows/:id', async (c) => {
-  const body = await readJson(c.req.raw)
-  const draft = await checkDraft(c, body)
-  if ('problems' in draft) return refuse(c, draft.problems)
-  const saved = await saveWorkflow(c.var.deps, c.var.userId, c.req.param('id'), Number(body?.['version']), draft)
-  if (saved === null) {
-    return c.json({ message: 'This workflow was changed somewhere else, for example in another tab. Reload the page and make your change again.' }, 409)
-  }
-  return c.json({ version: saved })
+/** The name and the folder. Both work right away. */
+api.patch('/workflows/:id', async (c) => {
+  const body = (await readJson(c.req.raw)) ?? {}
+  const name = body['name'] === undefined ? undefined : readName(body['name'])
+  if (name === '') return refuse(c, ['Give the workflow a name.'])
+  const folderId = body['folderId'] === undefined ? undefined : typeof body['folderId'] === 'string' ? body['folderId'] : null
+  const done = await describeWorkflow(c.var.deps, c.var.userId, c.req.param('id'), { ...(name === undefined ? {} : { name }), ...(folderId === undefined ? {} : { folderId }) })
+  return done ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)
 })
+
+// ---- Changing a workflow. What runs stays as it is until you publish.
+
+api.put('/workflows/:id/draft', async (c) => {
+  const { deps, userId } = c.var
+  const body = await readJson(c.req.raw)
+  const definition = readDefinition(body?.['definition'])
+  if (definition === null) return refuse(c, ['This is not a workflow that Lintel can read.'])
+  const saved = await saveDraft(deps, userId, c.req.param('id'), Number(body?.['revision']), definition)
+  if (saved === null) return c.json(CHANGED, 409)
+  return c.json({ ...saved, problems: await checkDefinition(deps, userId, definition) })
+})
+
+api.post('/workflows/:id/drop-draft', async (c) => {
+  const revision = Number((await readJson(c.req.raw))?.['revision'])
+  return (await dropDraft(c.var.deps, c.var.userId, c.req.param('id'), revision)) ? c.json({ ok: true }) : c.json(CHANGED, 409)
+})
+
+api.post('/workflows/:id/publish', async (c) => {
+  const revision = Number((await readJson(c.req.raw))?.['revision'])
+  const done = await publish(c.var.deps, c.var.userId, c.req.param('id'), revision)
+  if (done === null) return c.json(CHANGED, 409)
+  return 'problems' in done ? refuse(c, done.problems) : c.json(done)
+})
+
+api.get('/workflows/:id/versions', async (c) => c.json(await listVersions(c.var.deps, c.var.userId, c.req.param('id'))))
+
+api.post('/workflows/:id/versions/:version/open', async (c) => {
+  const revision = Number((await readJson(c.req.raw))?.['revision'])
+  const done = await openVersion(c.var.deps, c.var.userId, c.req.param('id'), revision, Number(c.req.param('version')))
+  return done ? c.json({ ok: true }) : c.json(CHANGED, 409)
+})
+
+// ---- Trying out one step
+
+/** Real data to pick from, where there is any. */
+api.get('/workflows/:id/examples', async (c) => {
+  const workflow = await getWorkflow(c.var.deps, c.var.userId, c.req.param('id'), '')
+  return workflow ? c.json(await readExamples(c.var.deps, workflow.id, (workflow.draft ?? workflow.live)!)) : c.json(NOT_FOUND, 404)
+})
+
+/** What you typed or picked, as if the workflow had started with it. */
+api.put('/workflows/:id/example', async (c) => {
+  const { deps, userId } = c.var
+  const workflow = await getWorkflow(deps, userId, c.req.param('id'), '')
+  const data = (await readJson(c.req.raw))?.['data'] as Json | undefined
+  if (!workflow) return c.json(NOT_FOUND, 404)
+  const { trigger } = (workflow.draft ?? workflow.live)!
+  if (data === undefined || !findTrigger(connectors, trigger.connector, trigger.trigger)) return refuse(c, ['Choose what starts the workflow first.'])
+  await keepExample(deps, workflow.id, 'trigger', trigger.connector, trigger.trigger, data)
+  return c.json({ ok: true })
+})
+
+api.post('/workflows/:id/listen', async (c) => {
+  const workflow = await getWorkflow(c.var.deps, c.var.userId, c.req.param('id'), '')
+  if (!workflow) return c.json(NOT_FOUND, 404)
+  await listen(c.var.deps, workflow.id)
+  return c.json({ ok: true })
+})
+
+api.post('/workflows/:id/test', async (c) => {
+  const { deps, userId } = c.var
+  const body = await readJson(c.req.raw)
+  const workflow = await getWorkflow(deps, userId, c.req.param('id'), '')
+  if (!workflow) return c.json(NOT_FOUND, 404)
+  // What you said yes to has to be exactly what is tested.
+  if (workflow.revision !== Number(body?.['revision'])) return c.json(CHANGED, 409)
+  const key = String(body?.['step'])
+  const definition = (workflow.draft ?? workflow.live)!
+  const missing = workflow.problems.filter((problem) => problem.at === key)
+  if (missing.length > 0) return refuse(c, missing.map((problem) => problem.text))
+  const yes = typeof body?.['yes'] === 'string' && /^[\w-]{16,64}$/.test(body['yes']) ? body['yes'] : null
+  const work = (async () => {
+    const answer = await testStep(deps, userId, workflow.id, definition, key, yes)
+    if (yes !== null) await audit(deps.db, userId, `tested ${key} for real`, workflow.id, deps.now()).run()
+    return answer
+  })()
+  // If the phone goes to sleep now, the test is still done to the end.
+  c.executionCtx.waitUntil(work.catch(() => {}))
+  const answer = await work
+  return answer ? c.json(answer) : c.json(NOT_FOUND, 404)
+})
+
+// ---- Folders
+
+api.get('/folders', async (c) => c.json(await listFolders(c.var.deps, c.var.userId)))
+
+api.post('/folders', async (c) => {
+  const name = readName((await readJson(c.req.raw))?.['name'])
+  return name === '' ? refuse(c, ['Give the folder a name.']) : c.json({ id: await createFolder(c.var.deps, c.var.userId, name) }, 201)
+})
+
+api.patch('/folders/:id', async (c) => {
+  const name = readName((await readJson(c.req.raw))?.['name'])
+  if (name === '') return refuse(c, ['Give the folder a name.'])
+  return (await renameFolder(c.var.deps, c.var.userId, c.req.param('id'), name)) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)
+})
+
+api.delete('/folders/:id', async (c) => ((await deleteFolder(c.var.deps, c.var.userId, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)))
+
+// ---- A published workflow
 
 api.post('/workflows/:id/switch', async (c) => {
   const on = (await readJson(c.req.raw))?.['on'] === true
@@ -151,9 +285,8 @@ api.post('/workflows/:id/switch', async (c) => {
 /** Shows what a trigger would do, without starting or saving anything. */
 api.post('/triggers/preview', async (c) => {
   const trigger = readTrigger((await readJson(c.req.raw))?.['trigger'])
-  if ('problems' in trigger) return refuse(c, trigger.problems)
-  const problems = await checkAccounts(c.var.deps, c.var.userId, { trigger, steps: [] })
-  if (problems.length > 0) return refuse(c, problems)
+  const problems = [...checkTrigger(trigger), ...(await checkAccounts(c.var.deps, c.var.userId, { trigger, steps: [] }))]
+  if (problems.length > 0) return refuse(c, problems.map((problem) => problem.text))
   try {
     const preview = await previewTrigger(c.var.deps, c.var.userId, trigger)
     return preview ? c.json(preview) : c.json(NOT_FOUND, 404)
@@ -207,11 +340,12 @@ api.post('/workflows/:id/run', async (c) => {
   const { deps, userId } = c.var
   const workflow = await getWorkflow(deps, userId, c.req.param('id'), '')
   if (!workflow) return c.json(NOT_FOUND, 404)
+  if (workflow.live === null) return refuse(c, ['Publish the workflow first.'])
   const body = (await readJson(c.req.raw)) ?? {}
   const started = await startRun(deps, {
     workflowId: workflow.id,
     key: `manual:${crypto.randomUUID()}`,
-    data: (body['data'] ?? dataForNow(deps, workflow.definition.trigger) ?? { body: {} }) as Json,
+    data: (body['data'] ?? dataForNow(deps, workflow.live.trigger) ?? { body: {} }) as Json,
     evenIfOff: true,
   })
   return started ? c.json({ runId: started.runId }) : c.json(NOT_FOUND, 404)
@@ -290,13 +424,6 @@ function refuse(c: Here, problems: string[]) {
 function answerFor(c: Here, result: object | { problems: string[] } | null) {
   if (result === null) return c.json(NOT_FOUND, 404)
   return 'problems' in result ? refuse(c, result.problems) : c.json(result)
-}
-
-async function checkDraft(c: Here, body: Record<string, unknown> | null) {
-  const draft = readDraft(body)
-  if ('problems' in draft) return draft
-  const problems = await checkAccounts(c.var.deps, c.var.userId, draft.definition)
-  return problems.length > 0 ? { problems } : draft
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {

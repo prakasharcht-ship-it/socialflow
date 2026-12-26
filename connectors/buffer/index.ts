@@ -86,6 +86,10 @@ export default defineConnector({
       sample: { id: '68a1f2c3d4e5f60718293a4b', status: 'scheduled', time: '2026-12-26T12:00:00.000Z', pictures: 2 },
       // Buffer has no way to recognise a request that is sent twice.
       repeat: () => 'ask',
+      really: (input) => {
+        if (input['when'] === 'draft') return 'This really saves a draft in your Buffer account. It does not post.'
+        return input['when'] === 'now' ? 'This really posts on your page, right away.' : 'This really puts the post into your Buffer schedule, so it goes out at the next free time.'
+      },
       slow: true,
       choices: { channel: (_input, request) => readChannels(request) },
       find: async (input, { request, since }) => {

@@ -6,12 +6,13 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 - [Set it up and try it](docs/PHASE-1.md), step by step, no programming needed
 - [Schedules, timed checks and connections](docs/PHASE-2.md), what Phase 2 adds
 - [From Instagram to your LinkedIn page](docs/PHASE-3.md), what Phase 3 adds
+- [Build your own workflows](docs/PHASE-4.md), what Phase 4 adds
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
 
-Phases 1 to 3 of 7 are built: Run now, Webhook, Schedule, timed checks that never
+Phases 1 to 4 of 7 are built: Run now, Webhook, Schedule, timed checks that never
 handle an item twice, Filter, HTTP Request, Instagram, AI text, Approval, Buffer,
-encrypted connections (API key, login, OAuth 2), automatic retries, history and
-sign-in.
+encrypted connections (API key, login, OAuth 2), automatic retries, history, sign-in,
+and an editor with drafts, versions, folders, data to tap on and tests of one step.
 
 ## For whoever works on the code
 
@@ -27,3 +28,9 @@ To add an app, add a folder in `connectors/` with an `index.ts` that exports
 `defineConnector({ ... })`. `connectors/filter` is a small example. The build finds
 the folder by itself, the screens draw its boxes, and the engine stays untouched.
 A test fails if the engine ever mentions a connector by name.
+
+Every action has to say with `really` whether a test of it sends or changes something.
+It returns the sentence that warns you, or `null` if a test is harmless. An action
+whose answers are named by the person who builds the workflow says so with `gives`, and
+a box that takes no data from other steps has `typed: true`. `connectors/ai-text` uses
+both.

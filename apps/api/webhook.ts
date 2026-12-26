@@ -1,4 +1,4 @@
-import { startRun } from '#engine'
+import { keepExample, startRun } from '#engine'
 import type { Json, JsonObject } from '#shared'
 import { makeDeps } from './deps.ts'
 
@@ -12,27 +12,37 @@ export async function receive(request: Request, env: Env, token: string): Promis
   const deps = await makeDeps(env)
   const workflow = await deps.db
     .prepare(
-      `SELECT w.id, w.is_on, json_extract(v.definition, '$.trigger.connector') AS connector
+      `SELECT w.id, w.is_on, v.definition ->> '$.trigger.connector' AS connector, t.listen_until > ?1 AS listening,
+         COALESCE(w.draft, v.definition) ->> '$.trigger.connector' AS edited, COALESCE(w.draft, v.definition) ->> '$.trigger.trigger' AS part
        FROM trigger_state t JOIN workflows w ON w.id = t.workflow_id
-       JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
-       WHERE t.webhook_token = ?`,
+       LEFT JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
+       WHERE t.webhook_token = ?2`,
     )
-    .bind(token)
-    .first<{ id: string; is_on: number; connector: string }>()
-  if (workflow === null || workflow.connector !== 'webhook') return answer(404, 'There is no workflow at this address.')
-  if (workflow.is_on === 0) return answer(409, 'This workflow is switched off.')
+    .bind(deps.now(), token)
+    .first<{ id: string; is_on: number; connector: string | null; listening: number | null; edited: string; part: string }>()
+  const waitsForExample = workflow?.listening === 1 && workflow.edited === 'webhook'
+  if (workflow === null || (workflow.connector !== 'webhook' && !waitsForExample)) return answer(404, 'There is no workflow at this address.')
+  const runs = workflow.connector === 'webhook' && workflow.is_on === 1
+  if (!runs && !waitsForExample) return answer(409, 'This workflow is switched off.')
 
   const body = await readBody(request)
   if (body === null) return answer(413, 'Too much data. The limit is 256 KB.')
 
   const query: JsonObject = Object.fromEntries(new URL(request.url).searchParams)
+  // A GET request carries its data in the address, so it is offered as the body too.
+  const data = { method: request.method, query, body: request.method === 'GET' ? query : body }
+  if (waitsForExample) {
+    await keepExample(deps, workflow.id, 'trigger', 'webhook', workflow.part, data)
+    await deps.db.prepare('UPDATE trigger_state SET listen_until = NULL WHERE workflow_id = ?').bind(workflow.id).run()
+    if (!runs) return answer(200, 'Received as an example. No run was started.')
+  }
+
   // Senders that repeat themselves use one of these to say "same as before".
   const eventId = request.headers.get('webhook-id') ?? request.headers.get('idempotency-key')
   const started = await startRun(deps, {
     workflowId: workflow.id,
     key: eventId ? `webhook:${eventId.slice(0, 200)}` : `webhook:${crypto.randomUUID()}`,
-    // A GET request carries its data in the address, so it is offered as the body too.
-    data: { method: request.method, query, body: request.method === 'GET' ? query : body },
+    data,
   })
   if (started === null) return answer(409, 'This workflow is switched off.')
   return answer(200, started.duplicate ? 'Received before. Nothing new was started.' : 'Received. A run has started.')

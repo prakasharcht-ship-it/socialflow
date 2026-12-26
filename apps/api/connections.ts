@@ -18,8 +18,9 @@ import {
   type ConnectionRow,
   type EngineDeps,
 } from '#engine'
-import { isShown, type ConnectionInfo, type ConnectionState, type JsonObject, type WorkflowDefinition } from '#shared'
-import { audit, newToken } from './workflows.ts'
+import { isShown, type ConnectionInfo, type ConnectionState, type Flaw, type JsonObject, type NeedsConnection, type WorkflowDefinition } from '#shared'
+import { audit } from './audit.ts'
+import { newToken } from './token.ts'
 
 const APPROVAL_TIME = 15 * 60_000
 
@@ -268,16 +269,18 @@ export async function deleteConnection(deps: EngineDeps, ownerId: string, id: st
 }
 
 /** Every account that a workflow names has to exist, belong to you and fit the app. */
-export async function checkAccounts({ db }: EngineDeps, ownerId: string, { trigger, steps }: WorkflowDefinition): Promise<string[]> {
+export async function checkAccounts({ db }: EngineDeps, ownerId: string, { trigger, steps }: WorkflowDefinition): Promise<Flaw[]> {
   const { results } = await db.prepare('SELECT id, connector FROM connections WHERE owner_id = ?').bind(ownerId).all<{ id: string; connector: string }>()
-  const check = (where: string, connector: string, connection: string | undefined, needs: string | undefined): string[] => {
-    if (connection === undefined) return needs === 'required' ? [`${where}Choose an account.`] : []
-    if (needs === undefined) return [`${where}This does not use an account.`]
-    return results.some((row) => row.id === connection && row.connector === connector) ? [] : [`${where}The chosen account no longer exists. Choose another one.`]
+  const check = (at: string, connector: string, connection: string | undefined, part: { connection?: NeedsConnection } | undefined): Flaw[] => {
+    // Without a choice of what to do, nobody can say yet whether it needs an account.
+    if (!part) return []
+    if (connection === undefined) return part.connection === 'required' ? [{ at, text: 'Choose an account.' }] : []
+    if (part.connection === undefined) return [{ at, text: 'This does not use an account.' }]
+    return results.some((row) => row.id === connection && row.connector === connector) ? [] : [{ at, text: 'The chosen account no longer exists. Choose another one.' }]
   }
   return [
-    ...check('What starts it: ', trigger.connector, trigger.connection, findTrigger(connectors, trigger.connector, trigger.trigger)?.connection),
-    ...steps.flatMap((step, i) => check(`Step ${i + 1}: `, step.connector, step.connection, findAction(connectors, step.connector, step.action)?.connection)),
+    ...check('trigger', trigger.connector, trigger.connection, findTrigger(connectors, trigger.connector, trigger.trigger)),
+    ...steps.flatMap((step) => check(step.key, step.connector, step.connection, findAction(connectors, step.connector, step.action))),
   ]
 }
 

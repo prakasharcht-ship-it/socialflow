@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ConnectorInfo, Json, JsonObject } from '#shared'
+import type { ConnectorInfo } from '#shared'
 
 // ---- Talking to the server
 
@@ -13,12 +13,14 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** With `keepalive`, the request is still sent when the page is closed at the same moment. */
+export async function api<T>(method: string, path: string, body?: unknown, { keepalive = false } = {}): Promise<T> {
   let response: Response
   try {
     response = await fetch(`/api${path}`, {
       method,
       ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      ...(keepalive ? { keepalive } : {}),
     })
   } catch {
     throw new ApiError(0, 'Lintel can not be reached. Check your internet connection and try again.')
@@ -74,6 +76,12 @@ export function useConnectors(): ConnectorInfo[] | undefined {
   return list
 }
 
+/** What to show to the person: the list of problems, or the message if there is no list. */
+export function reasons(error: unknown): string[] {
+  const { problems, message } = error as ApiError
+  return problems?.length > 0 ? problems : [message]
+}
+
 // ---- Moving between screens
 
 /** Set by the editor while there are changes that are not saved. */
@@ -86,6 +94,24 @@ export function go(path: string, { replace = false } = {}): void {
   window.dispatchEvent(new Event('moved'))
   window.scrollTo(0, 0)
 }
+
+/** Changes only what comes after the question mark, so the screen itself stays. */
+export function look(search: string, { push = false } = {}): void {
+  history[push ? 'pushState' : 'replaceState'](push ? { sheet: true } : history.state, '', location.pathname + search)
+  window.dispatchEvent(new Event('moved'))
+}
+
+/** True where there is room for two columns. The style sheet uses the same width. */
+export function useWide(): boolean {
+  const [wide, setWide] = useState(() => WIDE.matches)
+  useEffect(() => {
+    const update = () => setWide(WIDE.matches)
+    WIDE.addEventListener('change', update)
+    return () => WIDE.removeEventListener('change', update)
+  }, [])
+  return wide
+}
+const WIDE = matchMedia('(min-width: 52rem)')
 
 export function usePath(): string {
   const [path, setPath] = useState(location.pathname + location.search)
@@ -131,31 +157,4 @@ export function duration(ms: number): string {
   if (ms < 1000) return `${ms} ms`
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`
   return `${Math.round(ms / 60_000)} min`
-}
-
-// ---- Data from earlier steps
-
-export interface DataGroup {
-  label: string
-  items: { path: string; example: string }[]
-}
-
-/** All the places inside some data, such as trigger.body.name */
-export function paths(root: string, value: Json, limit = 60): DataGroup['items'] {
-  const found: DataGroup['items'] = []
-  const visit = (path: string, inner: Json, depth: number) => {
-    if (found.length >= limit) return
-    if (inner === null || typeof inner !== 'object') {
-      found.push({ path, example: String(inner).slice(0, 40) })
-    } else if (depth < 6) {
-      // A list can also be used as a whole, such as all the pictures of a post.
-      if (Array.isArray(inner) && inner.length > 0) found.push({ path, example: inner.length === 1 ? 'the whole list, 1 item' : `the whole list, ${inner.length} items` })
-      const entries: [string, Json][] = Array.isArray(inner)
-        ? inner.slice(0, 3).map((item, i) => [`${path}[${i}]`, item])
-        : Object.entries(inner as JsonObject).filter(([key]) => /^[\w -]+$/.test(key)).map(([key, item]) => [`${path}.${key}`, item])
-      for (const [next, item] of entries) visit(next, item, depth + 1)
-    }
-  }
-  visit(root, value, 0)
-  return found
 }

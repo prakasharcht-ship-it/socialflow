@@ -41,3 +41,15 @@ export function instagramToLinkedIn({ instagram, buffer, channel, tone, about, w
     ],
   }
 }
+
+export const EMPTY: WorkflowDefinition = { trigger: { connector: '', trigger: '', input: {} }, steps: [] }
+
+/** Needs no account, and shows how data goes from one part to the next. */
+export const EXAMPLE: WorkflowDefinition = {
+  trigger: { connector: 'manual', trigger: 'button', input: {} },
+  steps: [
+    { key: 'step1', connector: 'filter', action: 'onlyIf', input: { match: 'all', rules: [{ value: '{{trigger.body.name}}', test: 'exists', compare: '' }] } },
+    { key: 'step2', connector: 'ai-text', action: 'write', input: { task: 'Write one friendly sentence that welcomes this person to our studio.', text: '{{trigger.body.name}}', answers: [{ name: 'text', what: 'The sentence' }] } },
+    { key: 'step3', connector: 'approval', action: 'ask', input: { text: '{{step2.text}}', pictures: '' } },
+  ],
+}

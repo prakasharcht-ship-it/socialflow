@@ -35,7 +35,7 @@ export interface TriggerDefinition {
   input: JsonObject
 }
 
-/** Everything a version freezes: the trigger and its steps. */
+/** Everything a version freezes: the trigger and its steps. In a draft, parts of it can still be empty. */
 export interface WorkflowDefinition {
   trigger: TriggerDefinition
   steps: StepDefinition[]
@@ -77,6 +77,8 @@ export interface Field {
   live?: true
   /** Shown only when another field has one of these values. */
   showIf?: { field: string; is: string[] }
+  /** Takes only typed words, because later steps or people refer to exactly this. */
+  typed?: true
   /** For a list: the boxes in each row. */
   fields?: Field[]
 }
@@ -118,13 +120,21 @@ export interface AiUse {
 }
 
 /** What the screens may know about a connector. Never any code or secrets. */
+/** For a step that gives one piece of data for each row of a list, under a name that you typed there. */
+export interface Gives {
+  /** The keys of the list, and of the boxes with the name and with an example. */
+  list: string
+  name: string
+  example: string
+}
+
 export interface ConnectorInfo {
   key: string
   name: string
   icon: string
   description: string
   triggers: { key: string; name: string; description: string; kind: TriggerKind; connection: NeedsConnection | null; fields: Field[]; sample: Json }[]
-  actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json }[]
+  actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null }[]
   signIns: { key: string; name: string; description: string; fields: Field[]; how: string[]; needsApproval: boolean }[]
 }
 
@@ -179,9 +189,15 @@ export interface Attention {
 export interface WorkflowSummary {
   id: string
   name: string
+  folderId: string | null
   isOn: boolean
+  /** False until it was published for the first time. */
+  published: boolean
+  /** There are changes that are not published yet. */
+  hasDraft: boolean
   trigger: { connector: string; trigger: string }
-  steps: number
+  /** The connector of each step, in order. */
+  steps: string[]
   nextAt: number | null
   lastRun: { id: string; status: RunStatus; createdAt: number } | null
 }
@@ -189,12 +205,63 @@ export interface WorkflowSummary {
 export interface WorkflowDetail {
   id: string
   name: string
+  folderId: string | null
   isOn: boolean
+  /** The version that runs. 0 if it was never published. */
   version: number
-  definition: WorkflowDefinition
+  /** What runs now. */
+  live: WorkflowDefinition | null
+  /** What you are working on, if it differs from what runs. */
+  draft: WorkflowDefinition | null
+  /** Has to be sent back with every change, so that two tabs notice each other. */
+  revision: number
+  /** What is missing before the draft can be published. */
+  problems: Flaw[]
   webhookUrl: string
   status: TriggerStatus
 }
+
+/** Something to put right before a workflow can be published. */
+export interface Flaw {
+  /** The key of the step, "trigger" for what starts it, or null for the workflow as a whole. */
+  at: string | null
+  text: string
+}
+
+export interface VersionInfo {
+  version: number
+  createdAt: number
+  trigger: { connector: string; trigger: string }
+  steps: string[]
+}
+
+export interface Folder {
+  id: string
+  name: string
+}
+
+/** Data to pick from while editing. */
+export interface Example {
+  data: Json
+  /** Real data from a test, from the last run or from the clock, or only made up by the connector. */
+  from: 'test' | 'run' | 'clock' | 'made up'
+  at: number | null
+}
+
+export interface Examples {
+  /** By step, with "trigger" for what starts the workflow. */
+  found: Record<string, Example>
+  /** Lintel keeps the next data that arrives at the secret address as an example. */
+  listening: boolean
+}
+
+/** How the test of one step went. */
+export type StepTest =
+  /** Nothing has happened yet. It would really do this, so it needs a yes. */
+  | { result: 'asks'; really: string }
+  | { result: 'worked'; input: Json; output: Json; notes: string[]; /** In a real run it waits here for a tap. */ waits: boolean }
+  | { result: 'stops'; input: Json; output: Json; notes: string[]; because: string }
+  | { result: 'failed'; input: Json; notes: string[]; message: string; /** Nobody knows whether it arrived. */ unclear: boolean }
 
 export interface RunSummary {
   id: string
@@ -248,4 +315,16 @@ export function isShown(field: Field, list: Field[], values: JsonObject): boolea
   const other = list.find((f) => f.key === field.showIf!.field)
   if (!other || !isShown(other, list, values)) return false
   return field.showIf.is.includes(String(values[other.key] ?? other.default ?? ''))
+}
+
+/** What a step would give, before it ever ran. */
+export function sampleOf({ sample, gives }: { sample: Json; gives?: Gives | null | undefined }, input: JsonObject): Json {
+  const list = gives && input[gives.list]
+  if (!Array.isArray(list)) return sample
+  const named = list.flatMap((row): [string, Json][] => {
+    if (row === null || typeof row !== 'object' || Array.isArray(row)) return []
+    const name = String(row[gives!.name] ?? '').trim()
+    return name === '' ? [] : [[name, row[gives!.example] ?? '']]
+  })
+  return Object.fromEntries(named)
 }

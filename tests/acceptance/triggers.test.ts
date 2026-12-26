@@ -68,7 +68,7 @@ describe('A schedule at 9:00 India time', () => {
 
   it('moves to the new time when you change it while it is on', async () => {
     const id = await world.workflow([http('step1')], { trigger: daily() })
-    await world.save(id, 1, [http('step1')], daily({ time: '18:30' }))
+    await world.publish(id, [http('step1')], daily({ time: '18:30' }))
     expect(new Date((await world.trigger(id)).nextAt!).toISOString()).toBe('2027-01-10T13:00:00.000Z')
   })
 })
@@ -212,7 +212,7 @@ describe('A timed check', () => {
     items = posts(1, 5)
     const id = await world.workflow([http('step1')], { trigger: list() })
     items = posts(1, 80)
-    await world.save(id, 1, [http('step1')], list({ url: 'https://app.example.com/other-list' }))
+    await world.publish(id, [http('step1')], list({ url: 'https://app.example.com/other-list' }))
     await world.pass(2)
     expect(await world.started(id)).toHaveLength(0)
     items = posts(1, 81)
@@ -224,7 +224,7 @@ describe('A timed check', () => {
     items = posts(1, 5)
     const id = await world.workflow([http('step1')], { trigger: list({}, 1440) })
     items = posts(1, 6)
-    await world.save(id, 1, [http('step1'), http('step2')], list({}, 5))
+    await world.publish(id, [http('step1'), http('step2')], list({}, 5))
     await world.pass(6)
     expect((await world.started(id)).map((run) => run.id)).toEqual([6])
   })

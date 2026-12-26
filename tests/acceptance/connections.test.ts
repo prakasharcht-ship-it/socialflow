@@ -170,7 +170,7 @@ describe('Making a connection', () => {
     const id = await add('key', { key: KEY })
     const workflow = await world.workflow([withAccount(http('step1'), id)])
     expect(await deleteConnection(world.deps, 'owner', id)).toMatchObject({ problems: [expect.stringContaining('“Test”')] })
-    await world.save(workflow, 1, [http('step1')])
+    await world.publish(workflow, [http('step1')])
     expect(await deleteConnection(world.deps, 'owner', id)).toEqual({ ok: true })
   })
 })

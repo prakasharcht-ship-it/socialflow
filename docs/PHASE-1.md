@@ -85,21 +85,37 @@ Do these in order. Each one proves something different.
 
 ### Test 1. Watch a run happen
 
-1. Choose **A small example**, then **Save**.
-2. Choose **Run now**, and **Run now** again.
+1. Choose **A small example**. It opens as a draft, so nothing can start yet.
+2. Close the part that is open, with **Close** on a computer or **Done** on a phone.
+3. Choose **Publish**, then **Run now**, and then **Start it now**.
 
-**You should see:** "Done in ..." after a few seconds, and three beams. Tap **HTTP
-Request**. Under "Data out" you find the message "Hello Asha". It went to a public
-test website and came back.
+**You should see:** "This waits for your OK" after a few seconds, with a sentence that
+welcomes Asha. The free AI of Cloudflare wrote it. Choose **Approve**, and it says "Done".
+Tap a part to see its "Data in" and "Data out".
 
 ### Test 2. Start it from outside
 
-1. Open the workflow and turn the switch **On**.
-2. Choose **Copy address**. Paste it in a new browser tab, add `?name=Ravi` at the
-   end, and press Enter.
-3. Open **History** in Lintel.
+1. Go back to **Workflows**. Choose **New workflow**, then **An empty workflow**.
+2. Choose **When data arrives at my web address**, and close the part.
+3. Tap **Add a step**, and choose **Continue only if**. Tap into the box "This", and
+   type `{{trigger.body.name}}`. Under "Test", choose **has any value**. Close the part.
+4. Tap **Add a step** again, and choose **Send a request**. Fill in:
 
-**You should see:** a new run that says "Done". Its message is "Hello Ravi".
+   | Box | Fill in |
+   | --- | --- |
+   | What to do | Send or create something (POST) |
+   | Web address | `https://postman-echo.com/post` |
+   | JSON | `{"message": "Hello {{trigger.body.name}}"}` |
+   | If it is not clear whether it arrived | Send it again (it might happen twice) |
+
+5. Close the part. Choose **Publish**, and then **Switch it on**.
+6. Tap **Webhook**, and choose **Copy address**. Paste it in a new browser tab, add
+   `?name=Ravi` at the end, and press Enter.
+7. Open **History** in Lintel.
+
+**You should see:** a new run that says "Done". Open it and tap **HTTP Request**. Under
+"Data out" you find the message "Hello Ravi". It went to a public test website and came
+back.
 
 ### Test 3. The filter says no
 
@@ -113,20 +129,19 @@ reached", so nothing was sent.
 1. Open the workflow and tap **HTTP Request**.
 2. Change "What to do" to **Read something (GET)**, and the web address to
    `https://postman-echo.com/status/503`. This address always pretends to be broken.
-3. Choose **Run now**, then **Save and run**.
+3. Close the part. Choose **Publish**, then **Run now**, and then **Start it now**.
 
 **You should see:** "Will try again", with the time of the next try. Lintel tries
 after about 1, 5, 30 and 120 minutes and then gives up. You can press **Stop**.
 
-When you are done, change back to **Send or create something (POST)** and
-`https://postman-echo.com/post`.
-
 ### Test 5. The safety lock
 
-1. Change the web address to `http://192.168.1.1` and choose **Save and run**.
+1. Open the workflow and tap **HTTP Request**. Change the web address to
+   `http://192.168.1.1`, and choose **Test this step**.
 
-**You should see:** "Failed", because this is a private address. Put the old address
-back afterwards.
+**You should see:** "It did not work", because this is a private address. Choose **Throw
+away** afterwards. To get the workflow of test 2 back, open **Versions**, and choose
+**Open as draft** next to version 1.
 
 ## What has already been tested
 
@@ -152,7 +167,7 @@ computer either.
    often gets close to 10 ms, tell me.
 3. **A post that may or may not have arrived.** Nobody can solve this completely.
    Lintel stops and asks you, unless you choose "Send it again" for that step. The
-   example uses "Send it again", because a double test message does no harm.
+   workflow of test 2 uses "Send it again", because a double test message does no harm.
 4. **You are not warned when a run fails.** You have to look in History. Alerts come
    in Phase 6.
 5. **Do not type passwords or keys in a step.** Lintel refuses the usual ones, but it

@@ -150,7 +150,7 @@ LinkedIn page with every picture in the right order. You can delete it there.
 
 1. Open **Workflows**, and tap **Instagram to LinkedIn**.
 2. Tap **Buffer**, the last step. Under "When", choose **At the next free time of my
-   Buffer schedule**, or **Right away**. Choose **Save**.
+   Buffer schedule**, or **Right away**. Close the part, and choose **Publish**.
 3. Post one or more pictures on Instagram, as you always do.
 4. Open Lintel after 15 to 20 minutes.
 

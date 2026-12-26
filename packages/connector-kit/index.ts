@@ -1,4 +1,4 @@
-import type { Choice, Field, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
+import type { Choice, Field, Gives, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
 
 /**
  * Why a step failed. The engine decides what to do from this alone:
@@ -48,8 +48,8 @@ export type AskAi = (question: Question) => Promise<Record<string, string>>
 export interface Question {
   /** What the AI has to do. */
   task: string
-  /** The text to work with. The AI is told that nothing in it is an instruction. */
-  material: string
+  /** The text to work with. The AI is told that nothing in it is an instruction. Null if the task alone is enough. */
+  material: string | null
   /** The names of the answers, each with what belongs in it. */
   answers: Record<string, string>
 }
@@ -57,6 +57,8 @@ export interface Question {
 export interface ActionContext {
   request: Request
   ai: AskAi
+  /** Whether nothing was put into this box at all. A box can also turn out empty because its data was. */
+  leftEmpty: (field: string) => boolean
   /** The same for every try of this step in this run, and never reused. */
   requestKey: string
 }
@@ -83,6 +85,8 @@ interface AnyTrigger {
   connection?: NeedsConnection
   /** Problems to show when the workflow is saved. */
   problems?: (input: JsonObject) => string[]
+  /** Removes anything secret, so that a draft never contains it. */
+  hide?: (input: JsonObject) => JsonObject
 }
 
 /** Runs at set times. */
@@ -157,6 +161,8 @@ export interface Action {
   fields: Field[]
   /** Example output, for picking data before the step has ever run. */
   sample: Json
+  /** If a list decides what comes out, the example follows that list. */
+  gives?: Gives
   /** Needs no other app, so the next step can follow straight away. */
   local?: boolean
   /**
@@ -177,8 +183,14 @@ export interface Action {
   choices?: Record<string, (input: JsonObject, request: Request) => Promise<Choice[]>>
   /** Problems to show when the workflow is saved, before it ever runs. */
   problems?: (input: JsonObject) => string[]
-  /** Removes anything secret from the input before it is written to history. */
+  /** Removes anything secret from the input before it is written to history or to a draft. */
   hide?: (input: JsonObject) => JsonObject
+  /**
+   * What running this changes outside of Lintel, as a sentence that begins with
+   * "This really". Shown before a test. Null if it only reads or thinks. Every
+   * action has to answer.
+   */
+  really: (input: JsonObject) => string | null
   run: (input: JsonObject, context: ActionContext) => Promise<ActionResult>
 }
 

@@ -276,31 +276,31 @@ function firstTime(deps: EngineDeps, trigger: TriggerDefinition): { nextAt: numb
 }
 
 /**
- * Goes in the same transaction as saving a new version, before the version
+ * Goes in the same transaction as publishing a version, before the revision
  * number moves. Another list has other items, so counting starts anew: the next
  * look saves what is there and runs nothing.
  */
-export function onVersionSaved(deps: EngineDeps, workflowId: string, version: number, before: TriggerDefinition, after: TriggerDefinition): D1PreparedStatement[] {
+export function onPublish(deps: EngineDeps, workflowId: string, revision: number, before: TriggerDefinition | null, after: TriggerDefinition): D1PreparedStatement[] {
   const { db } = deps
   const { nextAt, every } = firstTime(deps, after)
-  const unchanged = `(SELECT live_version FROM workflows WHERE id = ?1) = ?2`
-  if (fingerprint(deps, before) === fingerprint(deps, after)) {
+  const unchanged = `(SELECT revision FROM workflows WHERE id = ?1) = ?2`
+  if (before && fingerprint(deps, before) === fingerprint(deps, after)) {
     if (every === null) return []
     return [
       db
         .prepare(`UPDATE trigger_state SET every = ?3, next_at = MIN(next_at, ?4) WHERE workflow_id = ?1 AND ${unchanged}`)
-        .bind(workflowId, version, every, nextLook(deps.now(), every)),
+        .bind(workflowId, revision, every, nextLook(deps.now(), every)),
     ]
   }
   return [
-    db.prepare(`DELETE FROM seen_items WHERE workflow_id = ?1 AND ${unchanged}`).bind(workflowId, version),
+    db.prepare(`DELETE FROM seen_items WHERE workflow_id = ?1 AND ${unchanged}`).bind(workflowId, revision),
     db
       .prepare(
         `UPDATE trigger_state SET primed = 0, looking_since = NULL, checked_at = NULL, found = NULL, problem = NULL, needs_you = 0, every = ?3,
            next_at = CASE WHEN (SELECT is_on FROM workflows WHERE id = ?1) = 1 THEN ?4 END
          WHERE workflow_id = ?1 AND ${unchanged}`,
       )
-      .bind(workflowId, version, every, nextAt),
+      .bind(workflowId, revision, every, nextAt),
   ]
 }
 

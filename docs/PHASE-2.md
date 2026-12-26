@@ -38,13 +38,13 @@ and send them to me. The log does not contain your keys.
 
 ### Test 1. Start by itself, at a time that you choose
 
-1. Choose **New workflow**, then **An empty workflow**. Name it `Good morning`.
-2. Under "What starts it", choose **At a set time**.
+1. Choose **New workflow**, then **An empty workflow**.
+2. Under "What starts it?", choose **At a set time**.
 3. Under "How often", choose **Every hour**.
 4. Look at a clock and add 3 minutes. Type only the minutes in "Minutes past the hour".
    If it is 16:20, type `23`.
 5. Check that "Time zone" says **Kolkata**. That is the name of Indian time.
-6. Under "Add a step", choose **HTTP Request**. Fill in:
+6. Close the part. Tap **Add a step**, and choose **Send a request**. Fill in:
 
    | Box | Fill in |
    | --- | --- |
@@ -52,15 +52,17 @@ and send them to me. The log does not contain your keys.
    | Web address | `https://postman-echo.com/post` |
    | JSON | `{"message": "Good morning. It is {{trigger.time}}."}` |
 
-7. Choose **Save**, then turn the switch **On**.
+7. Close the part. Tap the name "New workflow" at the top, and type `Good morning`.
+8. Choose **Publish**, and then **Switch it on**.
 
 **You should see:** "It runs next today" with your time. Wait for it, with Lintel
 closed if you like, then open **History**. There is one new run, and it says "Done".
 It can start up to a minute late.
 
-Now make it real. Open the workflow again, change "How often" to **Every day** and "At
-what time" to **09:00**, and choose **Save**. Under the time you see the next three
-times that it will run. Look in History tomorrow: one run, not two.
+Now make it real. Open the workflow again and tap **Schedule**. Change "How often" to
+**Every day** and "At what time" to **09:00**. Under the time you see the next three
+times that it will run. Close the part, and choose **Publish**. Look in History
+tomorrow: one run, not two.
 
 Turn the switch **Off** when you do not want it any more.
 
@@ -69,18 +71,18 @@ Turn the switch **Off** when you do not want it any more.
 This uses a public list of earthquakes from the United States Geological Survey.
 Small ones happen many times a day, so you do not have to wait long.
 
-1. Choose **New workflow**, then **An empty workflow**. Name it `New earthquakes`.
-2. Under "What starts it", choose **When a web list has a new item**.
+1. Choose **New workflow**, then **An empty workflow**.
+2. Under "What starts it?", choose **When a web list has a new item**.
 3. In "Web address of the list", paste
    `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson`
 4. Choose **Look now**. Lintel says that the answer itself is not a list, and that
    there is a list at `features`.
 5. Type `features` in "Where the list is", and choose **Look now** again.
 
-   **You should see:** how many items there are. Tap **The newest one** to see its
-   data.
+   **You should see:** how many items there are, the newest first. Tap **All its data**
+   to see one.
 6. Under "How often to look", choose **Every 5 minutes**.
-7. Add an **HTTP Request** step and fill in:
+7. Close the part. Tap **Add a step**, choose **Send a request**, and fill in:
 
    | Box | Fill in |
    | --- | --- |
@@ -88,7 +90,8 @@ Small ones happen many times a day, so you do not have to wait long.
    | Web address | `https://postman-echo.com/post` |
    | JSON | `{"message": "{{trigger.item.properties.title}}"}` |
 
-8. Choose **Save**, then turn the switch **On**.
+8. Close the part. Name the workflow `New earthquakes`.
+9. Choose **Publish**, and then **Switch it on**.
 
 **You should see:** no runs at first. Everything that was already in the list counts
 as old. Come back after half an hour. Each new earthquake made exactly one run, and
@@ -101,11 +104,12 @@ Turn the switch **Off** when you are done.
 
 This uses a test account that is public, so it is safe to try.
 
-1. Open the tab **Connections** and choose **Add a connection**.
+1. Open the tab **Connections** and choose **Add a connection**, or **Add one**.
 2. Fill in:
 
    | Box | Fill in |
    | --- | --- |
+   | App | HTTP Request |
    | How to sign in | User name and password |
    | Name | `Test account` |
    | Site of the API | `postman-echo.com` |
@@ -120,15 +124,15 @@ This uses a test account that is public, so it is safe to try.
 
    **You should see:** "Works".
 5. Open your workflow `Good morning` and tap **HTTP Request**. Under "Account", choose
-   **Test account**. Choose **Save**.
-6. Choose **Run now**, and **Run now** again. In the run, tap **HTTP Request** and look
-   at "Data out".
+   **Test account**.
+6. Choose **Test this step**, and then **Yes, do it**. Look at what it gives to the next
+   steps.
 
 **You should see:** the test website repeats everything it received, also the sign-in.
 Lintel shows "(hidden)" in its place.
 
-When you are done, open the workflow again, put "Account" back on **No account
-needed** and save. Then you can delete the connection.
+When you are done, choose **Throw away** in the workflow. Then you can delete the
+connection.
 
 ### Test 4. Approve on the app's own page (optional)
 
@@ -136,7 +140,8 @@ This is how most big apps work. You use your GitHub account, and Lintel never se
 your GitHub password.
 
 1. In Lintel, open **Connections** and choose **Add one**, or **Add a connection**.
-   Under "How to sign in", choose **Approve on the app's own page (OAuth 2)**.
+   Under "App", choose **HTTP Request**. Under "How to sign in", choose **Approve on
+   the app's own page (OAuth 2)**.
 2. Under "Return address", choose **Copy address**.
 3. In another tab, open GitHub. Go to **Settings > Developer settings > OAuth Apps**,
    and choose **New OAuth App** or **Register a new application**.

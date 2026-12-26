@@ -45,7 +45,7 @@ beforeEach(async () => {
 
 describe('Signing in', () => {
   it('everything is closed without it', async () => {
-    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention'], ['POST', '/api/runs/x/approve'], ['POST', '/api/runs/x/refuse'], ['POST', '/api/choices'], ['GET', '/api/picture?url=https://example.com/a.jpg'], ['GET', '/api/ai-use']] as const) {
+    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention'], ['POST', '/api/runs/x/approve'], ['POST', '/api/runs/x/refuse'], ['POST', '/api/choices'], ['GET', '/api/picture?url=https://example.com/a.jpg'], ['GET', '/api/ai-use'], ['PATCH', '/api/workflows/x'], ['PUT', '/api/workflows/x/draft'], ['POST', '/api/workflows/x/drop-draft'], ['POST', '/api/workflows/x/publish'], ['GET', '/api/workflows/x/versions'], ['POST', '/api/workflows/x/versions/1/open'], ['GET', '/api/workflows/x/examples'], ['PUT', '/api/workflows/x/example'], ['POST', '/api/workflows/x/listen'], ['POST', '/api/workflows/x/test'], ['GET', '/api/folders'], ['POST', '/api/folders'], ['PATCH', '/api/folders/x'], ['DELETE', '/api/folders/x']] as const) {
       expect((await call(method, path)).status, path).toBe(401)
     }
   })
@@ -91,19 +91,28 @@ describe('Workflows', () => {
     expect(before).toMatchObject({ name: 'First', version: 1, isOn: false })
     expect(before.webhookUrl).toMatch(/^https:\/\/lintel\.example\.workers\.dev\/hooks\/[\w-]{43}$/)
 
-    expect((await call('PUT', path, { name: 'Second', version: 1, definition: definition() })).body).toEqual({ version: 2 })
-    // A second tab still shows version 1.
-    expect((await call('PUT', path, { name: 'Third', version: 1, definition: definition() })).status).toBe(409)
-    expect((await call('GET', '/api/workflows')).body).toMatchObject([{ name: 'Second', steps: 1, lastRun: null }])
+    const changed = definition([http('step1')])
+    expect((await call('PUT', `${path}/draft`, { revision: 1, definition: changed })).body).toEqual({ revision: 2, changed: true, problems: [] })
+    // A second tab still shows how it was before.
+    for (const [method, what] of [['PUT', 'draft'], ['POST', 'publish'], ['POST', 'drop-draft'], ['POST', 'versions/1/open'], ['POST', 'test']] as const) {
+      expect((await call(method, `${path}/${what}`, { revision: 1, definition: definition(), step: 'step1' })).status, what).toBe(409)
+    }
+    expect((await call('GET', '/api/workflows')).body).toMatchObject([{ name: 'First', published: true, hasDraft: true, steps: ['filter'], lastRun: null }])
+    expect((await call('POST', `${path}/publish`, { revision: 2 })).body).toEqual({ version: 2 })
+    expect((await call('PATCH', path, { name: 'Second' })).status).toBe(200)
+    expect((await call('PATCH', path, { name: ' ' })).status).toBe(422)
+    expect((await call('GET', '/api/workflows')).body).toMatchObject([{ name: 'Second', hasDraft: false, steps: ['http-request'] }])
     expect((await call('DELETE', path)).status).toBe(200)
     expect((await call('GET', path)).status).toBe(404)
   })
 
   it('mistakes are explained before anything is saved', async () => {
-    const steps = [http('step1', { url: '', headers: [{ name: 'Authorization', value: 'x' }] }), http('step1')]
+    const steps = [http('step1', { url: '', headers: [{ name: 'Authorization', value: 'x' }] }), { ...http('step2'), action: '__proto__' }]
     const answer = await call('POST', '/api/workflows', { name: ' ', definition: definition(steps) })
     expect(answer.status).toBe(422)
     expect(answer.body.problems).toHaveLength(4)
+    expect(answer.body.problems[1]).toBe('Step 1: “Web address” is empty.')
+    expect((await call('POST', '/api/workflows', { name: 'x', definition: definition([http('step1'), http('step1')]) })).status).toBe(422)
     const swapped = await call('POST', '/api/workflows', { name: 'x', definition: definition([http('step1', { url: 'https://x.com/{{step2.body.id}}' }), http('step2')]) })
     expect(swapped.body.problems[0]).toContain('{{step2.body.id}} is not available here')
     expect((await call('POST', '/api/workflows', 'nonsense')).status).toBe(422)
@@ -187,6 +196,28 @@ describe('The webhook', () => {
     expect(runs).toHaveLength(1)
     const run = await finished(runs[0].id)
     expect(run).toMatchObject({ status: 'success', workflowName: 'Hook', triggerData: { method: 'POST', body: { go: 'yes' } } })
+  })
+
+  it('keeps the next data as an example when you ask for it, also before the first publishing', async () => {
+    const drafted = (await call('POST', '/api/workflows', { name: 'New hook', draft: true, definition: definition([]) })).body.id
+    const { webhookUrl } = (await call('GET', `/api/workflows/${drafted}`)).body
+    const knock = async (body: string) => (await SELF.fetch(webhookUrl, { method: 'POST', body } as never)).status
+    expect(await knock('{"too":"early"}')).toBe(404)
+    expect(await call('POST', `/api/workflows/${drafted}/run`)).toMatchObject({ status: 422, body: { problems: ['Publish the workflow first.'] } })
+    await call('POST', `/api/workflows/${drafted}/listen`)
+    expect((await call('GET', `/api/workflows/${drafted}/examples`)).body).toMatchObject({ listening: true, found: { trigger: { from: 'made up' } } })
+    expect(await knock('{"name":"Ravi"}')).toBe(200)
+    expect((await call('GET', `/api/workflows/${drafted}/examples`)).body).toMatchObject({ listening: false, found: { trigger: { from: 'test', data: { body: { name: 'Ravi' } } } } })
+    // One example is enough. After that the address is closed again.
+    expect(await knock('{"name":"Late"}')).toBe(404)
+    expect((await call('GET', '/api/runs')).body.runs).toEqual([])
+
+    // A workflow that is on does both.
+    await turnOn()
+    await call('POST', `/api/workflows/${workflow.id}/listen`)
+    expect((await send()).status).toBe(200)
+    expect((await call('GET', '/api/runs')).body.runs).toHaveLength(1)
+    expect((await call('GET', `/api/workflows/${workflow.id}/examples`)).body.found.trigger.data.body).toEqual({ go: 'yes' })
   })
 
   it('does nothing while the workflow is off', async () => {

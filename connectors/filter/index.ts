@@ -45,7 +45,7 @@ export default defineConnector({
           required: true,
           help: 'Capital and small letters count as the same.',
           fields: [
-            { key: 'value', label: 'This', type: 'text', placeholder: '{{trigger.body.name}}' },
+            { key: 'value', label: 'This', type: 'text', placeholder: 'Pick data from an earlier step' },
             {
               key: 'test',
               label: 'Test',
@@ -66,6 +66,7 @@ export default defineConnector({
       sample: { passed: true },
       local: true,
       repeat: () => 'safe',
+      really: () => null,
       problems: (input) => (rows(input, 'rules').length === 0 ? ['Add at least one rule.'] : []),
       run: async (input) => {
         const results = rows(input, 'rules').map((rule) => ({ rule, passed: passes(rule) }))

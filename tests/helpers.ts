@@ -4,7 +4,7 @@ import { connectors } from '#connectors'
 import { prepareDatabase } from '#database'
 import { advance, makeVault, minuteTick, startRun, type EngineDeps } from '#engine'
 import type { Json, RunStatus, StepDefinition, TriggerDefinition, TriggerStatus } from '#shared'
-import { createWorkflow, getWorkflow, saveWorkflow, switchWorkflow } from '../apps/api/workflows.ts'
+import { createWorkflow, getWorkflow, publish, saveDraft, switchWorkflow } from '../apps/api/workflows.ts'
 import { getRun } from '../apps/api/history.ts'
 
 export const MINUTE = 60_000
@@ -63,17 +63,31 @@ export class World {
   }
 
   async workflow(steps: StepDefinition[], { on = true, trigger = BY_HAND } = {}): Promise<string> {
-    const id = await createWorkflow(this.deps, 'owner', { name: 'Test', definition: { trigger, steps } })
+    const id = await createWorkflow(this.deps, 'owner', 'Test', { trigger, steps }, { publish: true })
     if (on) await switchWorkflow(this.deps, 'owner', id, true)
     return id
   }
 
-  async save(id: string, version: number, steps: StepDefinition[], trigger = BY_HAND): Promise<void> {
-    await saveWorkflow(this.deps, 'owner', id, version, { name: 'Test', definition: { trigger, steps } })
+  /** Changes a workflow and publishes it. */
+  async publish(id: string, steps: StepDefinition[], trigger = BY_HAND): Promise<void> {
+    await this.draft(id, steps, trigger)
+    const done = await publish(this.deps, 'owner', id, (await this.workflowNow(id)).revision)
+    if (!done || 'problems' in done) throw new Error(`Not published: ${JSON.stringify(done)}`)
+  }
+
+  /** Changes a workflow without publishing it. */
+  async draft(id: string, steps: StepDefinition[], trigger = BY_HAND): Promise<void> {
+    if ((await saveDraft(this.deps, 'owner', id, (await this.workflowNow(id)).revision, { trigger, steps })) === null) throw new Error('The draft was not saved')
+  }
+
+  async workflowNow(id: string) {
+    const workflow = await getWorkflow(this.deps, 'owner', id, '')
+    if (!workflow) throw new Error('No such workflow')
+    return workflow
   }
 
   async trigger(id: string): Promise<TriggerStatus> {
-    return (await getWorkflow(this.deps, 'owner', id, ''))!.status
+    return (await this.workflowNow(id)).status
   }
 
   /** What every run of a workflow started with, oldest first. */

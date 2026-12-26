@@ -36,6 +36,6 @@ it('a database of the first version is upgraded with everything in it', async ()
   expect(world.calls.map((call) => call.url)).toEqual(['https://app.example.com/step2'])
 
   // The old workflow can become a schedule while it is on.
-  await world.save('w', 1, [http('step1')], { connector: 'schedule', trigger: 'time', input: { often: 'day', time: '09:00', timeZone: 'Asia/Kolkata' } })
+  await world.publish('w', [http('step1')], { connector: 'schedule', trigger: 'time', input: { often: 'day', time: '09:00', timeZone: 'Asia/Kolkata' } })
   expect(new Date((await world.trigger('w')).nextAt!).toISOString()).toBe('2027-01-11T03:30:00.000Z')
 })

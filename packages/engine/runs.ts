@@ -2,7 +2,7 @@ import { StepError, type Action, type ActionContext, type ActionResult, type Con
 import type { Json, JsonObject, Review, StepDefinition, WorkflowDefinition } from '#shared'
 import { makeAi, type RunModel } from './ai.ts'
 import { ConnectionProblem, openConnection, type OpenConnection } from './connections.ts'
-import { fill } from './fill.ts'
+import { fill, isEmpty } from './fill.ts'
 import { findAction } from './find.ts'
 import { request } from './outbound.ts'
 import type { Vault } from './vault.ts'
@@ -46,8 +46,8 @@ export interface StartResult {
 }
 
 /**
- * Creates a run and queues it. Returns null if the workflow does not exist or
- * is switched off. The same key never starts a second run.
+ * Creates a run and queues it. Returns null if the workflow does not exist, was
+ * never published or is switched off. The same key never starts a second run.
  */
 export async function startRun(
   deps: EngineDeps,
@@ -59,7 +59,7 @@ export async function startRun(
     .prepare(
       `INSERT INTO runs (id, owner_id, workflow_id, version, trigger_key, trigger_data, status, wake_at, replay_of, created_at)
        SELECT ?, owner_id, id, live_version, ?, ?, 'waiting', ?, ?, ? FROM workflows
-       WHERE id = ? AND (is_on = 1 OR ? = 1)
+       WHERE id = ? AND live_version > 0 AND (is_on = 1 OR ? = 1)
        ON CONFLICT (workflow_id, trigger_key) DO NOTHING
        RETURNING id`,
     )
@@ -206,13 +206,8 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
 
     let result: ActionResult
     try {
-      if (step.connection) turn.account = await openConnection(deps, run.owner_id, step.connection)
-      else if (action.connection === 'required') throw new StepError('badData', 'This step has no account yet. Choose one in the workflow.')
-      const context: ActionContext = {
-        request: turn.account?.request ?? ((url, init) => request({ fetch: deps.fetch, ownHost }, url, init)),
-        ai: makeAi(deps, run.owner_id),
-        requestKey: `${run.id}-${step.key}`,
-      }
+      const { account, context } = await equip(deps, run.owner_id, step, action, ownHost, `${run.id}-${step.key}`)
+      if (account) turn.account = account
       const arrived = turn.unsureSince === null ? null : await action.find!(input, { ...context, since: turn.unsureSince })
       turn.unsureSince = null
       if (arrived !== null) result = { do: 'next', output: arrived }
@@ -235,6 +230,28 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
     if (!goOn) return
     position++
     first = false
+  }
+}
+
+/** Gives a step what it needs to do its work: its account, the internet and the AI. */
+export async function equip(
+  deps: EngineDeps,
+  ownerId: string,
+  step: StepDefinition,
+  action: Action,
+  ownHost: string | null,
+  requestKey: string,
+): Promise<{ account?: OpenConnection; context: ActionContext }> {
+  if (!step.connection && action.connection === 'required') throw new StepError('badData', 'This step has no account yet. Choose one in the workflow.')
+  const account = step.connection ? await openConnection(deps, ownerId, step.connection) : undefined
+  return {
+    ...(account ? { account } : {}),
+    context: {
+      request: account?.request ?? ((url, init) => request({ fetch: deps.fetch, ownHost }, url, init)),
+      ai: makeAi(deps, ownerId),
+      leftEmpty: (field) => isEmpty(step.input[field] ?? null),
+      requestKey,
+    },
   }
 }
 
@@ -488,7 +505,7 @@ export async function persist(save: () => Promise<unknown>): Promise<void> {
   }
 }
 
-function toSave(value: Json): string {
+export function toSave(value: Json): string {
   const text = JSON.stringify(value)
   return text.length <= MAX_SAVED ? text : JSON.stringify('(too long to keep)')
 }

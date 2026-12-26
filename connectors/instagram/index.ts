@@ -100,6 +100,7 @@ export default defineConnector({
       fields: [{ key: 'post', label: 'ID of the post', type: 'text', required: true, default: '{{trigger.id}}' }],
       sample,
       repeat: () => 'safe',
+      really: () => null,
       run: async (input, { request }) => {
         const { missing, ...post } = readPost(await read(request, `${API}/${encodeURIComponent(text(input, 'post').trim())}?${new URLSearchParams({ fields: POST_FIELDS })}`))
         // Better late than a post without one of its pictures.

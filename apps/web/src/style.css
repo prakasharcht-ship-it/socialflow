@@ -67,7 +67,7 @@ a {
 /* ---- Page */
 
 main {
-  max-width: 62rem;
+  max-width: 70rem;
   margin: 0 auto;
   padding: 1.25rem 1rem calc(8rem + env(safe-area-inset-bottom));
   display: grid;
@@ -82,6 +82,7 @@ main > section,
 main > ul,
 main > .field,
 main > .structure,
+main > .choices,
 main > .heading,
 main > .form,
 main > .lead,
@@ -89,14 +90,28 @@ main > .span,
 main > .questions,
 main > .problem,
 main > div:has(> .problem),
-main > .filters {
+main > .filters,
+main > .folder-form {
   width: 100%;
+}
+main > .wide-part,
+main > .sheet,
+main > .save-bar {
+  width: 100%;
+  max-width: none;
+}
+.stack {
+  display: grid;
+  gap: 1.25rem;
+}
+.stack > * {
+  min-width: 0;
 }
 main > h2 {
   margin-top: 0.75rem;
 }
 .top {
-  max-width: 62rem;
+  max-width: 70rem;
   margin: 0 auto;
   padding: 0.75rem 1rem;
   display: flex;
@@ -142,6 +157,7 @@ main > h2 {
 }
 .heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -264,29 +280,6 @@ textarea {
 ::placeholder {
   color: var(--graphite);
   opacity: 0.75;
-}
-.title input {
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-.with-data {
-  display: grid;
-}
-.with-data > :first-child {
-  border-radius: 3px 3px 0 0;
-}
-.with-data > :only-child {
-  border-radius: 3px;
-}
-.with-data .insert {
-  width: 100%;
-  min-height: 2.5rem;
-  padding-block: 0.25rem;
-  border-top: 0;
-  border-radius: 0 0 3px 3px;
-  background: var(--paper);
-  color: var(--pencil);
-  font-size: 0.9375rem;
 }
 .field.check {
   grid-template-columns: auto 1fr;
@@ -458,21 +451,6 @@ textarea {
   overflow-wrap: anywhere;
   max-width: 62ch;
 }
-.frame {
-  flex: none;
-  width: 2.75rem;
-  stroke: var(--ink);
-  stroke-width: 1.5;
-  fill: none;
-}
-.frame.on rect {
-  fill: var(--ink);
-}
-.frame:not(.on) {
-  stroke: var(--graphite);
-  stroke-dasharray: 3 2;
-}
-
 /* ---- Status, always as words. The colour only helps. */
 
 .tone-good {
@@ -537,13 +515,10 @@ textarea {
 .structure > ol {
   display: grid;
 }
-.beam,
-.slot {
+.beam {
   position: relative;
   margin-bottom: 1.75rem;
   min-width: 0;
-}
-.beam {
   --tone: var(--ink);
   background: var(--sheet);
   border: 1.5px solid var(--ink);
@@ -566,8 +541,7 @@ textarea {
   --tone: var(--graphite);
 }
 /* The two posts below every beam */
-.beam::after,
-.slot::after {
+.beam::after {
   content: '';
   position: absolute;
   top: 100%;
@@ -582,9 +556,7 @@ textarea {
   border: 1.5px dashed var(--graphite);
 }
 .beam.tone-none::after,
-.beam:has(+ .tone-none)::after,
-.beam:has(+ .slot)::after,
-.slot::after {
+.beam:has(+ .tone-none)::after {
   border-color: var(--line);
 }
 .beam-head {
@@ -634,13 +606,6 @@ details[open] > summary.beam-head::after {
   padding: 0 1rem 1rem;
   min-width: 0;
 }
-.slot {
-  display: grid;
-  gap: 0.625rem;
-  padding: 0.875rem 1rem 1rem;
-  border: 1.5px dashed var(--graphite);
-  border-radius: 2px;
-}
 .ground {
   height: 1rem;
   border-top: 2px dashed var(--line);
@@ -652,21 +617,6 @@ details[open] > summary.beam-head::after {
 
 /* ---- Workflow page */
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem 1.5rem;
-}
-.switch-row {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  width: 100%;
-}
-.switch-row .help {
-  display: block;
-}
 .switch {
   flex: none;
   width: 3.5rem;
@@ -690,11 +640,6 @@ details[open] > summary.beam-head::after {
   background: var(--ink);
   transform: translateX(1.65rem);
 }
-.test {
-  width: 100%;
-  display: grid;
-  gap: 0.75rem;
-}
 .save-bar {
   position: fixed;
   z-index: 3;
@@ -702,12 +647,16 @@ details[open] > summary.beam-head::after {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.625rem max(1rem, (100vw - 60rem) / 2);
+  padding: 0.625rem max(1rem, (100vw - 68rem) / 2);
   background: var(--ink);
   color: var(--paper);
 }
 .save-bar :focus-visible {
   outline-color: var(--paper);
+}
+.save-bar button:not(.main) {
+  color: var(--paper);
+  border-color: var(--paper);
 }
 
 /* ---- One run */
@@ -838,13 +787,6 @@ main.alone {
   }
   .save-bar {
     bottom: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
   }
 }
 
@@ -1044,5 +986,699 @@ meter {
   }
   .review > h2 {
     grid-column: 1 / -1;
+  }
+}
+
+/* ---- The first page: each workflow as a small beam */
+
+.small-beam {
+  --post: var(--ink);
+  width: 100%;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  border-top: 9px solid var(--ink);
+  padding-right: 5px;
+  background: linear-gradient(var(--post) 0 0) right / 5px 100% no-repeat;
+  font-size: 0.75rem;
+  line-height: 1.25;
+}
+.small-beam > span {
+  border-left: 5px solid var(--post);
+  padding: 0.35rem 0 0.6rem 0.25rem;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+}
+.small-beam.on {
+  border-top-color: var(--canary);
+}
+.small-beam.off {
+  color: var(--graphite);
+}
+.small-beam.draft {
+  --post: var(--line);
+  border-top-color: var(--line);
+  color: var(--graphite);
+}
+.row:has(.small-beam) {
+  flex-wrap: wrap;
+  gap: 0.625rem 1.5rem;
+}
+.draft-mark {
+  color: var(--pencil);
+}
+.folder {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.folder-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+.folder-form input {
+  flex: 1 1 14rem;
+}
+
+/* ---- Things to choose from */
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.75rem;
+}
+main > .choices {
+  max-width: none;
+}
+.choice {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1.25rem 1fr;
+  gap: 0.15rem 0.625rem;
+  align-content: start;
+  text-align: left;
+  font-weight: 400;
+  padding: 0.875rem 1rem;
+  background: var(--sheet);
+}
+.choice > :not(.icon) {
+  grid-column: 2;
+}
+.choice > .icon {
+  grid-row: 1;
+}
+.beginnings .choice {
+  display: block;
+}
+.beginnings .choice > b {
+  display: block;
+  font-size: 1.125rem;
+  margin-bottom: 0.25rem;
+}
+.choice-app {
+  color: var(--graphite);
+}
+
+/* ---- Editor: the name and the switch */
+
+textarea.name {
+  /* A long name takes a second line, where the browser can do that. */
+  field-sizing: content;
+  resize: none;
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+textarea.name:not(:focus, :hover) {
+  background: transparent;
+  border-color: transparent;
+}
+.editor-head {
+  display: grid;
+  gap: 0.75rem;
+}
+.editor-head h1 {
+  display: grid;
+  margin: 0 -0.75rem;
+}
+.state {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+.state .help {
+  display: block;
+}
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--sheet);
+  border-left: 8px solid var(--canary);
+}
+
+/* ---- Editor: the workflow as one long beam. On a phone it stands on its end. */
+
+.drawing {
+  margin-left: 0.4rem;
+}
+.drawing li {
+  position: relative;
+  border-left: 12px solid var(--ink);
+  margin: 0;
+}
+.drawing.carries li {
+  border-color: var(--canary);
+}
+.drawing .free {
+  border-left: 12px solid var(--line);
+}
+.drawing.carries .free {
+  border-color: var(--line);
+}
+.bay {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.1rem 0.625rem;
+  align-items: baseline;
+  text-align: left;
+  font-weight: 400;
+  border: 1.5px solid transparent;
+  border-radius: 0;
+  padding: 0.75rem 0.75rem 0.75rem 1.75rem;
+}
+.bay > :not(.mark) {
+  grid-column: 2;
+}
+.free .bay b {
+  color: var(--pencil);
+}
+.bay-what {
+  color: var(--graphite);
+}
+.drawing li + li .bay {
+  border-top-color: var(--line);
+}
+.drawing .open .bay,
+.drawing li.open .bay:hover {
+  background: var(--sheet);
+  border-color: var(--ink);
+}
+.still {
+  color: var(--brick);
+  font-weight: 600;
+}
+.mark {
+  display: inline-block;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.35;
+  min-width: 1.35rem;
+  padding: 0 0.35rem;
+  text-align: center;
+  color: var(--sheet);
+  background: var(--ink);
+  border-radius: 2px;
+}
+.between {
+  position: absolute;
+  z-index: 1;
+  left: -1.4rem;
+  top: -1.1rem;
+  width: 2.2rem;
+  height: 2.2rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* The plus sign is drawn, so that it sits exactly in the middle. */
+.between span {
+  position: absolute;
+  inset: 0.35rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--ink) 0 0) center / 0.7rem 2px no-repeat,
+    linear-gradient(var(--ink) 0 0) center / 2px 0.7rem no-repeat,
+    var(--sheet);
+}
+
+/* ---- Editor: the settings of one part */
+
+.sheet {
+  background: var(--sheet);
+  display: grid;
+  gap: 0.875rem;
+  align-content: start;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.sheet-head h2 {
+  font-size: 1.375rem;
+}
+.sheet-head h2:focus {
+  outline: none;
+}
+.sheet .mark {
+  font-size: 0.9375rem;
+  vertical-align: 0.12em;
+}
+.sheet-body,
+.sheet-left,
+.sheet-right {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+  min-width: 0;
+}
+.sheet-right {
+  gap: 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+.narrow {
+  max-width: 30rem;
+}
+.missing {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--brick);
+}
+.try-step {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1.5px solid var(--ink);
+}
+.asks {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1.5px solid var(--ink);
+  border-left: 8px solid var(--canary);
+  border-radius: 3px;
+}
+h4 {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+}
+.version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 0;
+}
+.last-runs {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 46rem;
+}
+.last-runs h2 {
+  margin-top: 0.75rem;
+}
+.last-runs .row {
+  padding: 0.625rem 0;
+  justify-content: space-between;
+}
+
+/* ---- Editor: text with data in it */
+
+.token-field {
+  position: relative;
+  display: grid;
+}
+.token-box {
+  min-height: 2.75rem;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.55rem 0.7rem;
+  background: var(--sheet);
+  border: 1.5px solid var(--graphite);
+  border-radius: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.token-box.long {
+  min-height: 5.75rem;
+}
+.token-box[data-empty]::before {
+  content: attr(data-placeholder);
+  color: var(--graphite);
+  opacity: 0.75;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+.tag {
+  display: inline;
+  font-family: 'Familjen Grotesk Variable', system-ui, sans-serif;
+  font-size: 0.9375rem;
+  padding: 0.1rem 0.3rem 0.1rem 0.2rem;
+  border-radius: 3px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--pencil) 16%, var(--sheet));
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: default;
+}
+.tag .mark {
+  background: var(--pencil);
+}
+.tag.unknown {
+  outline: 1.5px dashed var(--graphite);
+  outline-offset: -1px;
+}
+.tag.gone {
+  background: color-mix(in srgb, var(--brick) 14%, var(--sheet));
+}
+.tag.gone .mark {
+  background: var(--brick);
+}
+.tag-remove {
+  display: inline-block;
+  width: 1.15rem;
+  height: 0.9rem;
+  margin-left: 0.15rem;
+  vertical-align: -0.05em;
+  cursor: pointer;
+  background:
+    linear-gradient(45deg, transparent 46%, currentColor 46% 54%, transparent 54%) center / 0.6rem 0.6rem no-repeat,
+    linear-gradient(-45deg, transparent 46%, currentColor 46% 54%, transparent 54%) center / 0.6rem 0.6rem no-repeat;
+}
+/* On a phone, it stands at the end of the line with the label. */
+.insert {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  min-height: 2.25rem;
+  margin-bottom: -0.2rem;
+  padding: 0 0.25rem;
+  border: 0;
+  color: var(--pencil);
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* ---- Editor: the data of earlier steps */
+
+.data-list {
+  display: grid;
+  gap: 1rem;
+}
+.data-list section {
+  display: grid;
+  gap: 0.25rem;
+}
+.data-list ul {
+  border-top: 1px solid var(--line);
+}
+.data-list li {
+  border-bottom: 1px solid var(--line);
+}
+.data-list details ul,
+.data-list details li:last-child {
+  border: 0;
+}
+.data-list details {
+  padding-left: 0.75rem;
+}
+.data-list summary {
+  cursor: pointer;
+  padding: 0.4rem 0;
+  color: var(--graphite);
+}
+.datum {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(4.5rem, 30%) 1fr;
+  gap: 0.15rem 0.75rem;
+  align-items: baseline;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.25rem;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  font-weight: 400;
+}
+.datum-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.datum-value {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.datum .thumbs {
+  grid-column: 2;
+}
+.thumbs {
+  display: flex;
+  gap: 0.35rem;
+}
+.thumbs img {
+  width: 3.25rem;
+  height: 3.25rem;
+  object-fit: cover;
+  background: var(--paper);
+}
+.items {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+.items > li {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.625rem 0 0.625rem 0.875rem;
+  border-left: 4px solid var(--line);
+}
+.items > .chosen {
+  border-color: var(--canary);
+}
+.item-head {
+  display: flex;
+  align-items: start;
+  gap: 0.75rem;
+}
+.item-head .thumbs {
+  flex: none;
+}
+.item-head .thumbs img:nth-child(n + 3) {
+  display: none;
+}
+.pairs {
+  justify-items: stretch;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: 0.5rem;
+}
+
+@media (max-width: 51.99rem) {
+  /* The open part covers the whole screen, like a page of its own. */
+  .sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 1rem calc(3rem + env(safe-area-inset-bottom));
+  }
+  :root:has(.sheet) {
+    overflow: hidden;
+  }
+  .sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 -1rem;
+    padding: 0.625rem 1rem;
+    background: var(--sheet);
+    border-bottom: 1.5px solid var(--ink);
+  }
+  .picker {
+    width: 100%;
+    max-width: none;
+    height: 80dvh;
+    max-height: none;
+    margin: auto 0 0;
+    padding: 0 1rem 2rem;
+    border: 0;
+    border-top: 9px solid var(--pencil);
+    background: var(--sheet);
+    color: inherit;
+  }
+  .picker::backdrop {
+    background: rgb(29 42 58 / 0.5);
+  }
+  .picker .data-list {
+    margin-top: 0.75rem;
+  }
+  .save-bar {
+    gap: 0.75rem;
+    font-size: 0.9375rem;
+  }
+  .save-bar .buttons {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (min-width: 52rem) {
+  .rows .row:has(.small-beam) {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    padding: 1.125rem 0;
+  }
+  .small-beam {
+    flex: none;
+    width: min(38rem, 52%);
+    font-size: clamp(0.8125rem, 1.3vw, 0.9375rem);
+  }
+  .small-beam > span {
+    padding-left: 0.5rem;
+  }
+
+  .editor-head {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .editor-head h1,
+  .editor-head .error-text {
+    grid-column: 1 / -1;
+  }
+  textarea.name {
+    font-size: 2.125rem;
+  }
+
+  .drawing {
+    margin: 0.75rem 0 0;
+    display: grid;
+    grid-template-columns: repeat(var(--bays), 1fr);
+    row-gap: 1.75rem;
+  }
+  .drawing li {
+    border-left: 0;
+    border-top: 14px solid var(--ink);
+    border-bottom: 3px solid var(--line);
+    display: grid;
+  }
+  .drawing.carries li {
+    border-color: var(--canary) transparent var(--ink);
+  }
+  .drawing .free,
+  .drawing.carries .free {
+    border-left: 0;
+    border-color: var(--line);
+  }
+  /* The posts */
+  .drawing li::before,
+  .drawing li:nth-child(5n)::after,
+  .drawing li:last-child::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0.8rem;
+    height: 100%;
+    background: var(--ink);
+  }
+  .drawing li:nth-child(5n)::after,
+  .drawing li:last-child::after {
+    left: auto;
+    right: 0;
+  }
+  .drawing li.free::after {
+    background: var(--line);
+  }
+  /* After a full row, the next step is only a line of text and not a whole empty storey. */
+  .drawing li.free:nth-child(5n + 1) {
+    grid-column: 1 / -1;
+    justify-items: start;
+    border: 0;
+    margin-top: -1rem;
+  }
+  .drawing li.free:nth-child(5n + 1)::before,
+  .drawing li.free:nth-child(5n + 1)::after {
+    content: none;
+  }
+  .drawing li.free:nth-child(5n + 1) .bay {
+    width: auto;
+    min-height: 2.5rem;
+    margin: 0;
+    padding: 0.35rem 0;
+  }
+  .bay {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 0.2rem;
+    min-height: 8.5rem;
+    margin-left: 0.8rem;
+    width: calc(100% - 0.8rem);
+    padding: 1rem 0.75rem 0.75rem;
+    line-height: 1.35;
+  }
+  .drawing li:nth-child(5n) .bay,
+  .drawing li:last-child .bay {
+    width: calc(100% - 1.6rem);
+  }
+  .free .bay b {
+    color: var(--pencil);
+  }
+  .drawing li + li .bay {
+    border-top-color: transparent;
+  }
+  .drawing li.open .bay {
+    border-color: var(--sheet);
+  }
+  .bay > b {
+    font-size: 1.125rem;
+    margin-top: 0.15rem;
+  }
+  .between {
+    left: -0.7rem;
+    top: -1.45rem;
+  }
+
+  .sheet {
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    padding: 1.25rem 1.5rem 1.75rem;
+  }
+  .tools {
+    margin-bottom: 0.5rem;
+  }
+  .sheet.two .sheet-body {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 2rem;
+  }
+  .two .sheet-left {
+    padding-right: 2rem;
+    border-right: 1px solid var(--line);
+  }
+  /* The data stays in sight next to the box that you fill in. */
+  .two .sheet-right {
+    position: sticky;
+    top: 1rem;
+    align-self: start;
+    max-height: calc(100vh - 6.5rem);
+    overflow: auto;
+    padding: 0;
+    border: 0;
+  }
+  .sheet:not(.two) .form {
+    max-width: 40rem;
+  }
+  .insert {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
   }
 }

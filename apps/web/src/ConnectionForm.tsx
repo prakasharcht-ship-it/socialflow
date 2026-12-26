@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import type { ConnectionInfo, ConnectionState, ConnectorInfo, JsonObject, NeedsConnection } from '#shared'
 import { Fields, startValues } from './Fields.tsx'
-import { api, useLoad, type ApiError } from './lib.ts'
+import { api, reasons, useLoad } from './lib.ts'
 import { CopyBox, Link, Problems, WithLinks } from './parts.tsx'
 
 export interface Accounts {
@@ -42,8 +42,7 @@ export function ConnectionForm({ connector, returnAddress, saved, onSaved, onCan
       const done = await api<{ id: string; state: ConnectionState }>(saved ? 'PUT' : 'POST', `/connections${saved ? `/${saved.id}` : ''}`, body)
       onSaved(done.id, done.state)
     } catch (error) {
-      const { problems: list, message } = error as ApiError
-      setProblems(list?.length > 0 ? list : [message])
+      setProblems(reasons(error))
     } finally {
       setBusy(false)
     }
@@ -100,7 +99,7 @@ export function ConnectionForm({ connector, returnAddress, saved, onSaved, onCan
         <span className="help">Only for you, to tell your accounts apart.</span>
       </div>
       {signIn.needsApproval && <CopyBox label="Return address" value={returnAddress} help="The developer settings of the app ask for it. Other apps call it “callback URL” or “redirect URI”." />}
-      <Fields fields={signIn.fields} values={values} data={[]} onChange={setValues} secretsSaved={saved !== undefined} />
+      <Fields fields={signIn.fields} values={values} onChange={setValues} secretsSaved={saved !== undefined} />
       {problems.length > 0 && <Problems list={problems} />}
       <div className="buttons">
         <button className="main" disabled={busy}>

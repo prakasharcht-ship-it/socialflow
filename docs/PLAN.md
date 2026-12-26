@@ -126,9 +126,11 @@ added in the phase that needs them. Lintel creates and updates them by itself.
 | `users` | Who can sign in | |
 | `connections` | Linked accounts, encrypted keys, when to renew them, state | Adds "needs approval" and "needs reconnecting" |
 | `folders` | Groups of workflows | New |
-| `workflows` | Name, on/off, draft, which version is live | |
+| `workflows` | Name, folder, on/off, draft, which version is live | |
 | `workflow_versions` | A frozen copy of the trigger and all steps | Replaces the separate `steps` table. A published version can never change by accident |
 | `trigger_state` | Next time, last look, what it found, what went wrong, webhook address | |
+| `examples` | Real data from the last test of a step, to pick from while editing | New |
+| `real_tests` | Tests that really sent something | New. The database refuses the same yes twice |
 | `seen_items` | Keys of items already handled | The database itself refuses the same key twice |
 | `runs` | One row per run: status, version, wake-up time, why it is on hold | Replaces the `delays` table. A delay is a wake-up time on the run |
 | `run_steps` | Input, output, status, time and attempts of every step. Also what waits for a tap | The database refuses the same step twice in one run. No separate table for approvals is needed |

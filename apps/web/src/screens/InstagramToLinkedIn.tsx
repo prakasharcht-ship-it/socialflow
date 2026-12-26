@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { ConnectorInfo, TriggerPreview, WorkflowDefinition } from '#shared'
 import { AccountPicker, useAccounts, type Accounts } from '../ConnectionForm.tsx'
 import { Fields } from '../Fields.tsx'
-import { api, go, unsaved, useConnectors, type ApiError } from '../lib.ts'
+import { api, go, reasons, unsaved, useConnectors } from '../lib.ts'
 import { Link, Loading, Problems } from '../parts.tsx'
 import { instagramToLinkedIn, TONES } from '../recipes.ts'
 
@@ -55,7 +55,7 @@ function Questions({ connectors, accounts, onReload, onMade }: QuestionsProps) {
       const off = await api('POST', `/workflows/${made.id}/switch`, { on: true }).then(() => [], reasons)
       onMade({ id: made.id, definition, problems: off })
     } catch (error) {
-      setProblems(reasons(error as ApiError))
+      setProblems(reasons(error))
     } finally {
       setBusy(false)
     }
@@ -118,7 +118,6 @@ function Questions({ connectors, accounts, onReload, onMade }: QuestionsProps) {
             <Fields
               fields={buffer.actions[0]!.fields.filter((field) => field.key === 'channel' || field.key === 'when')}
               values={target}
-              data={[]}
               source={{ connector: 'buffer', action: buffer.actions[0]!.key, connection: through }}
               onChange={(next) => setTarget({ channel: String(next['channel'] ?? ''), when: String(next['when'] ?? 'next') })}
             />
@@ -150,7 +149,7 @@ function Made({ id, definition, problems }: { id: string; definition: WorkflowDe
       const { runId } = await api<{ runId: string }>('POST', `/workflows/${id}/run`, { data: newest })
       go(`/history/${runId}`)
     } catch (error) {
-      setTrouble(reasons(error as ApiError))
+      setTrouble(reasons(error))
     } finally {
       setBusy(false)
     }
@@ -181,10 +180,6 @@ function Made({ id, definition, problems }: { id: string; definition: WorkflowDe
       <Link href={`/workflows/${id}`}>Open the workflow</Link>
     </>
   )
-}
-
-function reasons(error: ApiError): string[] {
-  return error.problems?.length > 0 ? error.problems : [error.message]
 }
 
 function Question({ title, detail, children }: { title: string; detail: string; children: ReactNode }) {

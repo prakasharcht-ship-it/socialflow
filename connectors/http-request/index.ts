@@ -26,7 +26,7 @@ export default defineConnector({
   description: 'Sends a request to any web address. Use it for an app that has no connector yet.',
   signIns,
   triggers: {
-    newItems: { ...newItems, fields: [...newItems.fields, headersField], problems: findSecrets, look: (input, request) => newItems.look(input, (url, init) => request(url, { ...init, headers: readHeaders(input) })) },
+    newItems: { ...newItems, fields: [...newItems.fields, headersField], problems: findSecrets, hide, look: (input, request) => newItems.look(input, (url, init) => request(url, { ...init, headers: readHeaders(input) })) },
   },
   actions: {
     send: {
@@ -94,6 +94,7 @@ export default defineConnector({
       sample: { status: 200, body: { id: 123, message: 'Saved' } },
       repeat: (input) =>
         ['POST', 'PATCH'].includes(text(input, 'method')) && text(input, 'again') !== 'send' ? 'ask' : 'safe',
+      really: (input) => (text(input, 'method') === 'GET' ? null : `This really sends the request (${text(input, 'method')}) to ${hideInAddress(text(input, 'url')).slice(0, 200)}.`),
       problems: findSecrets,
       hide,
       run: async (input, { request, requestKey }) => {

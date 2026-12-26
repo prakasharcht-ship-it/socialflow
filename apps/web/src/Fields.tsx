@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { isShown, type Choice, type Field, type Json, type JsonObject } from '#shared'
-import { api, type DataGroup } from './lib.ts'
+import { useData } from './editor/data.tsx'
+import { TokenBox } from './editor/TokenBox.tsx'
+import { api } from './lib.ts'
 import { Problems } from './parts.tsx'
 
 /** Where the choices of a "live" dropdown come from. */
@@ -13,39 +15,43 @@ export interface Source {
 interface Props {
   fields: Field[]
   values: JsonObject
-  data: DataGroup[]
   onChange: (values: JsonObject) => void
   /** The secret boxes were filled in before, and may stay empty. */
   secretsSaved?: boolean
   source?: Source
 }
 
-/** Draws the boxes of any connector from its definition. */
-export function Fields({ fields, values, data, onChange, secretsSaved = false, source }: Props) {
+/** Draws the boxes of any connector from its definition. Inside the editor, they also take data from earlier steps. */
+export function Fields({ fields, values, onChange, secretsSaved = false, source }: Props) {
   return fields
     .filter((field) => isShown(field, fields, values))
     .map((field) => (
-      <Box key={field.key} field={field} value={values[field.key] ?? field.default ?? null} data={data} secretsSaved={secretsSaved} source={source} onChange={(value) => onChange({ ...values, [field.key]: value })} />
+      <Box key={field.key} field={field} value={values[field.key] ?? field.default ?? null} secretsSaved={secretsSaved} source={source} onChange={(value) => onChange({ ...values, [field.key]: value })} />
     ))
 }
 
 interface BoxProps {
   field: Field
   value: Json
-  data: DataGroup[]
   secretsSaved: boolean
   source: Source | undefined
   onChange: (value: Json) => void
 }
 
-function Box({ field, value, data, secretsSaved, source, onChange }: BoxProps) {
+function Box({ field, value, secretsSaved, source, onChange }: BoxProps) {
   const id = useId()
-  if (field.type === 'list') return <Rows field={field} value={value} data={data} onChange={onChange} />
+  const data = useData()
+  if (field.type === 'list') return <Rows field={field} value={value} onChange={onChange} />
 
-  const label = (
-    <label className="label" htmlFor={id}>
+  const words = (
+    <>
       {field.label}
       {!field.required && field.type !== 'dropdown' && field.type !== 'yesNo' && <span className="optional"> (optional)</span>}
+    </>
+  )
+  const label = (
+    <label className="label" htmlFor={id}>
+      {words}
     </label>
   )
   const help = field.help && (
@@ -116,10 +122,33 @@ function Box({ field, value, data, secretsSaved, source, onChange }: BoxProps) {
     )
   }
   const text = value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+  const long = field.type === 'longText' || field.type === 'json'
+  const code = field.type === 'json'
+  if (data && !field.typed) {
+    return (
+      <div className="field">
+        <span className="label" id={`${id}-label`} onClick={() => document.getElementById(id)?.focus()}>
+          {words}
+        </span>
+        <TokenBox id={id} label={field.label} labelledBy={`${id}-label`} describedBy={describedBy} long={long} code={code} placeholder={field.placeholder} text={text} onChange={onChange} />
+        {help}
+      </div>
+    )
+  }
+  const shared = {
+    id,
+    value: text,
+    placeholder: field.placeholder,
+    'aria-describedby': describedBy,
+    autoCapitalize: 'none',
+    autoCorrect: 'off',
+    spellCheck: false,
+    onChange: (e: { target: { value: string } }) => onChange(e.target.value),
+  }
   return (
     <div className="field">
       {label}
-      <TextWithData id={id} describedBy={describedBy} long={field.type === 'longText' || field.type === 'json' || field.type === 'pictures'} code={field.type === 'json'} placeholder={field.placeholder} text={text} data={data} onChange={onChange} />
+      {long ? <textarea rows={code ? 5 : 3} className={code ? 'code-box' : undefined} {...shared} /> : <input type="text" {...shared} />}
       {help}
     </div>
   )
@@ -173,60 +202,7 @@ function LiveChoices({ id, describedBy, field, source, value, onChange }: { id: 
   )
 }
 
-function TextWithData(props: {
-  id: string
-  describedBy: string | undefined
-  long: boolean
-  code: boolean
-  placeholder: string | undefined
-  text: string
-  data: DataGroup[]
-  onChange: (text: string) => void
-}) {
-  const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
-  const insert = (path: string) => {
-    const at = box.current?.selectionStart ?? props.text.length
-    const end = box.current?.selectionEnd ?? at
-    const token = `{{${path}}}`
-    props.onChange(props.text.slice(0, at) + token + props.text.slice(end))
-    requestAnimationFrame(() => {
-      box.current?.focus()
-      box.current?.setSelectionRange(at + token.length, at + token.length)
-    })
-  }
-  const shared = {
-    id: props.id,
-    ref: box,
-    value: props.text,
-    placeholder: props.placeholder,
-    'aria-describedby': props.describedBy,
-    autoCapitalize: 'none',
-    autoCorrect: 'off',
-    spellCheck: false,
-    onChange: (e: { target: { value: string } }) => props.onChange(e.target.value),
-  }
-  return (
-    <div className="with-data">
-      {props.long ? <textarea rows={props.code ? 5 : 3} className={props.code ? 'code-box' : undefined} {...shared} /> : <input type="text" {...shared} />}
-      {props.data.length > 0 && (
-        <select className="insert" aria-label="Insert data from an earlier step" value="" onChange={(e) => e.target.value && insert(e.target.value)}>
-          <option value="">Insert data</option>
-          {props.data.map((group) => (
-            <optgroup key={group.label} label={group.label}>
-              {group.items.map((item) => (
-                <option key={item.path} value={item.path}>
-                  {item.path.split('.').slice(1).join('.') || item.path}: {item.example}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      )}
-    </div>
-  )
-}
-
-function Rows({ field, value, data, onChange }: { field: Field; value: Json; data: DataGroup[]; onChange: (value: Json) => void }) {
+function Rows({ field, value, onChange }: { field: Field; value: Json; onChange: (value: Json) => void }) {
   const rows = Array.isArray(value) ? (value as JsonObject[]) : []
   const id = useId()
   return (
@@ -242,7 +218,7 @@ function Rows({ field, value, data, onChange }: { field: Field; value: Json; dat
       )}
       {rows.map((row, i) => (
         <div className="list-row" key={i}>
-          <Fields fields={field.fields ?? []} values={row} data={data} onChange={(next) => onChange(rows.map((old, j) => (j === i ? next : old)))} />
+          <Fields fields={field.fields ?? []} values={row} onChange={(next) => onChange(rows.map((old, j) => (j === i ? next : old)))} />
           <button type="button" className="plain" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
             Remove this one
           </button>

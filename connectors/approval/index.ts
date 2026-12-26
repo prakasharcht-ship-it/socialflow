@@ -23,6 +23,7 @@ export default defineConnector({
       sample: { approved: true, text: 'The text as you approved it', pictures: [{ url: 'https://example.com/1.jpg', alt: '' }], changed: false },
       local: true,
       repeat: () => 'safe',
+      really: () => null,
       problems: (input) => {
         const most = input['most']
         if (most === undefined || most === null || most === '' || /\{\{/.test(String(most))) return []

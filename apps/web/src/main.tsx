@@ -8,8 +8,8 @@ import { BackFromApp, Connection, Connections, NewConnection } from './screens/C
 import { History } from './screens/History.tsx'
 import { Run } from './screens/Run.tsx'
 import { Setup, SignIn } from './screens/SignIn.tsx'
-import { WorkflowEditor } from './screens/WorkflowEditor.tsx'
 import { InstagramToLinkedIn } from './screens/InstagramToLinkedIn.tsx'
+import { WorkflowEditor } from './screens/WorkflowEditor.tsx'
 import { NewWorkflow, Workflows } from './screens/Workflows.tsx'
 import { SETUP } from './recipes.ts'
 
@@ -70,7 +70,7 @@ function App() {
         ) : section === 'history' ? (
           <History search={path.split('?')[1] ?? ''} />
         ) : section === 'workflows' && id ? (
-          <WorkflowEditor key={id} id={id === 'new' ? null : id} />
+          <WorkflowEditor key={id} id={id} />
         ) : section === 'new' ? (
           <NewWorkflow />
         ) : path === SETUP ? (

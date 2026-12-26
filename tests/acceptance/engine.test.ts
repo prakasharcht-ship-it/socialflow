@@ -243,7 +243,7 @@ describe('Versions', () => {
     const workflow = await world.workflow([http('step1'), http('step2')])
     const id = await world.start(workflow)
     await advance(world.deps, id)
-    await world.save(workflow, 1, [http('step1'), http('step9')])
+    await world.publish(workflow, [http('step1'), http('step9')])
     await world.work()
     expect(world.calls.map((c) => c.url.split('/').at(-1))).toEqual(['step1', 'step2'])
     await world.start(workflow)
@@ -334,6 +334,7 @@ describe('A new connector', () => {
           fields: [{ key: 'times', label: 'Times', type: 'number', required: true }],
           sample: { rung: 1 },
           repeat: () => 'ask',
+          really: () => 'This really rings the bell.',
           run: async (input, { request }) => {
             await request('https://bell.example.com/ring', { method: 'POST' })
             return { do: 'next', output: { rung: input['times'] ?? 0 } }

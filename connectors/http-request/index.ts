@@ -65,7 +65,7 @@ export default defineConnector({
         { key: 'text', label: 'Text', type: 'longText', showIf: { field: 'bodyKind', is: ['text'] } },
         {
           key: 'again',
-          label: 'If the connection drops and it is not clear whether the app got it',
+          label: 'If it is not clear whether it arrived',
           type: 'dropdown',
           default: 'ask',
           showIf: { field: 'method', is: ['POST', 'PATCH'] },
@@ -73,7 +73,7 @@ export default defineConnector({
             { value: 'ask', label: 'Stop and ask me' },
             { value: 'send', label: 'Send it again (it might happen twice)' },
           ],
-          help: 'Lintel also sends an Idempotency-Key. Apps that support it ignore a repeat.',
+          help: 'This happens when the connection drops before the app answers. Lintel also sends an Idempotency-Key. Apps that support it ignore a repeat.',
         },
         {
           key: 'headers',
@@ -86,7 +86,7 @@ export default defineConnector({
           ],
         },
       ],
-      sample: { status: 200, body: { id: 123, message: 'Saved' }, cutShort: false },
+      sample: { status: 200, body: { id: 123, message: 'Saved' } },
       repeat: (input) =>
         ['POST', 'PATCH'].includes(text(input, 'method')) && text(input, 'again') !== 'send' ? 'ask' : 'safe',
       problems: (input) => {
@@ -129,7 +129,7 @@ export default defineConnector({
         })
         const answer = read(response.text, response.cutShort)
         if (response.status >= 200 && response.status < 300) {
-          return { do: 'next', output: { status: response.status, body: answer, cutShort: response.cutShort } }
+          return { do: 'next', output: { status: response.status, body: answer, ...(response.cutShort ? { cutShort: true } : {}) } }
         }
         throw explain(response.status, answer, response.headers)
       },

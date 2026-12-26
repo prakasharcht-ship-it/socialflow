@@ -20,7 +20,7 @@
     "dev": "npm run build && wrangler dev",
     "check": "npm run connectors && npm run types && tsc -p tsconfig.json && tsc -p tsconfig.web.json",
     "test": "npm run connectors && vitest run",
-    "test:crash": "npm run build && node tests/crash/crash.mjs",
+    "test:crash": "npm run build && node tests/local/crash.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

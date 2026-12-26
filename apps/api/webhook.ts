@@ -31,7 +31,8 @@ export async function receive(request: Request, env: Env, token: string): Promis
   const started = await startRun(deps, {
     workflowId: workflow.id,
     key: eventId ? `webhook:${eventId.slice(0, 200)}` : `webhook:${crypto.randomUUID()}`,
-    data: { method: request.method, query, body },
+    // A GET request carries its data in the address, so it is offered as the body too.
+    data: { method: request.method, query, body: request.method === 'GET' ? query : body },
   })
   if (started === null) return answer(409, 'This workflow is switched off.')
   return answer(200, started.duplicate ? 'Received before. Nothing new was started.' : 'Received. A run has started.')

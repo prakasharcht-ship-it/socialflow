@@ -1,0 +1,3 @@
+# Only for running Lintel on your own computer. Copy this file to .dev.vars and
+# fill in a long random code. .dev.vars is never uploaded to GitHub.
+SIGN_IN_CODE=

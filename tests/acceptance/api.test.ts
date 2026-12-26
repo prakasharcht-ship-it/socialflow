@@ -103,6 +103,8 @@ describe('Workflows', () => {
     const answer = await call('POST', '/api/workflows', { name: ' ', definition: definition(steps) })
     expect(answer.status).toBe(422)
     expect(answer.body.problems).toHaveLength(4)
+    const swapped = await call('POST', '/api/workflows', { name: 'x', definition: definition([http('step1', { url: 'https://x.com/{{step2.body.id}}' }), http('step2')]) })
+    expect(swapped.body.problems[0]).toContain('{{step2.body.id}} is not available here')
     expect((await call('POST', '/api/workflows', 'nonsense')).status).toBe(422)
     expect((await call('POST', '/api/workflows', { name: 'x', definition: { trigger: { connector: '__proto__', trigger: 'constructor' } } })).status).toBe(422)
   })

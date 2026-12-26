@@ -27,5 +27,7 @@
   // The minute tick: retries, lost messages and cleaning up.
   "triggers": { "crons": ["* * * * *"] },
 
-  "observability": { "enabled": true, "traces": { "enabled": true } }
+  // Lintel's own error messages are logged. The automatic request logs and traces
+  // are off, because they store full web addresses, and a webhook address is secret.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false }, "traces": { "enabled": false } }
 }

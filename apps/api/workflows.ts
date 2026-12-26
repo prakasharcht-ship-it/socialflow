@@ -1,5 +1,5 @@
 import { connectors } from '#connectors'
-import { checkSaved, findAction, findTrigger, type EngineDeps } from '#engine'
+import { checkSaved, findAction, findTrigger, usedPaths, type EngineDeps } from '#engine'
 import type { JsonObject, RunStatus, StepDefinition, WorkflowDefinition, WorkflowDetail, WorkflowSummary } from '#shared'
 
 const MAX_STEPS = 50
@@ -33,6 +33,9 @@ export function readDraft(body: Record<string, unknown> | null): Draft | { probl
     if (!action) return problems.push(`${where}Choose what this step does.`)
     if (!/^step\d{1,4}$/.test(key) || steps.some((s) => s.key === key)) return problems.push(`${where}This step has no valid name of its own.`)
     problems.push(...checkSaved(action.fields, input, where), ...(action.problems?.(input) ?? []).map((p) => where + p))
+    const known = ['trigger', ...steps.map((s) => s.key)]
+    const early = [...new Set(usedPaths(input))].filter((path) => !known.includes(path.split(/[.[]/)[0]!.trim()))
+    problems.push(...early.map((path) => `${where}{{${path}}} is not available here. A step can only use data from the start or from steps above it.`))
     return steps.push({ key, connector: String(step['connector']), action: String(step['action']), input })
   })
 

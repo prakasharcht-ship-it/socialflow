@@ -1,0 +1,126 @@
+/**
+ * Pulls the plug: kills the whole server while a run is in the middle of a step,
+ * starts it again, and checks what the run did. Three cases, each on its own
+ * server, because the local queue handles only one message at a time.
+ *
+ * npm run test:crash
+ */
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { globSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { pretendApp } from './app.mjs'
+
+const CODE = crypto.randomUUID() + crypto.randomUUID()
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function startServer(port, folder, app) {
+  const server = spawn('node', ['tests/local/server.mjs', port, folder, app.address], {
+    env: { ...process.env, SIGN_IN_CODE: CODE },
+    stdio: ['ignore', 'pipe', 'ignore'],
+    detached: true,
+  })
+  await new Promise((resolve, reject) => {
+    server.stdout.on('data', (data) => String(data).includes('ready') && resolve())
+    server.on('exit', () => reject(new Error('The server did not start')))
+  })
+  return { pullThePlug: () => process.kill(-server.pid, 'SIGKILL') }
+}
+
+/** Lintel calls a step dead after 2 minutes. This is as if the server stayed off that long. */
+function twoMinutesLater(folder) {
+  const files = globSync(join(folder, '**/*.sqlite')).filter((file) => file.includes('D1') && !file.includes('metadata'))
+  assert.equal(files.length, 1)
+  const db = new DatabaseSync(files[0])
+  assert.equal(db.prepare('UPDATE runs SET wake_at = wake_at - 125000 WHERE lease IS NOT NULL').run().changes, 1)
+  db.close()
+}
+
+async function crash(port, secondStep, check) {
+  const home = `http://127.0.0.1:${port}`
+  let hang = true
+  const app = await pretendApp(async ({ url }) => {
+    while (hang && url.endsWith('/2')) await wait(20)
+    return { body: { ok: true } }
+  })
+  const requests = () => app.calls.map((call) => Number(call.url.at(-1)))
+
+  let cookie = ''
+  const call = async (method, path, body) => {
+    const response = await fetch(`${home}/api${path}`, {
+      method,
+      headers: { origin: home, cookie, 'content-type': 'application/json' },
+      body: body && JSON.stringify(body),
+    })
+    if (path === '/sign-in') cookie = response.headers.get('set-cookie').split(';')[0]
+    const answer = await response.json()
+    assert.ok(response.ok, `${method} ${path}: ${answer.message}`)
+    return answer
+  }
+
+  const folder = await mkdtemp(join(tmpdir(), 'lintel-crash-'))
+  let server = await startServer(port, folder, app)
+  try {
+    await call('POST', '/sign-in', { code: CODE })
+    const step = (n, input) => ({ key: `step${n}`, connector: 'http-request', action: 'send', input: { url: `https://app.example.com/${n}`, ...input } })
+    const { id } = await call('POST', '/workflows', {
+      name: 'Crash',
+      definition: {
+        trigger: { connector: 'manual', trigger: 'button', input: {} },
+        steps: [step(1, { method: 'POST' }), step(2, secondStep), step(3, { method: 'POST' })],
+      },
+    })
+    const { runId } = await call('POST', `/workflows/${id}/run`, {})
+    while (requests().length < 2) await wait(20)
+    assert.equal((await call('GET', `/runs/${runId}`)).steps[1].status, 'running')
+
+    server.pullThePlug()
+    await wait(500)
+    await assert.rejects(fetch(home), 'the server is really dead')
+    hang = false
+    twoMinutesLater(folder)
+    server = await startServer(port, folder, app)
+
+    const settled = async () => {
+      for (let i = 0; i < 300; i++) {
+        const run = await call('GET', `/runs/${runId}`)
+        if (!['running', 'waiting'].includes(run.status)) return run
+        await wait(100)
+      }
+      throw new Error('The run never went on')
+    }
+    await check({ run: await settled(), requests, settled, app, control: (name) => call('POST', `/runs/${runId}/${name}`) })
+  } finally {
+    server.pullThePlug()
+    app.close()
+    await rm(folder, { recursive: true, force: true })
+  }
+}
+
+const results = await Promise.allSettled([
+  crash(8791, { method: 'GET' }, async ({ run, requests }) => {
+    assert.equal(run.status, 'success', run.message)
+    assert.deepEqual(requests(), [1, 2, 2, 3])
+    console.log('✓ Reading: did step 2 again by itself, did not repeat step 1, and finished.')
+  }),
+  crash(8792, { method: 'POST', again: 'send' }, async ({ run, requests, app }) => {
+    assert.equal(run.status, 'success', run.message)
+    assert.deepEqual(requests(), [1, 2, 2, 3])
+    assert.equal(new Set([app.calls[1], app.calls[2]].map((c) => c.headers['idempotency-key'])).size, 1)
+    console.log('✓ Posting, with “send it again” chosen: sent again with the same key, and finished.')
+  }),
+  crash(8793, { method: 'POST' }, async ({ run, requests, settled, control }) => {
+    assert.equal(run.status, 'on hold', run.message)
+    assert.deepEqual(requests(), [1, 2])
+    await control('it-worked')
+    assert.equal((await settled()).status, 'success')
+    assert.deepEqual(requests(), [1, 2, 3])
+    console.log('✓ Posting: did not post twice. It asked first, then went on.')
+  }),
+])
+const failed = results.filter((result) => result.status === 'rejected')
+for (const { reason } of failed) console.error(reason)
+process.exit(failed.length > 0 ? 1 : 0)

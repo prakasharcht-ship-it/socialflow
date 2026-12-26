@@ -90,9 +90,9 @@ function passes(rule: JsonObject): boolean {
 
 function describe(rule: JsonObject): string {
   const key = text(rule, 'test')
-  const value = text(rule, 'value').slice(0, 80)
+  const value = text(rule, 'value').trim().slice(0, 80)
   const compare = NEEDS_NO_VALUE.includes(key) ? '' : ` “${text(rule, 'compare').slice(0, 80)}”`
-  return `The rule said no: “${value}” ${tests[key]?.label ?? ''}${compare}.`
+  return `This rule did not match: ${value === '' ? '(empty)' : `“${value}”`} ${tests[key]?.label ?? ''}${compare}.`
 }
 
 function plain(value: Json): string {

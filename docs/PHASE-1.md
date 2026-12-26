@@ -1,0 +1,171 @@
+# Phase 1: set up Lintel and try it
+
+You need about 20 minutes, a browser and a GitHub account. It costs nothing.
+
+**Never paste a code, key or password in a chat.** This page always tells you where
+it belongs.
+
+## Part A. Put Lintel online
+
+### 1. Make a Cloudflare account
+
+1. Open <https://dash.cloudflare.com/sign-up> and make an account. Stay on the Free
+   plan. If it offers a domain or a paid plan, skip that.
+2. Confirm your email address.
+
+### 2. Connect the code
+
+1. In Cloudflare, open **Workers & Pages** in the menu on the left.
+2. Choose **Create application**, then **GitHub**.
+3. Sign in to GitHub when it asks. Give Cloudflare access to **only the
+   `socialflow` repository**.
+4. Choose `socialflow` in the list.
+5. Fill in these boxes. Leave everything else as it is.
+
+   | Box | Type exactly this |
+   | --- | --- |
+   | Name | `lintel` |
+   | Git branch | `claude/stoic-ramanujan-k26qnm` |
+   | Build command | `npm run build` |
+   | Deploy command | `npx wrangler deploy` |
+
+   If you do not see a box for the branch, go on. You can check it afterwards in
+   **Settings > Build**.
+6. Choose **Save and Deploy**, and wait a few minutes.
+
+**Check:** the build ends with a green "Success". If it is red, go to step 3. If it
+is green, skip to step 4.
+
+### 3. Only if the build failed
+
+This is the step most likely to need your help. Cloudflare makes a key for the
+build by itself, and its instructions say that this key may change Workers, but do
+not mention databases or queues. Lintel needs one of each.
+
+1. Click your profile picture at the top right, then **My Profile**, then **API
+   Tokens**.
+2. Find the token that was made for Workers Builds. Open its three-dot menu and
+   choose **Edit**.
+3. Under Permissions, choose **Add more** twice, and set:
+   - `Account` / `D1` / `Edit`
+   - `Account` / `Queues` / `Edit`
+4. Choose **Continue to summary**, then **Update token**. Do not copy the token
+   anywhere. You do not need it.
+5. Go back to **Workers & Pages > lintel**, open the failed build and choose
+   **Retry build**.
+
+If it is still red, copy the last 20 lines of the build log and send them to me.
+The log does not contain your keys.
+
+### 4. Make your sign-in code
+
+1. In **Workers & Pages > lintel**, find the address that ends in `workers.dev` and
+   open it.
+2. Lintel says "One thing left: your sign-in code" and shows a new code. Choose
+   **Copy code**.
+3. Save that code in your password manager. It is the only key to Lintel.
+4. In another tab, go to **Workers & Pages > lintel > Settings**. Under **Variables
+   and Secrets**, choose **Add**.
+5. Set:
+   - Type: **Secret**
+   - Variable name: `SIGN_IN_CODE`
+   - Value: paste the code
+6. Choose **Deploy**.
+7. Go back to the Lintel tab and choose **I did this, check again**. Sign in with
+   the code.
+
+**Check:** you see "No workflows yet".
+
+**On your phone:** open the same address and sign in. In the browser menu, choose
+"Add to Home Screen". Lintel then opens like an app.
+
+## Part B. Try it
+
+Do these in order. Each one proves something different.
+
+### Test 1. Watch a run happen
+
+1. Choose **Start with the example**, then **Save**.
+2. Choose **Run now**, and **Run now** again.
+
+**You should see:** "Done in ..." after a few seconds, and three beams. Tap **HTTP
+Request**. Under "Data out" you find the message "Hello Asha". It went to a public
+test website and came back.
+
+### Test 2. Start it from outside
+
+1. Open the workflow and turn the switch **On**.
+2. Choose **Copy address**. Paste it in a new browser tab, add `?name=Ravi` at the
+   end, and press Enter.
+3. Open **History** in Lintel.
+
+**You should see:** a new run that says "Done". Its message is "Hello Ravi".
+
+### Test 3. The filter says no
+
+1. Open the same address again, but without `?name=Ravi`.
+
+**You should see:** a run that says "Stopped by filter". HTTP Request says "Not
+reached", so nothing was sent.
+
+### Test 4. An app that is down
+
+1. Open the workflow and tap **HTTP Request**.
+2. Change "What to do" to **Read something (GET)**, and the web address to
+   `https://postman-echo.com/status/503`. This address always pretends to be broken.
+3. Choose **Run now**, then **Save and run**.
+
+**You should see:** "Will try again", with the time of the next try. Lintel tries
+after about 1, 5, 30 and 120 minutes and then gives up. You can press **Stop**.
+
+When you are done, change back to **Send or create something (POST)** and
+`https://postman-echo.com/post`.
+
+### Test 5. The safety lock
+
+1. Change the web address to `http://192.168.1.1` and choose **Save and run**.
+
+**You should see:** "Failed", because this is a private address. Put the old address
+back afterwards.
+
+## What has already been tested
+
+| The brief says it works when | How it was tested |
+| --- | --- |
+| Webhook, Filter and HTTP Request run within seconds, and stop when the filter says no | Automatic test with the real code, database and queue, on a test computer |
+| Stopping the server in the middle does not repeat a finished step | The server was really killed in the middle of a step, three times, in three different situations |
+| An app that is down for 10 minutes causes retries, then success | Automatic test with a clock that runs faster |
+| An app can be added without touching the engine | Automatic test with a made-up app |
+| Changing a workflow does not change runs that already started | Automatic test |
+
+**Not tested yet:** Lintel on Cloudflare itself. That needs your account, so Part A
+is the first real test. The public test website could not be reached from the test
+computer either.
+
+## What can still go wrong
+
+1. **The first build fails** because of missing permissions. Step 3 fixes that.
+2. **Processing time.** The free plan allows 10 ms for each piece of work. On the
+   test computer a whole run used about 14 ms, divided over two pieces of work,
+   with the database included. That should fit, but only Cloudflare can tell. After
+   your tests, look at **Workers & Pages > lintel > Metrics**, at CPU time. If it
+   often gets close to 10 ms, tell me.
+3. **A post that may or may not have arrived.** Nobody can solve this completely.
+   Lintel stops and asks you, unless you choose "Send it again" for that step. The
+   example uses "Send it again", because a double test message does no harm.
+4. **You are not warned when a run fails.** You have to look in History. Alerts come
+   in Phase 6.
+5. **Do not use passwords or keys yet.** Lintel refuses the usual ones, but it can
+   not recognise every one. Safe, encrypted storage comes in Phase 2.
+6. **History shows what was sent.** The data of every run is kept for 30 days and
+   then deleted.
+7. **Anyone with a webhook address can start that workflow.** Do not paste it in
+   WhatsApp or a chat: many apps open a link by themselves to show a preview, and
+   that also starts a run. If an address leaks, choose **Make a new address**.
+8. **Loops through another app.** Lintel refuses to call itself. It does not yet
+   notice a loop that goes through a different app.
+
+## If you lose the sign-in code
+
+Make a new one: change `SIGN_IN_CODE` in Cloudflare under **Settings > Variables and
+Secrets**. Use at least 32 random characters. This also signs out every device.

@@ -54,7 +54,7 @@ export interface ConnectorInfo {
   name: string
   icon: string
   description: string
-  triggers: { key: string; name: string; description: string; kind: TriggerKind; fields: Field[] }[]
+  triggers: { key: string; name: string; description: string; kind: TriggerKind; fields: Field[]; sample: Json }[]
   actions: { key: string; name: string; description: string; fields: Field[]; sample: Json }[]
 }
 
@@ -110,4 +110,12 @@ export interface RunDetail extends RunSummary {
   replayOf: string | null
   triggerData: Json
   steps: RunStepDetail[]
+}
+
+/** Some boxes only appear after a certain choice in another box. */
+export function isShown(field: Field, list: Field[], values: JsonObject): boolean {
+  if (!field.showIf) return true
+  const other = list.find((f) => f.key === field.showIf!.field)
+  if (!other || !isShown(other, list, values)) return false
+  return field.showIf.is.includes(String(values[other.key] ?? other.default ?? ''))
 }

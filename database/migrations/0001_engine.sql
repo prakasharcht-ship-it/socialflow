@@ -74,6 +74,7 @@ CREATE TABLE runs (
 
 CREATE INDEX runs_to_wake ON runs (wake_at) WHERE wake_at IS NOT NULL;
 CREATE INDEX runs_running ON runs (workflow_id) WHERE status = 'running';
+CREATE INDEX runs_blocked ON runs (workflow_id, created_at) WHERE blocked = 1;
 CREATE INDEX runs_recent ON runs (owner_id, created_at DESC);
 CREATE INDEX runs_by_workflow ON runs (workflow_id, created_at DESC);
 

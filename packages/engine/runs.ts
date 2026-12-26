@@ -390,7 +390,7 @@ export async function wakeBlocked(deps: EngineDeps, workflowId: string): Promise
   const next = await deps.db
     .prepare(
       `UPDATE runs SET blocked = 0, wake_at = ?
-       WHERE id = (SELECT id FROM runs WHERE workflow_id = ? AND blocked = 1 AND status = 'waiting' ORDER BY created_at LIMIT 1)
+       WHERE id = (SELECT id FROM runs INDEXED BY runs_blocked WHERE workflow_id = ? AND blocked = 1 AND status = 'waiting' ORDER BY created_at LIMIT 1)
        RETURNING id`,
     )
     .bind(deps.now() + SAFETY_NET, workflowId)

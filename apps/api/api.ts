@@ -21,6 +21,7 @@ export const api = new Hono<Context>().basePath('/api')
 api.use(async (c, next) => {
   await next()
   c.header('cache-control', 'no-store')
+  c.header('x-content-type-options', 'nosniff')
 })
 
 // A page on another site must never be able to press buttons here.
@@ -87,7 +88,7 @@ api.get('/connectors', (c) => {
     name,
     icon,
     description,
-    triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, fields: t.fields })),
+    triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, fields: t.fields, sample: t.sample })),
     actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, fields: a.fields, sample: a.sample })),
   }))
   return c.json(list)

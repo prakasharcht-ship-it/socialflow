@@ -1,4 +1,4 @@
-import type { Field, Json, JsonObject } from '#shared'
+import { isShown, type Field, type Json, type JsonObject } from '#shared'
 
 const TOKEN = /\{\{\s*([^{}]+?)\s*\}\}/g
 const ONLY_A_TOKEN = /^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/
@@ -81,6 +81,13 @@ export function fill(fields: Field[], saved: JsonObject, data: JsonObject): Fill
   }
 }
 
+/** Every {{path}} used anywhere in a step. */
+export function usedPaths(value: Json): string[] {
+  if (typeof value === 'string') return [...value.matchAll(TOKEN)].map((match) => match[1]!)
+  if (value === null || typeof value !== 'object') return []
+  return Object.values(value).flatMap(usedPaths)
+}
+
 /** Follows a path such as trigger.body.items[0].name */
 export function lookUp(data: Json, path: string): Json | undefined {
   let value: Json | undefined = data
@@ -90,13 +97,6 @@ export function lookUp(data: Json, path: string): Json | undefined {
     else value = Object.hasOwn(value, part) ? value[part] : undefined
   }
   return value
-}
-
-export function isShown(field: Field, list: Field[], values: JsonObject): boolean {
-  if (!field.showIf) return true
-  const other = list.find((f) => f.key === field.showIf!.field)
-  if (!other || !isShown(other, list, values)) return false
-  return field.showIf.is.includes(String(values[other.key] ?? other.default ?? ''))
 }
 
 /** Checks a workflow while it is being saved, before any data exists. */

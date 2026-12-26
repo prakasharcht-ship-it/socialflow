@@ -1,6 +1,6 @@
-# Lintel: plan before Phase 1
+# Lintel: the plan
 
-Status: **waiting for approval. No code has been written.**
+Status: **approved. Phase 1 is built**, see [set it up and try it](PHASE-1.md).
 Limits and prices were read from the official pages on 26 December 2026.
 
 Lintel is a personal automation tool: "when this happens in app A, do these
@@ -74,7 +74,7 @@ Yes, for personal use, with the design choices in the last column.
 
 | Free limit | Allowed | What it means here | Design choice |
 | --- | --- | --- | --- |
-| Processing time | 10 ms per piece of work. Waiting for other apps is not counted | The tightest limit | One app step per piece of work. No password checking, which is slow on purpose. Measure it in Phase 1 |
+| Processing time | 10 ms per piece of work. Waiting for other apps is not counted | The tightest limit | One app step per piece of work. No password checking, which is slow on purpose. Measured in Phase 1: about 14 ms for a whole run over two pieces of work, database included, on a test computer |
 | Outgoing requests | 50 per piece of work | Enough for one step | A step with many images is split up |
 | Queue | 10,000 operations a day. One step uses about 3 | About 3,300 app steps a day | Timed checks do not use the queue. 10 workflows checking every 5 minutes would use 8,640 of the 10,000 by themselves |
 | Queue memory | 24 hours, fixed | A message left longer is deleted | Delays and approvals wait in the database, never in the queue |
@@ -101,7 +101,8 @@ lintel/
     connector-kit/  the definition every connector must follow
     shared/         types used everywhere
   connectors/
-    webhook/  http-request/  schedule/  filter/        Phase 1 and 2
+    manual/  webhook/  http-request/  filter/          Phase 1
+    schedule/                                          Phase 2
     instagram/  ai-text/  approval/  buffer/           Phase 3
   database/
     migrations/     numbered changes to the tables
@@ -116,7 +117,8 @@ engine code mentions a connector by name.
 
 ## 5. Database tables
 
-Every table except `users` carries an owner, so more users can be added later.
+Every workflow and run carries an owner, so more users can be added later. Tables are
+added in the phase that needs them. Lintel creates and updates them by itself.
 
 | Table | Holds | Change from the brief |
 | --- | --- | --- |
@@ -134,6 +136,7 @@ Every table except `users` carries an owner, so more users can be added later.
 | `rate_limits` | How much of each app's allowance is used | New |
 | `usage` | Successful actions per workflow and month | |
 | `audit_log` | Who changed what, and when | |
+| `settings` | A few values about Lintel itself, such as its own address | New. Used to refuse calling itself |
 
 **The duplicate check.** The item's key and its run are saved as one database
 batch. D1 undoes the whole batch if any part fails, so there is never a key without

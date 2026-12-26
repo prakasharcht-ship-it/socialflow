@@ -1,0 +1,247 @@
+# Lintel: plan before Phase 1
+
+Status: **waiting for approval. No code has been written.**
+Limits and prices were read from the official pages on 26 December 2026.
+
+Lintel is a personal automation tool: "when this happens in app A, do these
+steps in apps B, C and D". It runs in the cloud, so no computer has to stay on.
+
+## 1. Decisions
+
+| Question | Answer |
+| --- | --- |
+| Build order | The real automation first, the visual editor after it |
+| Web domain | None. Use the free `workers.dev` address |
+| AI service | Cloudflare Workers AI, free daily allowance |
+| Posting | Wait for a tap on Approve before anything goes public |
+| Name | Lintel |
+
+## 2. How a run moves through the system
+
+```
+ STARTS A RUN
+ +------------+  +------------+  +-------------+  +-------------+
+ | Run now    |  | Webhook    |  | Schedule    |  | Timed check |
+ | button     |  | address    |  | 9:00 daily  |  | every 15 min|
+ +-----+------+  +-----+------+  +------+------+  +------+------+
+       |               |                |                |
+       +---------------+--------+-------+----------------+
+                                v
+                      +-------------------+   yes
+                      | Seen this before? |--------> ignore it
+                      +---------+---------+
+                                | no
+                                v
+              +-----------------------------------+
+              | DATABASE: save the item's key and |
+              | the new run together, or neither  |
+              +-----------------+-----------------+
+                                v
+                      +-------------------+
+          +---------->|  QUEUE: next step |
+          |           +---------+---------+
+          |                     v
+          |           +-------------------+      +------------------+
+          |           | WORKER: do 1 step |----->| Outside app      |
+          |           | save its result   |<-----| Buffer, AI, ...  |
+          |           +---------+---------+      +------------------+
+          |                     |
+          |      +--------------+---------------+-----------------+
+          |      v              v               v                 v
+          |  more steps     temporary       waiting for       last step
+          |      |          error           a tap or time         |
+          +------+              |               |                 v
+          ^                     v               v              HISTORY
+          |              wake-up time saved in the database
+          +--------------- the minute tick finds it and continues
+```
+
+The parts:
+
+- **Screens** (React): what you see and tap.
+- **API** (Cloudflare Worker): the reception desk. Checks who you are, saves changes.
+- **Minute tick** (one Cron Trigger): an alarm clock. Every minute it looks for
+  schedules, timed checks, retries and delays that are due.
+- **Queue**: the list of steps waiting for their turn.
+- **Engine** (Cloudflare Worker): takes one step, does it, saves the result.
+- **Connectors**: one folder per app. The engine never contains anything about a
+  particular app.
+- **Database** (D1): the memory. If everything stops, the engine continues from here.
+
+## 3. Does it fit the free plan?
+
+Yes, for personal use, with the design choices in the last column.
+
+| Free limit | Allowed | What it means here | Design choice |
+| --- | --- | --- | --- |
+| Processing time | 10 ms per piece of work. Waiting for other apps is not counted | The tightest limit | One app step per piece of work. No password checking, which is slow on purpose. Measure it in Phase 1 |
+| Outgoing requests | 50 per piece of work | Enough for one step | A step with many images is split up |
+| Queue | 10,000 operations a day. One step uses about 3 | About 3,300 app steps a day | Timed checks do not use the queue. 10 workflows checking every 5 minutes would use 8,640 of the 10,000 by themselves |
+| Queue memory | 24 hours, fixed | A message left longer is deleted | Delays and approvals wait in the database, never in the queue |
+| Database writes | 100,000 rows a day | About 10,000 steps a day, estimating 10 rows each | Few indexes, writes grouped together |
+| Database size | 500 MB per database | History is what fills it | Old run data is deleted, 30 days by default |
+| Timers | 5 | Only 1 is needed | One minute tick serves every workflow |
+| Requests | 100,000 a day | The tick uses 1,440 | No change needed |
+| AI | 10,000 Neurons a day | Roughly 75 to 150 captions a day on the larger open models | Show usage in the app |
+
+Free limits reset at 00:00 UTC, which is 5:30 in the morning in India.
+
+If the 10 ms limit is too tight, the fix is Cloudflare's paid plan at a minimum of
+$5 a month. The code stays the same.
+
+## 4. Folder structure
+
+```
+lintel/
+  apps/
+    api/            reception desk, webhooks, minute tick, queue worker
+    web/            the screens (React)
+  packages/
+    engine/         runs steps, retries, duplicate check. Knows no app names
+    connector-kit/  the definition every connector must follow
+    shared/         types used everywhere
+  connectors/
+    webhook/  http-request/  schedule/  filter/        Phase 1 and 2
+    instagram/  ai-text/  approval/  buffer/           Phase 3
+  database/
+    migrations/     numbered changes to the tables
+  tests/
+    acceptance/     one test for each "it works when" line in the brief
+  docs/
+```
+
+Adding an app means adding one folder in `connectors/`. A list of connectors is
+generated when the project is built, so the engine is not edited. A test fails if
+engine code mentions a connector by name.
+
+## 5. Database tables
+
+Every table except `users` carries an owner, so more users can be added later.
+
+| Table | Holds | Change from the brief |
+| --- | --- | --- |
+| `users` | Who can sign in | |
+| `connections` | Linked accounts, encrypted keys, expiry date, state | Adds "needs reconnecting" |
+| `folders` | Groups of workflows | New |
+| `workflows` | Name, on/off, draft, which version is live | |
+| `workflow_versions` | A frozen copy of the trigger and all steps | Replaces the separate `steps` table. A published version can never change by accident |
+| `trigger_state` | Last check, next check, webhook address, lease | |
+| `seen_items` | Keys of items already handled | The database itself refuses the same key twice |
+| `runs` | One row per run: status, version, wake-up time | Replaces the `delays` table. A delay is a wake-up time on the run |
+| `run_steps` | Input, output, status, time and attempts of every step | The database refuses the same step twice in one run |
+| `approvals` | What is waiting for a tap | New |
+| `storage` | Small values remembered between runs | |
+| `rate_limits` | How much of each app's allowance is used | New |
+| `usage` | Successful actions per workflow and month | |
+| `audit_log` | Who changed what, and when | |
+
+**The duplicate check.** The item's key and its run are saved as one database
+batch. D1 undoes the whole batch if any part fails, so there is never a key without
+a run or a run without a key. Sending the run to the queue happens just after. If
+the tool stops between the two, the minute tick finds the unsent run and sends it.
+
+## 6. What a connector defines
+
+| Part | Example: Buffer |
+| --- | --- |
+| Identity | Name, icon, version, base address `https://api.buffer.com` |
+| Sign-in | API key |
+| Test call | Ask for my account. If it answers, the key works |
+| Triggers | None at first |
+| Actions | Create post |
+| Searches | Find a post, used to check before trying again |
+| Input fields | Channel (live dropdown), text (long text), images (list), when to post |
+| Dependent fields | "Date" appears only if "when" is "at a time" |
+| Output fields and sample | Post ID, status, link, with example values |
+| Limits | 150 requests per 15 minutes, 600 per day, 1,000 per channel per 30 days |
+| Paging | How to ask for the next page |
+| Error messages | "Buffer's free plan holds 10 scheduled posts per channel. Wait for one to publish." |
+| Repeat safety | Can the app recognise a repeated request? If not, which search to use first |
+
+The last row is an addition to the brief. Every action that posts or creates
+something must answer it, or the project does not build.
+
+## 7. Accounts and monthly cost
+
+| Account | Needed in | Cost | Notes |
+| --- | --- | --- | --- |
+| GitHub | Now | 0 | Already in place |
+| Cloudflare | Phase 1 | 0 | Runs everything, including the AI step |
+| Meta developer app | Phase 3 | 0 | Standard Access is enough for your own account. No app review |
+| Instagram professional account | Phase 3 | 0 | Must be Business or Creator, not Personal |
+| Buffer | Phase 3 | 0 | 3 channels, 10 scheduled posts per channel |
+| Free email service | Phase 6 | 0 expected | To be chosen and checked then. Until then alerts show in the app |
+| Google Cloud | Phase 6 | 0 expected | Only for Google Sheets. The app must be set to "In production", because Google ends sign-ins after 7 days in "Testing" |
+| LinkedIn developer app | Not in the first version | 0 | See section 9 |
+
+**Expected total: 0 a month.** Worst case for one person: $5 a month for
+Cloudflare's paid plan.
+
+**Signing in to Lintel.** One long random sign-in code, made for you and stored as a
+Cloudflare secret. Cloudflare Access is a good alternative with a free plan, but
+its setup asks for payment details (it does not charge them), so it is optional.
+
+## 8. The three biggest risks
+
+1. **Posting twice.** Lintel can promise "only once" inside its own database. It
+   cannot promise it inside another app. If Buffer accepts a post and the connection
+   drops before the answer arrives, Lintel does not know. Plan: mark the step as
+   started before sending, look in Buffer before trying again, and if it is still
+   unclear, hold the run and ask.
+2. **Outside apps change or expire.** Instagram sign-ins last 60 days and must be
+   renewed before that, or you have to connect again. APIs and free plans change too.
+   Plan: renew weekly, warn early, keep each app in its own folder.
+3. **The size of the project.** The brief describes a very large product. The danger
+   is a half-finished editor and nothing that works. Plan: your real automation runs
+   at the end of Phase 3, and every phase ends with something usable.
+
+## 9. Left out of the first version
+
+- **A separate LinkedIn connector.** LinkedIn sign-ins last 60 days, and automatic
+  renewal is only for approved partners, so you would reconnect by hand every two
+  months. Buffer's free plan also supports personal profiles, so it can cover both.
+- **Reels and videos.** Images and image carousels first.
+- **Instant Instagram trigger.** Meta's webhook examples cover comments, mentions and
+  messages, not your own new posts. A timed check every 15 minutes is used instead.
+- **More than one user**, templates, sub-workflows, code steps, and building a
+  workflow from a description. They come later or when needed.
+
+## 10. Phases
+
+Work stops after each phase until it is approved.
+
+| Phase | Builds | You can then |
+| --- | --- | --- |
+| 1 | Engine, Run now, Webhook, HTTP Request, simple Filter, saved steps, retries, plain history, sign-in | Send a signal and watch a run happen |
+| 2 | Schedule, timed checks, duplicate check, connections with API keys and OAuth | Run something at 9:00 India time, once |
+| 3 | Instagram, AI text, Approval, Buffer, simple setup form | **Post from Instagram to your LinkedIn page after one tap** |
+| 4 | Editor with drafts, versions, tap-to-insert data, step tests | Build new automations without help |
+| 5 | Paths, Formatter, Delay, Loop, Storage, Sub-workflow | Build automations with branches and waits |
+| 6 | Google Sheets, RSS, Email, templates, usage limits, alerts | Connect more apps |
+| 7 | Describe an automation in words and review the draft | |
+
+Two changes from the brief, besides the new order: a simple Filter moves into
+Phase 1, because the first acceptance test needs it, and Approval moves into
+Phase 3.
+
+## Sources
+
+- Cloudflare: [Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
+  [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/),
+  [Queues limits](https://developers.cloudflare.com/queues/platform/limits/),
+  [Queues pricing](https://developers.cloudflare.com/queues/platform/pricing/),
+  [D1 limits](https://developers.cloudflare.com/d1/platform/limits/),
+  [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/),
+  [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/),
+  [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/),
+  [Email limits](https://developers.cloudflare.com/email-service/platform/limits/),
+  [Zero Trust setup](https://developers.cloudflare.com/cloudflare-one/setup/)
+- Buffer: [API limits](https://developers.buffer.com/guides/api-limits.md),
+  [pricing](https://buffer.com/pricing.md),
+  [hosting media](https://developers.buffer.com/guides/hosting-media.html)
+- Meta: [Instagram Platform overview](https://developers.facebook.com/documentation/instagram-platform/overview),
+  [token renewal](https://developers.facebook.com/documentation/instagram-platform/reference/refresh_access_token),
+  [webhook examples](https://developers.facebook.com/documentation/instagram-platform/webhooks/examples)
+- LinkedIn: [token renewal](https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens)
+- Google: [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2)
+- Zapier: [duplicate check](https://docs.zapier.com/integrations/build/deduplication)

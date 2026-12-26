@@ -1,9 +1,8 @@
-import { StepError, type CheckTrigger, type Item, type ScheduleTrigger } from '#connector-kit'
+import { StepError, type CheckTrigger, type Item, type Request, type ScheduleTrigger } from '#connector-kit'
 import { USUAL_EVERY, type Json, type TriggerDefinition, type TriggerPreview, type WorkflowDefinition } from '#shared'
-import { ConnectionProblem, openConnection, readOwnHost, type OpenConnection } from './connections.ts'
+import { openRequest, withAccount } from './connections.ts'
 import { fill } from './fill.ts'
 import { findTrigger } from './find.ts'
-import { request } from './outbound.ts'
 import { BLOCKED_NET, enqueue, SAFETY_NET, wakeSome, type EngineDeps } from './start.ts'
 
 const MINUTE = 60_000
@@ -11,6 +10,8 @@ const DAY = 24 * 60 * MINUTE
 
 /** More new items than this in one look are held until you say so. */
 export const MANY = 100
+/** If the data of each item has to be read on its own, the rest follows at the next look. */
+const MOST_READ = 2 * MANY
 /** Every look counts against the 10 ms of processing time that one tick has. */
 const LOOKS_PER_TICK = 3
 const SCHEDULES_PER_TICK = 20
@@ -89,9 +90,9 @@ async function look(deps: EngineDeps, row: DueRow): Promise<void> {
   if (mine === null) return
 
   const { trigger } = JSON.parse(row.definition) as WorkflowDefinition
-  const items = await readItems(deps, row.owner_id, trigger)
-  if (row.primed === 0) await rememberOnly(deps, row, items)
-  else await startNew(deps, row, items)
+  const found = await readItems(deps, row.owner_id, trigger)
+  if (row.primed === 0) await rememberOnly(deps, row, found.items)
+  else await startNew(deps, row, found)
 }
 
 /** On the whole minute, because the tick is never exactly on the second. */
@@ -99,29 +100,32 @@ function nextLook(now: number, every: number): number {
   return Math.floor(now / MINUTE) * MINUTE + every * MINUTE
 }
 
-async function readItems(deps: EngineDeps, ownerId: string, trigger: TriggerDefinition): Promise<Item[]> {
-  const found = findTrigger(deps.connectors, trigger.connector, trigger.trigger) as CheckTrigger | undefined
-  if (found?.kind !== 'check') throw new StepError('permanent', `Lintel no longer knows how to look in “${trigger.connector}”.`)
-  const { input, missing } = fill(found.fields, trigger.input, {})
-  if (missing.length > 0) throw new StepError('badData', `Fill in ${missing.map((label) => `“${label}”`).join(', ')} first.`)
-  if (!trigger.connection && found.connection === 'required') throw new StepError('badData', 'Choose an account first.')
+interface Found {
+  items: Item[]
+  /** The same items with all their data. */
+  complete: (some: Item[]) => Promise<Item[]>
+}
 
-  let account: OpenConnection | undefined
-  try {
-    if (trigger.connection) account = await openConnection(deps, ownerId, trigger.connection)
-    const ownHost = account ? null : await readOwnHost(deps.db)
-    const items = await found.look(input, account?.request ?? ((url, init) => request({ fetch: deps.fetch, ownHost }, url, init)))
-    const byKey = new Map<string, Item>()
-    for (const item of items) {
-      const key = await shortKey(item.key)
-      if (!byKey.has(key)) byKey.set(key, { key, data: item.data })
-    }
-    return [...byKey.values()]
-  } catch (error) {
-    if (error instanceof StepError && error.kind === 'signIn' && account && !(error instanceof ConnectionProblem)) {
-      throw (await account.refused(error.message)) ?? error
-    }
-    throw error
+async function readItems(deps: EngineDeps, ownerId: string, { connector, trigger, connection, input: saved }: TriggerDefinition): Promise<Found> {
+  const found = findTrigger(deps.connectors, connector, trigger) as CheckTrigger | undefined
+  if (found?.kind !== 'check') throw new StepError('permanent', `Lintel no longer knows how to look in “${connector}”.`)
+  const { input, missing } = fill(found.fields, saved, {})
+  if (missing.length > 0) throw new StepError('badData', `Fill in ${missing.map((label) => `“${label}”`).join(', ')} first.`)
+  if (!connection && found.connection === 'required') throw new StepError('badData', 'Choose an account first.')
+
+  const use = async <T>(work: (send: Request) => Promise<T>): Promise<T> => (connection ? withAccount(deps, ownerId, connection, work) : work(await openRequest(deps)))
+  const byKey = new Map<string, Item>()
+  for (const item of await use((send) => found.look(input, send))) {
+    const key = await shortKey(item.key)
+    if (!byKey.has(key)) byKey.set(key, { key, data: item.data })
+  }
+  return {
+    items: [...byKey.values()],
+    complete: async (some) => {
+      if (!found.read || some.length === 0) return some
+      const all = await use((send) => found.read!(input, some.map((item) => item.data), send))
+      return some.map(({ key }, i) => ({ key, data: all[i]! }))
+    },
   }
 }
 
@@ -150,14 +154,14 @@ async function rememberOnly(deps: EngineDeps, row: DueRow, items: Item[]): Promi
   ])
 }
 
-async function startNew(deps: EngineDeps, row: DueRow, items: Item[]): Promise<void> {
+async function startNew(deps: EngineDeps, row: DueRow, { items, complete }: Found): Promise<void> {
   const { db, now } = deps
   const keys = JSON.stringify(items.map((item) => item.key))
   const { results } = await db
     .prepare('SELECT j.key AS i FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM seen_items s WHERE s.workflow_id = ? AND s.key = j.value) ORDER BY j.key')
     .bind(keys, row.workflow_id)
     .all<{ i: number }>()
-  const fresh = results.map(({ i }) => items[i]!)
+  const fresh = await complete(results.slice(0, MOST_READ).map(({ i }) => items[i]!))
 
   const looked = db
     .prepare('UPDATE trigger_state SET looking_since = NULL, checked_at = ?, found = ?, problem = NULL, needs_you = 0 WHERE workflow_id = ? AND next_at IS NOT NULL')
@@ -241,10 +245,10 @@ export async function switchOn(deps: EngineDeps, ownerId: string, workflowId: st
 
   const { trigger } = JSON.parse(row.definition) as WorkflowDefinition
   const kind = findTrigger(deps.connectors, trigger.connector, trigger.trigger)?.kind
-  const items = kind === 'check' ? await readItems(deps, ownerId, trigger) : []
+  const items = kind === 'check' ? (await readItems(deps, ownerId, trigger)).items : []
   const { nextAt, every } = firstTime(deps, trigger)
   const [switched] = await db.batch([
-    db.prepare('UPDATE workflows SET is_on = 1, updated_at = ? WHERE id = ? AND live_version = ? RETURNING id').bind(now(), workflowId, row.live_version),
+    db.prepare('UPDATE workflows SET is_on = 1, updated_at = ?1, judged_from = ?1, switched_off = NULL WHERE id = ?2 AND live_version = ?3 RETURNING id').bind(now(), workflowId, row.live_version),
     db.prepare(REMEMBER).bind(now(), JSON.stringify(items.map((item) => item.key)), workflowId, row.live_version),
     db
       .prepare(
@@ -257,12 +261,16 @@ export async function switchOn(deps: EngineDeps, ownerId: string, workflowId: st
   return true
 }
 
-export async function switchOff({ db, now }: EngineDeps, ownerId: string, workflowId: string): Promise<boolean> {
+/** `because` is there if Lintel does it by itself. When you do it, you know why. */
+export async function switchOff({ db, now }: EngineDeps, ownerId: string, workflowId: string, because: string | null = null): Promise<boolean> {
   const [changed] = await db.batch([
-    db.prepare('UPDATE workflows SET is_on = 0, updated_at = ? WHERE id = ? AND owner_id = ? RETURNING id').bind(now(), workflowId, ownerId),
+    db.prepare('UPDATE workflows SET is_on = 0, updated_at = ?, switched_off = ? WHERE id = ? AND owner_id = ? RETURNING id').bind(now(), because, workflowId, ownerId),
     db
       .prepare('UPDATE trigger_state SET next_at = NULL, looking_since = NULL, problem = NULL, needs_you = 0 WHERE workflow_id = (SELECT id FROM workflows WHERE id = ? AND owner_id = ?)')
       .bind(workflowId, ownerId),
+    ...(because === null
+      ? []
+      : [db.prepare(`INSERT INTO audit_log (owner_id, what, workflow_id, created_at) VALUES (?, 'switched off by Lintel', ?, ?)`).bind(ownerId, workflowId, now())]),
   ])
   return changed!.results.length > 0
 }
@@ -313,8 +321,8 @@ function fingerprint(deps: EngineDeps, { connector, trigger, connection, input }
 export async function previewTrigger(deps: EngineDeps, ownerId: string, trigger: TriggerDefinition): Promise<TriggerPreview | null> {
   const found = findTrigger(deps.connectors, trigger.connector, trigger.trigger)
   if (found?.kind === 'check') {
-    const items = await readItems(deps, ownerId, trigger)
-    return { kind: 'items', count: items.length, items: items.slice(-3).reverse().map((item) => item.data) }
+    const { items, complete } = await readItems(deps, ownerId, trigger)
+    return { kind: 'items', count: items.length, items: (await complete(items.slice(-3))).reverse().map((item) => item.data) }
   }
   if (found?.kind !== 'clock') return null
   const input = fill(found.fields, trigger.input, {}).input

@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { startsByItself, type Attention, type ConnectorInfo, type Folder, type TriggerKind, type WorkflowDefinition, type WorkflowSummary } from '#shared'
+import { startsByItself, type Attention, type ConnectorInfo, type Folder, type TriggerKind, type WorkflowSummary } from '#shared'
 import { appsOf } from '../editor/Panels.tsx'
 import { api, go, reasons, upcoming, useConnectors, useLoad, when } from '../lib.ts'
-import { Link, Loading, Problem, Problems, statusLabel, tone } from '../parts.tsx'
-import { EMPTY, EXAMPLE, SETUP } from '../recipes.ts'
+import { Link, Loading, Problem, Problems, SmallBeam, statusLabel, tone } from '../parts.tsx'
+import { Beginnings } from './NewWorkflow.tsx'
 
 export function Workflows() {
   const { data, error, reload } = useLoad<WorkflowSummary[]>('/workflows')
@@ -17,12 +17,14 @@ export function Workflows() {
 
   if (data.length === 0) {
     return (
-      <section className="empty">
-        <EmptyDrawing />
-        <h1>No workflows yet</h1>
-        <p>A workflow waits for something to happen, then does its steps in order.</p>
+      <>
+        <section className="empty">
+          <EmptyDrawing />
+          <h1>No workflows yet</h1>
+          <p>A workflow waits for something to happen, then does its steps in order.</p>
+        </section>
         <Beginnings />
-      </section>
+      </>
     )
   }
 
@@ -46,7 +48,7 @@ export function Workflows() {
           <h2>Needs you</h2>
           <ul>
             {attention.map((item) => (
-              <li key={item.title + item.href}>
+              <li key={item.key}>
                 <Link href={item.href}>{item.title}</Link>
                 <span className="message">{item.detail}</span>
               </li>
@@ -101,21 +103,8 @@ function Row({ workflow, connectors }: { workflow: WorkflowSummary; connectors: 
           )}
         </span>
       </span>
-      <Beam apps={apps} state={(startsByItself(kind) ? workflow.isOn : workflow.published) ? 'on' : workflow.published ? 'off' : 'draft'} />
+      <SmallBeam apps={apps} state={(startsByItself(kind) ? workflow.isOn : workflow.published) ? 'on' : workflow.published ? 'off' : 'draft'} />
     </Link>
-  )
-}
-
-/** The workflow as a small beam. Yellow while it is on, grey until it is published. */
-function Beam({ apps, state }: { apps: string[]; state: string }) {
-  const most = 5
-  return (
-    <span className={`small-beam ${state}`}>
-      {apps.slice(0, apps.length > most ? most - 1 : most).map((app, i) => (
-        <span key={i}>{app}</span>
-      ))}
-      {apps.length > most && <span>and {apps.length - most + 1} more</span>}
-    </span>
   )
 }
 
@@ -166,54 +155,6 @@ function FolderForm({ start = '', button, onSave, onCancel }: { start?: string; 
       </button>
       {problems.length > 0 && <Problems list={problems} />}
     </form>
-  )
-}
-
-export function NewWorkflow() {
-  return (
-    <>
-      <Link href="/" className="back">
-        All workflows
-      </Link>
-      <h1>New workflow</h1>
-      <Beginnings />
-    </>
-  )
-}
-
-function Beginnings() {
-  const [problems, setProblems] = useState<string[]>([])
-  const [busy, setBusy] = useState(false)
-  // It is a draft from the first moment, so nothing you do gets lost.
-  const begin = (name: string, definition: WorkflowDefinition, part: string) => async () => {
-    setBusy(true)
-    try {
-      const { id } = await api<{ id: string }>('POST', '/workflows', { name, definition, draft: true })
-      go(`/workflows/${id}?part=${part}`, { replace: location.pathname === '/new' })
-    } catch (error) {
-      setProblems(reasons(error))
-      setBusy(false)
-    }
-  }
-  const beginnings = [
-    { title: 'An empty workflow', detail: 'Choose what starts it, and add the steps yourself.', do: begin('New workflow', EMPTY, 'trigger') },
-    { title: 'From Instagram to your LinkedIn page', detail: 'A form with a few questions. Each new post is rewritten, shown to you, and posted after your tap.', do: () => go(SETUP) },
-    { title: 'A small example', detail: 'It needs no account, and shows how data goes from one step to the next.', do: begin('A small example', EXAMPLE, 'step1') },
-  ]
-  return (
-    <>
-      {problems.length > 0 && <Problems list={problems} />}
-      <ul className="choices beginnings">
-        {beginnings.map(({ title, detail, do: start }) => (
-          <li key={title}>
-            <button className="choice" disabled={busy} onClick={start}>
-              <b>{title}</b>
-              <span className="help">{detail}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
   )
 }
 

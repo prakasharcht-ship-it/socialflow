@@ -57,6 +57,17 @@ export async function openConnection(deps: EngineDeps, ownerId: string, id: stri
   return useConnection(deps, row)
 }
 
+/** Uses an account outside of a run, and marks it as broken if the app does not accept it any more. */
+export async function withAccount<T>(deps: EngineDeps, ownerId: string, id: string, use: (request: Request) => Promise<T>): Promise<T> {
+  const account = await openConnection(deps, ownerId, id)
+  try {
+    return await use(account.request)
+  } catch (error) {
+    if (error instanceof StepError && error.kind === 'signIn' && !(error instanceof ConnectionProblem)) throw (await account.refused(error.message)) ?? error
+    throw error
+  }
+}
+
 export async function useConnection(deps: EngineDeps, first: ConnectionRow): Promise<OpenConnection> {
   const signIn = findSignIn(deps.connectors, first.connector, first.sign_in)
   if (!signIn) throw new StepError('permanent', `Lintel no longer knows how to sign in to “${first.connector}”.`)
@@ -134,6 +145,12 @@ export async function signedRequest(
     if (error instanceof StepError) throw new StepError(error.kind, hide(error.message), { received: error.received, ...(error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }) })
     throw new Error(hide(String(error)))
   }
+}
+
+/** For a request without any sign-in. */
+export async function openRequest(deps: EngineDeps): Promise<Request> {
+  const ownHost = await readOwnHost(deps.db)
+  return (url, init) => request({ fetch: deps.fetch, ownHost }, url, init)
 }
 
 /** For the request that carries a password or client secret to get a token. */

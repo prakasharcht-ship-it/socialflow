@@ -390,7 +390,7 @@ describe('Approving on the page of an app (OAuth 2)', () => {
     const day = async (days: number) => {
       for (let i = 0; i < days; i++) {
         world.time += DAY
-        await minuteTick(world.deps, { keepHistoryDays: 30 })
+        await minuteTick(world.deps)
       }
     }
     await day(90)

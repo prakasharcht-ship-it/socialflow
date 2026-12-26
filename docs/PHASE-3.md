@@ -171,7 +171,7 @@ Lintel, **History** shows every step.
   before it posts.
 - **A post without a caption** does not go to the AI. You write the text yourself, before
   you approve.
-- **How much AI you used today** is at the bottom of the tab **Connections**. If it is
+- **How much AI you used today** is in the tab **Usage**. If it is
   used up, the run waits and goes on by itself the next day.
 - **"Done" means that Buffer has the post.** Whether LinkedIn showed it at the planned
   time, you see in Buffer.
@@ -213,8 +213,8 @@ and E are the first real test.
    looks different from Part B, stop and send me what you see, without the token.
 3. **The AI gets something wrong.** It is told not to make things up, but that is no
    guarantee. That is why the run waits for you.
-4. **You are not told outside Lintel that something waits.** You have to open it.
-   Messages by email come in Phase 6.
+4. **You can miss that something waits for you.** Switch on the alerts of
+   [Phase 6](PHASE-6.md).
 5. **An answer gets lost.** If Buffer takes the post but its answer never arrives, Lintel
    looks in Buffer first. Only if it can not find out does it ask you.
 6. **LinkedIn asks Buffer for a new permission now and then.** Buffer sends you an email.

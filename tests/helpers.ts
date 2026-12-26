@@ -6,6 +6,7 @@ import { advance, makeVault, minuteTick, startRun, type EngineDeps } from '#engi
 import type { Json, RunStatus, StepDefinition, TriggerDefinition, TriggerStatus } from '#shared'
 import { createWorkflow, getWorkflow, publish, saveDraft, switchWorkflow } from '../apps/api/workflows.ts'
 import { getRun } from '../apps/api/history.ts'
+import { sendAlerts } from '../apps/api/alerts.ts'
 
 export const MINUTE = 60_000
 export const CODE = 'a-test-code-that-is-long-enough-1234'
@@ -16,6 +17,8 @@ interface Call {
   url: string
   headers: Headers
   body: string
+  /** The body, if it is not text. */
+  bytes?: Uint8Array<ArrayBuffer>
 }
 
 /** Lintel with a clock, a queue and an internet that the test controls. */
@@ -43,6 +46,7 @@ export class World {
           url: String(url),
           headers: new Headers(init.headers),
           body: typeof init.body === 'string' ? init.body : '',
+          ...(init.body instanceof Uint8Array ? { bytes: init.body as Uint8Array<ArrayBuffer> } : {}),
         }
         this.calls.push(call)
         return this.app(call)
@@ -58,7 +62,8 @@ export class World {
 
   static async create(extra: Connector[] = []): Promise<World> {
     await prepareDatabase(env.DB)
-    await env.DB.batch([env.DB.prepare('DELETE FROM workflows'), env.DB.prepare('DELETE FROM connections'), env.DB.prepare('DELETE FROM ai_use')])
+    const all = ['workflows', 'connections', 'ai_use', 'usage', 'queue_use', 'devices', 'alerts', 'settings']
+    await env.DB.batch([...all.map((table) => env.DB.prepare(`DELETE FROM ${table}`)), env.DB.prepare('UPDATE users SET keep_days = 30, month_limit = NULL')])
     return new World(extra)
   }
 
@@ -109,7 +114,8 @@ export class World {
 
   /** One ring of the clock. */
   async tick(): Promise<void> {
-    await minuteTick(this.deps, { keepHistoryDays: 30 })
+    await minuteTick(this.deps)
+    await sendAlerts(this.deps)
     await this.work()
   }
 

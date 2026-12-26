@@ -38,6 +38,11 @@ export default defineConnector({
   icon: '≡',
   version: '1.0.0',
   description: 'Posts to your LinkedIn page and other networks through your Buffer account.',
+  facts: {
+    cost: 'Free with the free plan of Buffer.',
+    approval: 'One API key, which you make in Buffer. You have to be an admin of the LinkedIn page.',
+    limits: 'The free plan allows 3 channels, 10 waiting posts for each channel and 600 requests a day. A post with 10 pictures takes about 12 requests.',
+  },
   signIns: {
     key: {
       name: 'Your API key',

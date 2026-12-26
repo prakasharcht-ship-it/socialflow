@@ -1,7 +1,8 @@
 # Lintel: the plan
 
-Status: **approved. Phases 1 to 5 are built**, see [set it up](PHASE-1.md), and what
-Phase [2](PHASE-2.md), [3](PHASE-3.md), [4](PHASE-4.md) and [5](PHASE-5.md) add.
+Status: **approved. Phases 1 to 6 are built**, see [set it up](PHASE-1.md), and what
+Phase [2](PHASE-2.md), [3](PHASE-3.md), [4](PHASE-4.md), [5](PHASE-5.md) and
+[6](PHASE-6.md) add.
 Limits and prices were read from the official pages on 26 December 2026.
 
 Lintel is a personal automation tool: "when this happens in app A, do these
@@ -107,6 +108,7 @@ lintel/
     instagram/  ai-text/  approval/  buffer/           Phase 3
     paths/  loop/  delay/  formatter/  storage/
     another-workflow/                                  Phase 5
+    rss/  google-sheets/  gmail/  google/              Phase 6
   database/
     migrations/     numbered changes to the tables
   tests/
@@ -137,6 +139,10 @@ added in the phase that needs them. Lintel creates and updates them by itself.
 | `runs` | One row per run: status, version, wake-up time, why it is on hold | Replaces the `delays` table. A delay is a wake-up time on the run |
 | `run_steps` | Input, output, status, time and attempts of every step. Also what waits for a tap | The database refuses the same step twice in one run. Each round of a loop has rows of its own. No separate table for approvals is needed |
 | `ai_use` | How much of the free AI was used, per day | New |
+| `usage` | Actions of each workflow, per month | |
+| `queue_use` | How much of the free queue was used, per day | New |
+| `devices` | Phones and computers that get alerts. How to reach them is encrypted | New |
+| `alerts` | What you were told, so that you are told only once | New |
 | `storage` | Small values remembered between runs | |
 | `rate_limits` | How much of each app's allowance is used | New |
 | `usage` | Successful actions per workflow and month | |
@@ -189,8 +195,7 @@ something must answer it, or the project does not build.
 | Meta developer app | Phase 3 | 0 | Standard Access is enough for your own account. No app review |
 | Instagram professional account | Phase 3 | 0 | Must be Business or Creator, not Personal |
 | Buffer | Phase 3 | 0 | 3 channels, 10 scheduled posts per channel |
-| Free email service | Phase 6 | 0 expected | To be chosen and checked then. Until then alerts show in the app |
-| Google Cloud | Phase 6 | 0 expected | Only for Google Sheets. The app must be set to "In production", because Google ends sign-ins after 7 days in "Testing" |
+| Google Cloud | Phase 6 | 0 | Only for Google Sheets and for email with Gmail, and you can leave it out. A project "for personal use", because Google ends sign-ins of others after 7 days in "Testing". Cloudflare's own email needs a domain, so Gmail is used instead |
 | LinkedIn developer app | Not in the first version | 0 | See section 9 |
 
 **Expected total: 0 a month.** Worst case for one person: $5 a month for
@@ -222,7 +227,7 @@ its setup asks for payment details (it does not charge them), so it is optional.
 - **Reels and videos.** Images and image carousels first.
 - **Instant Instagram trigger.** Meta's webhook examples cover comments, mentions and
   messages, not your own new posts. A timed check every 15 minutes is used instead.
-- **More than one user**, templates, code steps, and building a workflow from a
+- **More than one user**, code steps, and building a workflow from a
   description. They come later or when needed.
 
 ## 10. Phases

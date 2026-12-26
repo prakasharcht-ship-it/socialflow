@@ -1,9 +1,9 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { ConnectorInfo, TriggerPreview, WorkflowDefinition } from '#shared'
 import { AccountPicker, useAccounts, type Accounts } from '../ConnectionForm.tsx'
 import { Fields } from '../Fields.tsx'
 import { api, go, reasons, unsaved, useConnectors } from '../lib.ts'
-import { Link, Loading, Problems } from '../parts.tsx'
+import { Link, Loading, Problems, Question } from '../parts.tsx'
 import { instagramToLinkedIn, TONES } from '../recipes.ts'
 
 /** A few questions instead of an editor. The result is a normal workflow that can be opened and changed. */
@@ -118,7 +118,7 @@ function Questions({ connectors, accounts, onReload, onMade }: QuestionsProps) {
             <Fields
               fields={buffer.actions[0]!.fields.filter((field) => field.key === 'channel' || field.key === 'when')}
               values={target}
-              source={{ connector: 'buffer', action: buffer.actions[0]!.key, connection: through }}
+              source={{ connector: 'buffer', kind: 'action', part: buffer.actions[0]!.key, connection: through }}
               onChange={(next) => setTarget({ channel: String(next['channel'] ?? ''), when: String(next['when'] ?? 'next') })}
             />
           )}
@@ -179,18 +179,6 @@ function Made({ id, definition, problems }: { id: string; definition: WorkflowDe
       )}
       <Link href={`/workflows/${id}`}>Open the workflow</Link>
     </>
-  )
-}
-
-function Question({ title, detail, children }: { title: string; detail: string; children: ReactNode }) {
-  return (
-    <section className="question">
-      <div className="question-about">
-        <h2>{title}</h2>
-        <p className="help">{detail}</p>
-      </div>
-      <div className="question-answer">{children}</div>
-    </section>
   )
 }
 

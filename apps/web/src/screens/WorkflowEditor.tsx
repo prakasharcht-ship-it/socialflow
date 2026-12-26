@@ -12,7 +12,7 @@ import { StartExample, StartSettings } from '../editor/StartPart.tsx'
 import { StepSettings, TryStep, type ActionInfo } from '../editor/StepPart.tsx'
 import { useDraft } from '../editor/useDraft.ts'
 import { startValues } from '../Fields.tsx'
-import { api, look, reasons, upcoming, useConnectors, useLoad, usePath, useWide } from '../lib.ts'
+import { api, go, look, reasons, upcoming, useConnectors, useLoad, usePath, useWide } from '../lib.ts'
 import { Link, Loading, Problem, Problems } from '../parts.tsx'
 
 export function WorkflowEditor({ id }: { id: string }) {
@@ -373,6 +373,23 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
           <Problem>
             <b>The last look did not work.</b> {workflow.status.problem} {workflow.status.nextAt !== null && `Lintel looks again ${upcoming(workflow.status.nextAt)}.`}
           </Problem>
+        )}
+        {workflow.switchedOff && (
+          <div className="verdict tone-you">
+            <h2>Lintel switched this off</h2>
+            <p>{workflow.switchedOff}</p>
+            <div className="buttons">
+              <button className="main" onClick={() => go(`/history?workflow=${workflow.id}&status=error`)}>
+                See what failed
+              </button>
+              <button disabled={busy} onClick={flip}>
+                Switch it on again
+              </button>
+              <button disabled={busy} onClick={() => act(async () => void (await post('switch', { on: false })))}>
+                Leave it off
+              </button>
+            </div>
+          </div>
         )}
         {workflow.status.held > 0 && <Held count={workflow.status.held} busy={busy} onAnswer={(start) => act(async () => void (await post('held', { start })))} />}
         {problems.length > 0 && <Problems list={problems.map((text) => withNames(text, everything))} />}

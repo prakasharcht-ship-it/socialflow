@@ -43,6 +43,7 @@ export function History({ search }: { search: string }) {
       <div className="heading">
         <h1>History</h1>
       </div>
+      <Search words={filter.get('words') ?? ''} onSearch={(words) => choose('words', words)} />
       <div className="filters">
         <label>
           <span className="label">Workflow</span>
@@ -72,7 +73,7 @@ export function History({ search }: { search: string }) {
       {data && runs.length === 0 && (
         <section className="empty">
           <h2>{search ? 'No runs match' : 'Nothing has run yet'}</h2>
-          <p>{search ? 'Choose “All” above to see everything.' : 'Open a workflow and press Run now. Every run shows up here, with the data of each step.'}</p>
+          <p>{search ? 'Choose “All” above and empty the search box to see everything.' : 'Open a workflow and press Run now. Every run shows up here, with the data of each step.'}</p>
           {!search && (
             <button className="main" onClick={() => go('/')}>
               Go to workflows
@@ -99,7 +100,25 @@ export function History({ search }: { search: string }) {
       )}
       {problem && <Problem>{problem}</Problem>}
       {shown?.more && <button onClick={showOlder}>Show older runs</button>}
-      {runs.length > 0 && !shown?.more && <p className="help">Runs are kept for 30 days.</p>}
+      {runs.length > 0 && !shown?.more && <p className="help">
+          These are all of them. Older runs are deleted, after as many days as you choose in <Link href="/settings">Settings</Link>.
+        </p>}
     </>
+  )
+}
+
+/** Looks in the data of every step, and in the messages. It starts a moment after you stop typing. */
+function Search({ words, onSearch }: { words: string; onSearch: (words: string) => void }) {
+  const [value, setValue] = useState(words)
+  useEffect(() => {
+    if (value.trim() === words) return
+    const timer = setTimeout(() => onSearch(value.trim()), 500)
+    return () => clearTimeout(timer)
+  }, [value, words])
+  return (
+    <label className="field search">
+      <span className="label">Search</span>
+      <input type="search" value={value} maxLength={100} placeholder="Words in the data or in a message" onChange={(e) => setValue(e.target.value)} />
+    </label>
   )
 }

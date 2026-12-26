@@ -20,6 +20,7 @@ import {
 } from '#shared'
 
 const PAGE = 30
+const LONGEST_SEARCH = 100
 
 interface RunRow {
   id: string
@@ -34,7 +35,7 @@ interface RunRow {
 export async function listRuns(
   { db }: EngineDeps,
   ownerId: string,
-  filter: { workflowId: string | undefined; status: string | undefined; before: string | undefined },
+  filter: { workflowId?: string | undefined; status?: string | undefined; before?: string | undefined; words?: string | undefined },
 ): Promise<{ runs: RunSummary[]; more: boolean }> {
   const where = ['r.owner_id = ?']
   const values: (string | number)[] = [ownerId]
@@ -45,6 +46,18 @@ export async function listRuns(
   if (filter.status) {
     where.push('r.status = ?')
     values.push(filter.status)
+  }
+  const words = (filter.words ?? '').trim().slice(0, LONGEST_SEARCH)
+  if (words !== '') {
+    // Data is saved as JSON, so quotes and line breaks look different there.
+    where.push(
+      `(instr(lower(w.name), ?) OR instr(lower(r.message), ?) OR instr(lower(r.trigger_data), ?)
+        OR EXISTS (SELECT 1 FROM run_steps s WHERE s.run_id = r.id AND (instr(lower(s.input), ?) OR instr(lower(s.output), ?) OR instr(lower(s.error), ?))))`,
+    )
+    // The database only knows small letters for A to Z.
+    const plain = words.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+    const saved = JSON.stringify(plain).slice(1, -1)
+    values.push(plain, plain, saved, saved, saved, plain)
   }
   // The last run on the page, so none is skipped when two start together.
   const [time, id] = (filter.before ?? '').split('_')

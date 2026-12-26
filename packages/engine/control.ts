@@ -1,5 +1,6 @@
 import type { Approved, Json, Review } from '#shared'
 import { enqueue, SAFETY_NET, startRun, wakeBlocked, wakeCallers, type EngineDeps } from './start.ts'
+import { countConfirmed } from './usage.ts'
 
 export type ControlResult = { ok: true; runId: string } | { ok: false; why: string }
 
@@ -100,7 +101,8 @@ export async function settleHold(deps: EngineDeps, ownerId: string, runId: strin
   const now = deps.now()
   const held = `SELECT id FROM runs WHERE id = ? AND owner_id = ? AND status = 'on hold' AND hold = 'unclear'`
   // The run then finds the finished step, and goes on after it.
-  const [, moved] = await db.batch([
+  const results = await db.batch([
+    ...(answer === 'it worked' ? [countConfirmed(deps, held, runId, ownerId)] : []),
     answer === 'it worked'
       ? db
           .prepare(
@@ -116,7 +118,7 @@ export async function settleHold(deps: EngineDeps, ownerId: string, runId: strin
       )
       .bind(now + SAFETY_NET, runId, ownerId),
   ])
-  return goOn(deps, runId, moved!)
+  return goOn(deps, runId, results.at(-1)!)
 }
 
 const REFUSED = 'You said no, so nothing was sent.'

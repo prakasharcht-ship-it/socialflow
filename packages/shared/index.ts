@@ -127,8 +127,8 @@ export interface Approved {
   changed: boolean
 }
 
-/** How much of the free AI was used today. */
-export interface AiUse {
+/** How much was used today of something that Cloudflare gives for free. */
+export interface FreeUse {
   used: number
   free: number
   /** When counting starts anew. */
@@ -152,6 +152,8 @@ export interface ConnectorInfo {
   triggers: { key: string; name: string; description: string; kind: TriggerKind; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null }[]
   actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null; holds: Holds | null }[]
   signIns: { key: string; name: string; description: string; fields: Field[]; how: string[]; needsApproval: boolean }[]
+  /** For an app outside of Lintel. */
+  facts: { cost: string; approval: string; limits: string } | null
 }
 
 export type TriggerKind = 'manual' | 'webhook' | 'clock' | 'check' | 'call'
@@ -179,9 +181,10 @@ export interface ConnectionInfo {
 
 /**
  * Why a run is on hold: nobody knows if a post arrived, too many items came at
- * once, an account needs you, or it waits for your tap.
+ * once, an account needs you, it waits for your tap, or your monthly limit is
+ * reached.
  */
-export type Hold = 'unclear' | 'many' | 'connection' | 'decision'
+export type Hold = 'unclear' | 'many' | 'connection' | 'decision' | 'limit'
 
 /** What a workflow is waiting for, and how its last look went. */
 export interface TriggerStatus {
@@ -199,9 +202,48 @@ export type TriggerPreview = { kind: 'times'; times: number[]; timeZone: string 
 
 /** Something that does not go on until the person does something. */
 export interface Attention {
+  /** What it is about. The same as long as it is still the same thing. */
+  key: string
   title: string
   detail: string
   href: string
+}
+
+/** What a person chose for all of their workflows. */
+export interface Settings {
+  /** How long finished runs are kept. */
+  keepDays: number
+  /** The browser needs it to take messages from this Lintel, and from nobody else. */
+  pushKey: string
+  /** Where alerts go. */
+  devices: DeviceInfo[]
+  /** The account that also sends them as an email to yourself. */
+  mail: string | null
+  mailChoices: Choice[]
+}
+
+export interface DeviceInfo {
+  /** A fingerprint of its address, so a browser can find itself in the list. */
+  id: string
+  name: string
+  createdAt: number
+}
+
+/** What was used, and what is free. */
+export interface Usage {
+  /** Such as 2026-12. */
+  month: string
+  /** Successful actions in other apps in this month. */
+  used: number
+  limit: number | null
+  /** The most used first. Without a name: workflows that were deleted. */
+  workflows: { id: string | null; name: string | null; actions: number }[]
+  /** The last months in which something was done, oldest first. */
+  months: { month: string; actions: number }[]
+  ai: FreeUse
+  queue: FreeUse
+  /** Bytes in the database. */
+  room: { used: number; all: number }
 }
 
 export interface WorkflowSummary {
@@ -235,6 +277,8 @@ export interface WorkflowDetail {
   revision: number
   /** What is missing before the draft can be published. */
   problems: Flaw[]
+  /** Why Lintel switched it off by itself, until you have dealt with it. */
+  switchedOff: string | null
   webhookUrl: string
   status: TriggerStatus
 }

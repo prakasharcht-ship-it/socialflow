@@ -234,8 +234,8 @@ export async function publish(deps: EngineDeps, ownerId: string, id: string, rev
       .bind(id, ownerId, revision, JSON.stringify(definition.steps.map((step) => step.key))),
     db.prepare(`INSERT INTO workflow_versions (workflow_id, version, definition, created_at) SELECT id, live_version + 1, draft, ? FROM workflows WHERE ${same}`).bind(at, id, ownerId, revision),
     db
-      .prepare(`UPDATE workflows SET live_version = live_version + 1, revision = revision + 1, draft = NULL, draft_at = NULL, updated_at = ? WHERE ${same} RETURNING live_version`)
-      .bind(at, id, ownerId, revision),
+      .prepare(`UPDATE workflows SET live_version = live_version + 1, revision = revision + 1, draft = NULL, draft_at = NULL, updated_at = ?, judged_from = ? WHERE ${same} RETURNING live_version`)
+      .bind(at, at, id, ownerId, revision),
   ])
   const version = results.at(-1)!.results[0]?.live_version
   if (version === undefined) return null
@@ -327,7 +327,7 @@ export async function listWorkflows({ db }: EngineDeps, ownerId: string): Promis
 export async function getWorkflow(deps: EngineDeps, ownerId: string, id: string, origin: string): Promise<WorkflowDetail | null> {
   const row = await deps.db
     .prepare(
-      `SELECT w.id, w.name, w.folder_id, w.is_on, w.live_version, w.revision, w.draft, v.definition, t.webhook_token, t.next_at, t.checked_at, t.looking_since, t.found, t.problem,
+      `SELECT w.id, w.name, w.folder_id, w.is_on, w.live_version, w.revision, w.draft, w.switched_off, v.definition, t.webhook_token, t.next_at, t.checked_at, t.looking_since, t.found, t.problem,
          (SELECT COUNT(*) FROM runs r WHERE r.workflow_id = w.id AND r.hold = 'many') AS held
        FROM workflows w
        LEFT JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
@@ -343,6 +343,7 @@ export async function getWorkflow(deps: EngineDeps, ownerId: string, id: string,
       live_version: number
       revision: number
       draft: string | null
+      switched_off: string | null
       definition: string | null
       webhook_token: string
       next_at: number | null
@@ -366,6 +367,7 @@ export async function getWorkflow(deps: EngineDeps, ownerId: string, id: string,
     draft,
     revision: row.revision,
     problems: await checkDefinition(deps, ownerId, id, (draft ?? live)!),
+    switchedOff: row.switched_off,
     webhookUrl: `${origin}/hooks/${row.webhook_token}`,
     status: { nextAt: row.next_at, checkedAt: row.checked_at, found: row.found, problem: cutOff ? CUT_OFF : row.problem, held: row.held },
   }

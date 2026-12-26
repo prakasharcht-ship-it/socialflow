@@ -65,7 +65,7 @@ describe('From Instagram to LinkedIn', () => {
     expect(asked.hold!.review!.pictures).toHaveLength(3)
     expect(asked.steps.map((s) => s.status)).toEqual(['success', 'on hold', 'not reached', 'not reached'])
     expect(world.asked[0].messages[1].content).toContain('New library new #architecture')
-    expect(await listAttention(world.deps, 'owner')).toEqual([{ title: 'Test: waiting for your OK', detail: 'A calm new library.\n\nCome and see it.', href: `/history/${run}` }])
+    expect(await listAttention(world.deps, 'owner')).toEqual([{ key: expect.stringContaining(run), title: 'Test: waiting for your OK', detail: 'A calm new library.\n\nCome and see it.', href: `/history/${run}` }])
 
     // It uses nothing while it waits, however long that takes.
     const before = world.calls.length
@@ -375,7 +375,7 @@ describe('The accounts', () => {
   })
 
   it('the pages of Buffer can be chosen from a list, with LinkedIn first', async () => {
-    const from = { connector: 'buffer', action: 'createPost', field: 'channel', connection: accounts.buffer, input: {} }
+    const from = { connector: 'buffer', kind: 'action' as const, part: 'createPost', field: 'channel', connection: accounts.buffer, input: {} }
     expect(await loadChoices(world.deps, 'owner', from)).toEqual([{ value: 'chan-li', label: 'Studio Page (LinkedIn Page)' }, { value: 'chan-x', label: 'me (Twitter Profile)' }])
     expect(await loadChoices(world.deps, 'owner', { ...from, field: 'constructor' })).toBeNull()
     expect(await loadChoices(world.deps, 'owner', { ...from, connector: 'instagram' })).toBeNull()

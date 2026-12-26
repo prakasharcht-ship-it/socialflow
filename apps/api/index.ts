@@ -1,9 +1,8 @@
 import { advance, minuteTick } from '#engine'
+import { sendAlerts } from './alerts.ts'
 import { api } from './api.ts'
 import { makeDeps } from './deps.ts'
 import { receive } from './webhook.ts'
-
-const KEEP_HISTORY_DAYS = 30
 
 export default {
   async fetch(request, env, ctx) {
@@ -21,6 +20,8 @@ export default {
   },
 
   async scheduled(_event, env) {
-    await minuteTick(await makeDeps(env), { keepHistoryDays: KEEP_HISTORY_DAYS })
+    const deps = await makeDeps(env)
+    await minuteTick(deps)
+    await sendAlerts(deps)
   },
 } satisfies ExportedHandler<Env, { runId: string }>

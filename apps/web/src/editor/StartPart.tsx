@@ -35,7 +35,7 @@ export function StartSettings({ connector, info, trigger, accounts, onReloadAcco
           }}
         />
       )}
-      <Fields fields={info.fields} values={trigger.input} onChange={(input) => onChange({ ...trigger, input })} />
+      <Fields fields={info.fields} values={trigger.input} source={{ connector: trigger.connector, kind: 'trigger', part: trigger.trigger, connection: trigger.connection }} onChange={(input) => onChange({ ...trigger, input })} />
       {info.kind === 'check' && (
         <div className="field">
           <label className="label" htmlFor={id}>
@@ -251,7 +251,9 @@ export function Items({ trigger, chosen, verb, onChoose }: { trigger: TriggerDef
 function ItemHead({ item }: { item: Json }) {
   if (item === null || typeof item !== 'object' || Array.isArray(item)) return <p>{String(item)}</p>
   const pictures = Object.values(item).map(asPictures).find(Boolean)
-  const texts = Object.values(item).filter((value): value is string => typeof value === 'string' && value.trim() !== '')
+  // The cells of a row, for example, are one level deeper.
+  const values = Object.values(item).flatMap((value) => (value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.values(value) : [value]))
+  const texts = values.filter((value): value is string => typeof value === 'string' && value.trim() !== '')
   const words = texts.find((text) => /\s/.test(text.trim())) ?? texts.find((text) => !text.startsWith('http')) ?? 'An item without text'
   return (
     <div className="item-head">

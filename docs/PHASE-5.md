@@ -46,7 +46,7 @@ None of these tests posts anything.
 
 This workflow counts how often it ran. At the second time, it asks for your OK.
 
-1. On the first page, choose **New workflow**, then **An empty workflow**.
+1. On the first page, choose **New workflow**, then **Start with an empty one**.
 2. Choose **When I press Run now**, and close the part.
 3. Tap **Add a step**, and choose **Count**. It is under "Storage". In "Name", type
    `runs`. Close it.
@@ -206,7 +206,7 @@ from using up the free amount for the day.
 There are 400 automatic tests, and all of them pass. Every test above was also done exactly
 as written, on both screen sizes, with stand-ins for Instagram, Buffer and the AI.
 
-**Not tested yet:** this version on Cloudflare itself, and a wait of several days.
+**Not tested yet:** a wait of several days.
 
 ## What can still go wrong
 
@@ -219,4 +219,5 @@ as written, on both screen sizes, with stand-ins for Instagram, Buffer and the A
    above.
 4. **A post that you delete on Instagram during a wait** can not be fetched any more. The
    run then stops with an error, and nothing is posted.
-5. **You are still not told outside Lintel that something waits.** That comes in Phase 6.
+5. **You can miss that something waits for you.** Switch on the alerts of
+   [Phase 6](PHASE-6.md).

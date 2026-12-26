@@ -38,7 +38,7 @@ and send them to me. The log does not contain your keys.
 
 ### Test 1. Start by itself, at a time that you choose
 
-1. Choose **New workflow**, then **An empty workflow**.
+1. Choose **New workflow**, then **Start with an empty one**.
 2. Under "What starts it?", choose **At a set time**.
 3. Under "How often", choose **Every hour**.
 4. Look at a clock and add 3 minutes. Type only the minutes in "Minutes past the hour".
@@ -71,7 +71,7 @@ Turn the switch **Off** when you do not want it any more.
 This uses a public list of earthquakes from the United States Geological Survey.
 Small ones happen many times a day, so you do not have to wait long.
 
-1. Choose **New workflow**, then **An empty workflow**.
+1. Choose **New workflow**, then **Start with an empty one**.
 2. Under "What starts it?", choose **When a web list has a new item**.
 3. In "Web address of the list", paste
    `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson`
@@ -228,7 +228,7 @@ four tests. The test computer could not reach them, so copies stood in for them.
    for each time that it missed.
 6. **Apps that answer strangely.** The four ways to sign in are standards, but some
    apps do them differently. Those get their own connector.
-7. **You are not warned outside the app.** "Needs you" shows only when you open
-   Lintel. Messages by email come in Phase 6.
+7. **You can miss that something needs you.** "Needs you" shows when you open Lintel.
+   Switch on the alerts of [Phase 6](PHASE-6.md).
 8. **Your sign-in code opens everything,** now also your connections. Keep it only in
    your password manager.

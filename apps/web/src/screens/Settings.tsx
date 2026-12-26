@@ -1,0 +1,180 @@
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import type { Settings as Values } from '#shared'
+import { readAlertState, switchAlertsOff, switchAlertsOn, type AlertState } from '../alerts.ts'
+import { api, reasons, useLoad, when } from '../lib.ts'
+import { Link, Loading, Problem, Problems, Question } from '../parts.tsx'
+
+export function Settings({ onSignOut }: { onSignOut: () => void }) {
+  const { data, error, reload } = useLoad<Values>('/settings')
+  if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
+  if (!data) return <Loading what="Loading your settings" />
+  return (
+    <>
+      <h1>Settings</h1>
+      <div className="questions">
+        <Question title="Alerts" detail="Lintel tells you when something waits for your OK, when a run fails, when an account needs you, and before something free is used up.">
+          <Alerts settings={data} reload={reload} />
+        </Question>
+        <Question title="History" detail="Finished runs are deleted after some time, with all their data. What still runs or waits stays.">
+          <KeepDays days={data.keepDays} reload={reload} />
+        </Question>
+        <Question title="Sign out" detail="Your workflows keep running. Alerts on this device stop.">
+          <button className="fit" onClick={onSignOut}>
+            Sign out on this device
+          </button>
+        </Question>
+      </div>
+    </>
+  )
+}
+
+/** Something that is saved right away, with what came out of it. */
+function useAct(reload: () => void) {
+  const [problems, setProblems] = useState<string[]>([])
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const act = async (work: () => Promise<string | void>) => {
+    setBusy(true)
+    setProblems([])
+    setNote('')
+    try {
+      setNote((await work()) ?? '')
+      reload()
+    } catch (error) {
+      setProblems(reasons(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const outcome: ReactNode = (
+    <div aria-live="polite" className="outcome">
+      {problems.length > 0 && <Problems list={problems} />}
+      {note && <p className="note">{note}</p>}
+    </div>
+  )
+  return { act, busy, outcome }
+}
+
+function Alerts({ settings, reload }: { settings: Values; reload: () => void }) {
+  const id = useId()
+  const { act, busy, outcome } = useAct(reload)
+  const [here, setHere] = useState<{ state: AlertState; id: string | null }>()
+  useEffect(() => {
+    readAlertState(settings).then(setHere, () => setHere({ state: 'not possible', id: null }))
+  }, [settings])
+  const others = settings.devices.filter((device) => here?.state !== 'on' || device.id !== here.id)
+  const { mail, mailChoices } = settings
+  const isAnywhere = settings.devices.length > 0 || mail !== null
+
+  return (
+    <>
+      <div className="field">
+        <h3>On this device</h3>
+        {here && <ThisDevice {...here} busy={busy} onSwitch={() => void act(async () => (here.state === 'on' ? switchAlertsOff(here.id!) : switchAlertsOn(settings.pushKey)))} />}
+      </div>
+      {others.length > 0 && (
+        <div className="field">
+          <h3>{here?.state === 'on' ? 'On your other devices' : 'On your devices'}</h3>
+          <ul className="rows">
+            {others.map((device) => (
+              <li key={device.id} className="version">
+                <span className="row-main">
+                  <b>{device.name}</b>
+                  <span className="row-detail">Added {when(device.createdAt)}</span>
+                </span>
+                <button className="small" disabled={busy} onClick={() => void act(async () => void (await api('DELETE', `/devices/${device.id}`)))}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="field">
+        <h3>
+          <label htmlFor={id}>By email</label>
+        </h3>
+        {mailChoices.length === 0 ? (
+          <span className="help">
+            <Link href="/connections/new?app=gmail">Connect your Gmail account</Link>, and Lintel can send alerts to your own address.
+          </span>
+        ) : (
+          <>
+            <select id={id} value={mail ?? ''} disabled={busy} onChange={(e) => void act(async () => (await api('PATCH', '/settings', { mail: e.target.value || null }), 'Saved.'))}>
+              <option value="">No emails</option>
+              {mailChoices.map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  To myself, through “{choice.label}”
+                </option>
+              ))}
+              {mail !== null && !mailChoices.some((choice) => choice.value === mail) && <option value={mail}>A deleted account</option>}
+            </select>
+            <span className="help">They go from your Gmail address to the same address.</span>
+          </>
+        )}
+      </div>
+      {isAnywhere && (
+        <button className="fit" disabled={busy} onClick={() => void act(async () => (await api('POST', '/alerts/test'), 'Sent. It arrives within a few seconds.'))}>
+          Send me a test
+        </button>
+      )}
+      {outcome}
+    </>
+  )
+}
+
+function ThisDevice({ state, busy, onSwitch }: { state: AlertState; busy: boolean; onSwitch: () => void }) {
+  if (state === 'needs home screen') {
+    return (
+      <>
+        <p>An iPhone or iPad shows alerts only from a website on its Home Screen.</p>
+        <ol className="how">
+          <li>In Safari, tap the Share button, then “Add to Home Screen”.</li>
+          <li>Open Lintel with its new icon and sign in there.</li>
+          <li>Come back to this page and switch alerts on.</li>
+        </ol>
+      </>
+    )
+  }
+  if (state === 'not possible') return <p>This browser can not show alerts. Try Chrome, Edge, Firefox or Safari in its newest version, and not a private window.</p>
+  if (state === 'refused') {
+    return <p>You once said no when the browser asked. To change that, tap the sign to the left of the web address, open its settings for notifications, and allow them. Then load this page again.</p>
+  }
+  return (
+    <>
+      <div className="switch-line">
+        <button role="switch" aria-checked={state === 'on'} aria-label="Alerts on this device" className="switch" disabled={busy} onClick={onSwitch}>
+          <span />
+        </button>
+        <b>{state === 'on' ? 'On' : 'Off'}</b>
+      </div>
+      {state === 'off' && <span className="help">Your browser asks you once whether Lintel may show notifications. Say yes.</span>}
+    </>
+  )
+}
+
+function KeepDays({ days, reload }: { days: number; reload: () => void }) {
+  const id = useId()
+  const [value, setValue] = useState(String(days))
+  const { act, busy, outcome } = useAct(reload)
+  useEffect(() => setValue(String(days)), [days])
+  return (
+    <form
+      className="field"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void act(async () => (await api('PATCH', '/settings', { keepDays: Number(value) }), 'Saved. What is older is deleted within the next hours.'))
+      }}
+    >
+      <label className="label" htmlFor={id}>
+        Days to keep
+      </label>
+      <div className="short-form">
+        <input id={id} type="number" inputMode="numeric" min={1} max={365} required value={value} onChange={(e) => setValue(e.target.value)} />
+        <button disabled={busy || value === String(days)}>Save</button>
+      </div>
+      <span className="help">From 1 to 365. If you choose fewer days, older runs are gone for good.</span>
+      {outcome}
+    </form>
+  )
+}

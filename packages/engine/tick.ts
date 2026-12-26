@@ -1,20 +1,28 @@
 import { renewDue } from './connections.ts'
 import { BLOCKED_NET, enqueue, wakeBlocked, wakeCallers, type EngineDeps } from './start.ts'
-import { runDueTriggers } from './triggers.ts'
+import { runDueTriggers, switchOff } from './triggers.ts'
+import { dayOf, releaseLimited } from './usage.ts'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 const AT_ONCE = 40
 const MAX_CRASHES = 5
 
+/** A workflow that fails this often helps nobody, and uses up the free allowance. */
+const FAILING = { days: 7, moreRunsThan: 20, share: 0.95 }
+/** For the numbers of each day. Those of each month stay. */
+const KEEP_DAY_COUNTS = 60 * DAY
+
 /** Runs every minute. One part that breaks never keeps the others from working. */
-export async function minuteTick(deps: EngineDeps, options: { keepHistoryDays: number }): Promise<void> {
+export async function minuteTick(deps: EngineDeps): Promise<void> {
   const parts = {
+    'letting go what waited for the limit': () => releaseLimited(deps),
     'waking runs': () => wakeRuns(deps),
     'waking callers': () => wakeCallers(deps),
     triggers: () => runDueTriggers(deps),
     'renewing sign-ins': () => renewDue(deps),
-    'deleting old history': () => deleteOld(deps, options.keepHistoryDays),
+    'switching off what keeps failing': () => switchOffFailing(deps),
+    'deleting old history': () => deleteOld(deps),
   }
   for (const [part, work] of Object.entries(parts)) {
     try {
@@ -65,11 +73,35 @@ async function wakeRuns(deps: EngineDeps): Promise<void> {
   for (const { id } of due.results) await enqueue(deps, id)
 }
 
+/** Looks every five minutes, and only at workflows that failed since the last time. */
+async function switchOffFailing(deps: EngineDeps): Promise<void> {
+  const { db } = deps
+  const now = deps.now()
+  if (Math.floor(now / MINUTE) % 5 !== 0) return
+  const { results } = await db
+    .prepare(
+      `SELECT w.id, w.owner_id, COUNT(*) AS runs, SUM(r.status = 'error') AS failed
+       FROM workflows w JOIN runs r ON r.workflow_id = w.id AND r.created_at >= MAX(?1, w.judged_from) AND r.status IN ('success', 'filtered', 'error')
+       WHERE w.is_on = 1 AND w.id IN (SELECT workflow_id FROM runs WHERE status = 'error' AND finished_at > ?2)
+       GROUP BY w.id HAVING runs > ${FAILING.moreRunsThan} AND failed >= runs * ${FAILING.share}`,
+    )
+    .bind(now - FAILING.days * DAY, now - 6 * MINUTE)
+    .all<{ id: string; owner_id: string; runs: number; failed: number }>()
+  for (const { id, owner_id, runs, failed } of results) {
+    await switchOff(deps, owner_id, id, `${failed} of ${runs} runs failed in the last ${FAILING.days} days, so Lintel switched it off. Look at what went wrong, put it right, and switch it on again.`)
+  }
+}
+
 /** Once an hour, in small portions. */
-async function deleteOld({ db, now }: EngineDeps, days: number): Promise<void> {
+async function deleteOld({ db, now }: EngineDeps): Promise<void> {
   if (Math.floor(now() / MINUTE) % 60 !== 7) return
-  await db
-    .prepare('DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE created_at < ?1 AND finished_at < ?1 ORDER BY created_at LIMIT 200)')
-    .bind(now() - days * DAY)
-    .run()
+  const { results: owners } = await db.prepare('SELECT id, keep_days FROM users').all<{ id: string; keep_days: number }>()
+  await db.batch([
+    ...owners.map(({ id, keep_days }) =>
+      db
+        .prepare('DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE owner_id = ?1 AND created_at < ?2 AND finished_at < ?2 ORDER BY created_at LIMIT 200)')
+        .bind(id, now() - keep_days * DAY),
+    ),
+    ...['ai_use', 'queue_use'].map((table) => db.prepare(`DELETE FROM ${table} WHERE day < ?`).bind(dayOf(now() - KEEP_DAY_COUNTS))),
+  ])
 }

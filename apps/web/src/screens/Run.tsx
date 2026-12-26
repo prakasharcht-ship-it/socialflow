@@ -12,7 +12,7 @@ export function Run({ id }: { id: string }) {
   const connectors = useConnectors()
   const { data: run, error, reload } = useLoad<RunDetail>(`/runs/${id}`, (run) => {
     if (MOVING.includes(run.status)) return Date.now() - run.createdAt < 60_000 ? 1500 : 6000
-    return LATER.includes(run.status) || run.hold?.why === 'connection' ? 15_000 : null
+    return LATER.includes(run.status) || run.hold?.why === 'connection' || run.hold?.why === 'limit' ? 15_000 : null
   })
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
@@ -61,6 +61,11 @@ export function Run({ id }: { id: string }) {
                 Try again now
               </button>
             )}
+            {run.hold?.why === 'limit' && (
+              <button className="main" onClick={() => go('/usage')}>
+                See the limit
+              </button>
+            )}
             {run.hold?.why === 'many' && (
               <button className="main" disabled={busy} onClick={press('continue')}>
                 Start this run
@@ -96,7 +101,7 @@ export function Run({ id }: { id: string }) {
                 Go on now
               </button>
             )}
-            {!MOVING.includes(run.status) && (
+            {!MOVING.includes(run.status) && run.hold?.why !== 'limit' && (
               <button disabled={busy} onClick={press('repeat')}>
                 Run all of it again
               </button>
@@ -108,6 +113,7 @@ export function Run({ id }: { id: string }) {
             )}
           </div>
           {run.hold?.why === 'connection' && <p className="help">The run goes on by itself as soon as the connection works again.</p>}
+          {run.hold?.why === 'limit' && <p className="help">It goes on by itself when the next month begins, or a minute after you raise the limit.</p>}
           {run.hold?.why === 'many' && (
             <p className="help">
               <Link href={`/workflows/${run.workflowId}`}>Open the workflow</Link> to start or skip all of them together.

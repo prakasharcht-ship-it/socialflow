@@ -88,6 +88,7 @@ main > .form,
 main > .lead,
 main > .span,
 main > .questions,
+main > .search,
 main > .problem,
 main > div:has(> .problem),
 main > .filters,
@@ -109,6 +110,9 @@ main > .save-bar {
 }
 main > h2 {
   margin-top: 0.75rem;
+}
+main > h2 + .help {
+  margin-top: -1rem;
 }
 .top {
   max-width: 70rem;
@@ -146,7 +150,8 @@ main > h2 {
 }
 .tabs a {
   flex: 1;
-  padding: 0.9rem 1rem;
+  padding: 0.9rem 0;
+  font-size: 0.9375rem;
   text-align: center;
   color: var(--ink);
   text-decoration: none;
@@ -154,6 +159,15 @@ main > h2 {
 }
 .tabs a[aria-current] {
   box-shadow: inset 0 6px 0 var(--canary);
+}
+.to-settings {
+  padding: 0.4rem 0;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 550;
+}
+.to-settings[aria-current] {
+  box-shadow: inset 0 -5px 0 var(--canary);
 }
 .heading {
   display: flex;
@@ -801,6 +815,7 @@ main.alone {
 }
 .how {
   list-style: decimal;
+  overflow-wrap: anywhere;
   padding-left: 1.25rem;
   display: grid;
   gap: 0.5rem;
@@ -820,7 +835,7 @@ main.alone {
     padding-top: 1.25rem;
     justify-content: start;
   }
-  .top > button {
+  .to-settings {
     margin-left: auto;
   }
   .tabs {
@@ -830,6 +845,7 @@ main.alone {
   }
   .tabs a {
     padding: 0.4rem 0.6rem;
+    font-size: 1rem;
   }
   .tabs a[aria-current] {
     box-shadow: inset 0 -5px 0 var(--canary);
@@ -933,9 +949,125 @@ legend:has(+ .list-row) {
   gap: 0.75rem;
 }
 
-meter {
-  width: min(100%, 24rem);
-  height: 0.75rem;
+/* ---- Settings and usage */
+
+.switch-line {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+.outcome:empty {
+  display: none;
+}
+.short-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+.short-form input:not([type='checkbox']) {
+  width: 9rem;
+}
+.big {
+  font-size: 1.25rem;
+}
+.big b {
+  font-size: 2.125rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+/* Each row is a name, a number and a beam as long as the number is large. */
+.bars {
+  display: grid;
+  gap: 1rem;
+}
+.bars > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+}
+.bars > li > :first-child {
+  overflow-wrap: anywhere;
+}
+.bars > li > b {
+  font-variant-numeric: tabular-nums;
+}
+.bars > li > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+.bar {
+  display: block;
+  height: 0.625rem;
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--pencil);
+  border-radius: 0 2px 2px 0;
+}
+.bar.of-all {
+  background: color-mix(in srgb, var(--pencil) 16%, var(--sheet));
+  border-radius: 0 2px 2px 0;
+}
+.bar.nearly > span {
+  background: var(--brick);
+}
+.bar.of-all.nearly {
+  background: color-mix(in srgb, var(--brick) 16%, var(--sheet));
+}
+
+.facts {
+  display: grid;
+}
+.facts > div {
+  display: grid;
+  gap: 0 1rem;
+  padding: 0.5rem 0;
+}
+.facts > div + div {
+  border-top: 1px solid var(--line);
+}
+.facts dt,
+.own-parts dt {
+  font-weight: 600;
+}
+
+/* The apps, each closed until you want to know more. */
+.app > summary {
+  display: grid;
+  gap: 0.1rem 1.5rem;
+  padding: 0.875rem 0;
+  cursor: pointer;
+  list-style: none;
+}
+.app > summary::-webkit-details-marker {
+  display: none;
+}
+.app > summary:hover .row-title {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.app-state {
+  font-weight: 600;
+}
+.app-about {
+  display: grid;
+  gap: 1rem;
+  max-width: 46rem;
+  margin-bottom: 1.25rem;
+  padding-left: 1rem;
+  border-left: 5px solid var(--ink);
+}
+.own-parts {
+  columns: 17rem;
+  column-gap: 2rem;
+}
+.own-parts > div {
+  break-inside: avoid;
+  padding-bottom: 0.875rem;
+}
+h1 + .questions > :first-child {
+  padding-top: 0.25rem;
 }
 
 /* ---- What waits for your tap */
@@ -1031,6 +1163,16 @@ meter {
   .finish {
     padding-left: 20rem;
   }
+  h1 + .questions > :first-child {
+    padding-top: 0.75rem;
+  }
+  .facts > div {
+    grid-template-columns: 8.5rem 1fr;
+  }
+  .app > summary {
+    grid-template-columns: 14rem 1fr auto;
+    align-items: baseline;
+  }
   .review.with-pictures {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     gap: 1rem 1.5rem;
@@ -1121,6 +1263,33 @@ main > .choices {
 }
 .choice > .icon {
   grid-row: 1;
+}
+/* Ready-made workflows, each with a drawing of what it is made of. */
+.templates {
+  width: 100%;
+  border-top: 1.5px solid var(--ink);
+}
+main > .templates {
+  max-width: none;
+}
+.templates > li {
+  border-bottom: 1px solid var(--line);
+}
+.template {
+  width: 100%;
+  display: grid;
+  gap: 0.25rem;
+  padding: 1.125rem 0;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  font-weight: 400;
+}
+.template > b {
+  font-size: 1.125rem;
+}
+.template .small-beam {
+  margin-top: 0.5rem;
 }
 .beginnings .choice {
   display: block;
@@ -1626,6 +1795,17 @@ h4 {
     flex-wrap: nowrap;
     justify-content: space-between;
     padding: 1.125rem 0;
+  }
+  .template {
+    grid-template-columns: minmax(0, 1fr) min(38rem, 52%);
+    grid-template-rows: auto 1fr;
+    gap: 0.25rem 2rem;
+  }
+  .template .small-beam {
+    grid-area: 1 / 2 / 3;
+    align-self: center;
+    width: 100%;
+    margin: 0;
   }
   .small-beam {
     flex: none;

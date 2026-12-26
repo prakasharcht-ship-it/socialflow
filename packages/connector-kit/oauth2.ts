@@ -12,6 +12,8 @@ export interface OAuthSettings {
   scope: string
   /** Send the client ID and secret as a basic login instead of in the request. */
   asLogin?: boolean
+  /** Looks at what the app gave right after you approved. Throws if that is not enough. */
+  check?: (answer: JsonObject) => void
 }
 
 /**
@@ -29,8 +31,10 @@ export function oauth2(settings: (values: JsonObject) => OAuthSettings): Require
         if (scope.trim() !== '') url.searchParams.set('scope', scope.trim())
         return url.href
       },
-      finish: (values, { redirect, code, verifier }, request) =>
-        askForToken(settings(values), { grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier }, request),
+      finish: (values, { redirect, code, verifier }, request) => {
+        const set = settings(values)
+        return askForToken(set, { grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier }, request, set.check)
+      },
     },
     renew: async (values, request) => {
       const refreshToken = values['refreshToken']
@@ -42,7 +46,7 @@ export function oauth2(settings: (values: JsonObject) => OAuthSettings): Require
   }
 }
 
-async function askForToken(settings: OAuthSettings, what: Record<string, string>, request: Request): Promise<Fresh> {
+async function askForToken(settings: OAuthSettings, what: Record<string, string>, request: Request, check?: OAuthSettings['check']): Promise<Fresh> {
   const { clientId, clientSecret, asLogin } = settings
   const response = await request(settings.tokenAddress, {
     method: 'POST',
@@ -72,6 +76,7 @@ async function askForToken(settings: OAuthSettings, what: Record<string, string>
   if (typeof token !== 'string' || token === '') {
     throw new StepError('signIn', 'The app answered without a token. Check the token address.')
   }
+  check?.(answer)
   const seconds = Number(answer['expires_in'])
   const refresh = answer['refresh_token']
   return {

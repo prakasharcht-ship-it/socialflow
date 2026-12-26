@@ -34,7 +34,7 @@ export function StepSettings({ connector, action, step, accounts, onReloadAccoun
           }}
         />
       )}
-      <Fields fields={action.fields} values={step.input} source={{ connector: step.connector, action: step.action, connection: step.connection }} onChange={(input) => onChange({ ...step, input })} />
+      <Fields fields={action.fields} values={step.input} source={{ connector: step.connector, kind: 'action', part: step.action, connection: step.connection }} onChange={(input) => onChange({ ...step, input })} />
     </>
   )
 }

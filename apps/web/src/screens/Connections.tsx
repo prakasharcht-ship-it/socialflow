@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { AiUse, ConnectionInfo, ConnectorInfo } from '#shared'
+import type { ConnectionInfo, ConnectorInfo } from '#shared'
 import { Approve, ConnectionForm, useAccounts } from '../ConnectionForm.tsx'
-import { api, clock, go, useConnectors, useLoad } from '../lib.ts'
+import { api, go, useConnectors } from '../lib.ts'
 import { Link, Loading, Problem, Problems } from '../parts.tsx'
 
 export function Connections() {
@@ -16,10 +16,12 @@ export function Connections() {
         <h1>No connections yet</h1>
         <p>A connection is a saved sign-in to an app, such as an API key. You enter it once, and any step can use it.</p>
         <p>Keys and passwords are encrypted. They are never shown again, not even to you, and they never appear in history.</p>
-        <button className="main" onClick={() => go('/connections/new')}>
-          Add a connection
-        </button>
-        <Ai />
+        <div className="buttons">
+          <button className="main" onClick={() => go('/connections/new')}>
+            Add a connection
+          </button>
+          <button onClick={() => go('/apps')}>See all apps</button>
+        </div>
       </section>
     )
   }
@@ -27,9 +29,12 @@ export function Connections() {
     <>
       <div className="heading">
         <h1>Connections</h1>
-        <button className="main" onClick={() => go('/connections/new')}>
-          Add one
-        </button>
+        <div className="buttons">
+          <button onClick={() => go('/apps')}>See all apps</button>
+          <button className="main" onClick={() => go('/connections/new')}>
+            Add one
+          </button>
+        </div>
       </div>
       <ul className="rows">
         {data.connections.map((connection) => {
@@ -49,31 +54,14 @@ export function Connections() {
           )
         })}
       </ul>
-      <Ai />
     </>
   )
 }
 
-/** The AI needs no sign-in, but it has a limit per day. */
-function Ai() {
-  const { data } = useLoad<AiUse>('/ai-use')
-  if (!data) return null
-  const { used, free, resetsAt } = data
-  const share = used >= free ? 100 : Math.min(99, Math.round((used / free) * 100))
-  return (
-    <section className="field">
-      <h2>Free AI</h2>
-      <p>{used === 0 ? 'Not used yet today.' : `${share}% of today’s free allowance is used.`} It starts anew at {clock(resetsAt)}.</p>
-      <meter min={0} max={free} value={Math.min(used, free)} aria-label="Free AI used today" />
-      <p className="help">It is part of your free Cloudflare account and needs no sign-in. One caption takes about 1%.</p>
-    </section>
-  )
-}
-
-export function NewConnection() {
+export function NewConnection({ app: given }: { app: string }) {
   const { data } = useAccounts()
   const able = useConnectors()?.filter((c) => c.signIns.length > 0)
-  const [app, setApp] = useState('')
+  const [app, setApp] = useState(given)
   if (!data || !able) return <Loading what="Loading" />
   const connector = able.find((c) => c.key === app) ?? (able.length === 1 ? able[0] : undefined)
   return (
@@ -85,7 +73,7 @@ export function NewConnection() {
           <span className="label">App</span>
           <select value={app} onChange={(e) => setApp(e.target.value)}>
             <option value="">Choose…</option>
-            {able.map((c) => (
+            {able.toSorted((a, b) => a.name.localeCompare(b.name)).map((c) => (
               <option key={c.key} value={c.key}>
                 {c.name}
               </option>

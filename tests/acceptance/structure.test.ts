@@ -198,7 +198,7 @@ describe('Workflows that are a step of others', () => {
   it('never belong to someone else', async () => {
     const rules = await world.workflow([http('step1')], { trigger: CALLED() })
     const id = await world.workflow([use('step1', rules)])
-    await env.DB.prepare(`INSERT OR IGNORE INTO users VALUES ('someone else', 'Someone', 0)`).run()
+    await env.DB.prepare(`INSERT OR IGNORE INTO users (id, name, created_at) VALUES ('someone else', 'Someone', 0)`).run()
     await env.DB.prepare(`UPDATE workflows SET owner_id = 'someone else' WHERE id = ?`).bind(rules).run()
     const started = await startRun(world.deps, { workflowId: id, key: 'x', data: {} })
     await advance(world.deps, started!.runId)

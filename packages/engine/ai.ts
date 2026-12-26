@@ -1,6 +1,7 @@
 import { StepError, type AskAi, type Question } from '#connector-kit'
-import type { AiUse } from '#shared'
+import type { FreeUse } from '#shared'
 import type { EngineDeps } from './start.ts'
+import { dayOf, nextDay } from './usage.ts'
 
 /** Sends a request to a model on Cloudflare. Tests put a stand-in here. */
 export type RunModel = (model: string, input: Record<string, unknown>) => Promise<unknown>
@@ -14,7 +15,6 @@ const FREE_PER_DAY = 10_000
 const TIME_LIMIT_MS = 45_000
 const LONGEST_ANSWER_TOKENS = 2048
 const LONGEST_MATERIAL = 30_000
-const DAY = 24 * 60 * 60_000
 
 export function makeAi(deps: EngineDeps, ownerId: string): AskAi {
   return async (question) => {
@@ -137,15 +137,7 @@ async function count({ db, now }: EngineDeps, ownerId: string, neurons: number, 
     .catch((error: unknown) => console.error(JSON.stringify({ message: 'Could not count the AI use', error: String(error) })))
 }
 
-export async function readAiUse({ db, now }: EngineDeps, ownerId: string): Promise<AiUse> {
+export async function readAiUse({ db, now }: EngineDeps, ownerId: string): Promise<FreeUse> {
   const used = await db.prepare('SELECT neurons FROM ai_use WHERE owner_id = ? AND day = ?').bind(ownerId, dayOf(now())).first<number>('neurons')
   return { used: Math.round(used ?? 0), free: FREE_PER_DAY, resetsAt: nextDay(now()) }
-}
-
-function dayOf(time: number): string {
-  return new Date(time).toISOString().slice(0, 10)
-}
-
-function nextDay(now: number): number {
-  return (Math.floor(now / DAY) + 1) * DAY
 }

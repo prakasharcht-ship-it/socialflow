@@ -29,7 +29,7 @@ describe('A schedule at 9:00 India time', () => {
     // 8:50 to 9:20 in India, with two clocks at once.
     for (let i = 0; i < 30; i++) {
       world.time += MINUTE
-      await Promise.all([minuteTick(world.deps, { keepHistoryDays: 30 }), minuteTick(world.deps, { keepHistoryDays: 30 })])
+      await Promise.all([minuteTick(world.deps), minuteTick(world.deps)])
       await world.work()
     }
     expect(await world.started(id)).toMatchObject([{ date: '2027-01-10', time: '09:00', weekday: 'Sunday', at: '2027-01-10T03:30:00.000Z', status: 'success' }])
@@ -135,7 +135,7 @@ describe('A timed check', () => {
     // Both read the list before either one saves.
     await Promise.all([1, 2].map(async () => {
       await env.DB.prepare('UPDATE trigger_state SET next_at = ? WHERE workflow_id = ?').bind(world.time, id).run()
-      await minuteTick(world.deps, { keepHistoryDays: 30 })
+      await minuteTick(world.deps)
     }))
     await world.work()
     expect(await world.started(id)).toHaveLength(1)
@@ -308,7 +308,7 @@ describe('A timed check', () => {
     world.app = () => new Promise((resolve) => (answer = () => resolve(Response.json(items))))
     world.time += 6 * MINUTE
     await env.DB.prepare('UPDATE trigger_state SET next_at = ? WHERE every IS NOT NULL').bind(world.time).run()
-    const tick = minuteTick(world.deps, { keepHistoryDays: 30 })
+    const tick = minuteTick(world.deps)
     await expect.poll(() => world.started(id).then((runs) => runs.length)).toBe(1)
     await expect.poll(() => world.calls.length).toBeGreaterThan(0)
     answer()

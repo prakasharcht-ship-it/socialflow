@@ -45,7 +45,7 @@ beforeEach(async () => {
 
 describe('Signing in', () => {
   it('everything is closed without it', async () => {
-    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention'], ['POST', '/api/runs/x/approve'], ['POST', '/api/runs/x/refuse'], ['POST', '/api/choices'], ['GET', '/api/picture?url=https://example.com/a.jpg'], ['GET', '/api/ai-use'], ['PATCH', '/api/workflows/x'], ['PUT', '/api/workflows/x/draft'], ['POST', '/api/workflows/x/drop-draft'], ['POST', '/api/workflows/x/publish'], ['GET', '/api/workflows/x/versions'], ['POST', '/api/workflows/x/versions/1/open'], ['GET', '/api/workflows/x/examples'], ['PUT', '/api/workflows/x/example'], ['POST', '/api/workflows/x/listen'], ['POST', '/api/workflows/x/test'], ['GET', '/api/folders'], ['POST', '/api/folders'], ['PATCH', '/api/folders/x'], ['DELETE', '/api/folders/x']] as const) {
+    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention'], ['POST', '/api/runs/x/approve'], ['POST', '/api/runs/x/refuse'], ['POST', '/api/choices'], ['GET', '/api/picture?url=https://example.com/a.jpg'], ['GET', '/api/usage'], ['GET', '/api/settings'], ['PATCH', '/api/settings'], ['POST', '/api/devices'], ['DELETE', '/api/devices/x'], ['POST', '/api/alerts/test'], ['PATCH', '/api/workflows/x'], ['PUT', '/api/workflows/x/draft'], ['POST', '/api/workflows/x/drop-draft'], ['POST', '/api/workflows/x/publish'], ['GET', '/api/workflows/x/versions'], ['POST', '/api/workflows/x/versions/1/open'], ['GET', '/api/workflows/x/examples'], ['PUT', '/api/workflows/x/example'], ['POST', '/api/workflows/x/listen'], ['POST', '/api/workflows/x/test'], ['GET', '/api/folders'], ['POST', '/api/folders'], ['PATCH', '/api/folders/x'], ['DELETE', '/api/folders/x']] as const) {
       expect((await call(method, path)).status, path).toBe(401)
     }
   })
@@ -315,12 +315,12 @@ describe('Help for the forms', () => {
   })
 
   it('choices and pictures say calmly what is wrong', async () => {
-    expect((await call('POST', '/api/choices', { connector: 'filter', action: 'onlyIf', field: 'x', connection: 'y' })).status).toBe(404)
-    expect((await call('POST', '/api/choices', { connector: 'buffer', action: 'createPost', field: 'channel', connection: 'gone' })).status).toBe(422)
+    expect((await call('POST', '/api/choices', { connector: 'filter', part: 'onlyIf', field: 'x', connection: 'y' })).status).toBe(404)
+    expect((await call('POST', '/api/choices', { connector: 'buffer', part: 'createPost', field: 'channel', connection: 'gone' })).status).toBe(422)
     for (const url of ['', 'nonsense', 'http://127.0.0.1/a.jpg', 'https://10.0.0.1/a.jpg', 'https://localhost/a.jpg', 'file:///etc/passwd', `${ORIGIN}/api/runs`]) {
       expect((await call('GET', `/api/picture?${new URLSearchParams({ url })}`)).status, url).toBe(404)
     }
-    expect((await call('GET', '/api/ai-use')).body).toMatchObject({ used: 0, free: 10_000 })
+    expect((await call('GET', '/api/usage')).body).toMatchObject({ ai: { used: 0, free: 10_000 } })
   })
 
   it('names for the answers of the AI are checked', async () => {

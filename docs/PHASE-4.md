@@ -67,7 +67,7 @@ post.
 
 It gives you an idea for a post every Monday morning, and waits for your OK.
 
-1. On the first page, choose **New workflow**, then **An empty workflow**.
+1. On the first page, choose **New workflow**, then **Start with an empty one**.
 2. Under "What starts it?", choose **At a set time**.
 3. Under "How often", choose **Every week**. Check that it says Monday and 09:00.
 
@@ -132,7 +132,7 @@ When you do not want `Idea for Monday` any more, turn its switch off, or delete 
 - **Run now uses the published version,** not your draft, and does every step for real.
 - **A test is not a run.** It does not appear in History.
 - **Each test of the AI uses a little of the free amount for the day.** How much is used
-  is at the bottom of the tab **Connections**.
+  is in the tab **Usage**.
 - **A run that is already under way** or waits for your tap keeps the version that it
   started with, also when you publish a new one.
 - **For your own web address:** tap **Webhook** and choose **Catch an example**. The next
@@ -175,7 +175,8 @@ version, and folders.
 3. **Publishing another start begins anew.** If you change which account or list a
    workflow looks at, everything that is already there counts as old.
 4. **Branches, waiting times and loops** came later, see [Phase 5](PHASE-5.md).
-5. **You are still not told outside Lintel that something waits.** That comes in Phase 6.
+5. **You can miss that something waits for you.** Switch on the alerts of
+   [Phase 6](PHASE-6.md).
 6. **More processing on Cloudflare.** The free plan allows 10 ms for each piece of work.
    The new pages ask the database simple questions, so it should fit, but only Cloudflare
    can tell. Look at **Workers & Pages > lintel > Metrics**, at CPU time.

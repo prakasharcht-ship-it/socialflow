@@ -8,13 +8,16 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 - [From Instagram to your LinkedIn page](docs/PHASE-3.md), what Phase 3 adds
 - [Build your own workflows](docs/PHASE-4.md), what Phase 4 adds
 - [Branches, waits and loops](docs/PHASE-5.md), what Phase 5 adds
+- [Alerts, more apps and your limits](docs/PHASE-6.md), what Phase 6 adds
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
 
-Phases 1 to 5 of 7 are built: Run now, Webhook, Schedule, timed checks that never
+Phases 1 to 6 of 7 are built: Run now, Webhook, Schedule, timed checks that never
 handle an item twice, Filter, Paths, Loop, Delay, Formatter, Storage, workflows that use
-each other, HTTP Request, Instagram, AI text, Approval, Buffer, encrypted connections
-(API key, login, OAuth 2), automatic retries, history, sign-in, and an editor with
-drafts, versions, folders, data to tap on and tests of one step.
+each other, HTTP Request, Instagram, News and blogs, Google Sheets, Gmail, AI text,
+Approval, Buffer, encrypted connections (API key, login, OAuth 2), automatic retries, a
+history that you can search, sign-in, alerts on phones and by email, a monthly limit,
+ready-made workflows, and an editor with drafts, versions, folders, data to tap on and
+tests of one step.
 
 ## For whoever works on the code
 

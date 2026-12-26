@@ -14,7 +14,6 @@ import {
   listen,
   loadChoices,
   previewTrigger,
-  readAiUse,
   readExamples,
   readOwnHost,
   repeatWholeRun,
@@ -33,6 +32,7 @@ import { changeConnection, checkAccounts, createConnection, deleteConnection, fi
 import { makeDeps } from './deps.ts'
 import { createFolder, deleteFolder, listFolders, renameFolder } from './folders.ts'
 import { getRound, getRun, listRuns } from './history.ts'
+import { addDevice, changeSettings, readSettings, readUsage, removeDevice, testAlerts } from './settings.ts'
 import { forget, listRemembered } from './storage.ts'
 import { clearedCookie, codeState, isRightCode, readSession, sessionCookie } from './session.ts'
 import {
@@ -133,7 +133,8 @@ api.use(async (c, next) => {
 })
 
 api.get('/connectors', (c) => {
-  const list: ConnectorInfo[] = connectors.map(({ key, name, icon, description, triggers, actions, signIns = {} }) => ({
+  const list: ConnectorInfo[] = connectors.map(({ key, name, icon, description, triggers, actions, signIns = {}, facts = null }) => ({
+    facts,
     key,
     name,
     icon,
@@ -318,7 +319,8 @@ api.post('/choices', async (c) => {
   const word = (key: string) => String(body[key] ?? '')
   const input = typeof body['input'] === 'object' && body['input'] !== null ? (body['input'] as JsonObject) : {}
   try {
-    const choices = await loadChoices(c.var.deps, c.var.userId, { connector: word('connector'), action: word('action'), field: word('field'), connection: word('connection'), input })
+    const kind = body['kind'] === 'trigger' ? 'trigger' : 'action'
+    const choices = await loadChoices(c.var.deps, c.var.userId, { connector: word('connector'), kind, part: word('part'), field: word('field'), connection: word('connection'), input })
     return choices ? c.json(choices) : c.json(NOT_FOUND, 404)
   } catch (error) {
     if (error instanceof StepError) return refuse(c, [error.message])
@@ -371,8 +373,6 @@ api.post('/workflows/:id/run', async (c) => {
 
 // ---- Connections
 
-api.get('/ai-use', async (c) => c.json(await readAiUse(c.var.deps, c.var.userId)))
-
 api.get('/attention', async (c) => c.json(await listAttention(c.var.deps, c.var.userId)))
 
 api.get('/connections', async (c) => c.json({ connections: await listConnections(c.var.deps, c.var.userId), returnAddress: returnAddress(new URL(c.req.url).origin) }))
@@ -397,6 +397,30 @@ api.post('/connections/:id/approve', async (c) => answerFor(c, await startApprov
 
 api.delete('/connections/:id', async (c) => answerFor(c, await deleteConnection(c.var.deps, c.var.userId, c.req.param('id'))))
 
+// ---- Settings and usage
+
+api.get('/usage', async (c) => c.json(await readUsage(c.var.deps, c.var.userId)))
+
+api.get('/settings', async (c) => c.json(await readSettings(c.var.deps, c.var.userId)))
+
+api.patch('/settings', async (c) => {
+  const problems = await changeSettings(c.var.deps, c.var.userId, await readJson(c.req.raw))
+  return problems.length > 0 ? refuse(c, problems) : c.json({ ok: true })
+})
+
+api.post('/devices', async (c) => {
+  try {
+    return answerFor(c, await addDevice(c.var.deps, c.var.userId, await readJson(c.req.raw)))
+  } catch (error) {
+    if (error instanceof StepError) return refuse(c, [error.message])
+    throw error
+  }
+})
+
+api.delete('/devices/:id', async (c) => ((await removeDevice(c.var.deps, c.var.userId, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)))
+
+api.post('/alerts/test', async (c) => answerFor(c, await testAlerts(c.var.deps, c.var.userId)))
+
 // ---- History
 
 api.get('/runs', async (c) =>
@@ -405,6 +429,7 @@ api.get('/runs', async (c) =>
       workflowId: c.req.query('workflow'),
       status: c.req.query('status'),
       before: c.req.query('before'),
+      words: c.req.query('words'),
     }),
   ),
 )

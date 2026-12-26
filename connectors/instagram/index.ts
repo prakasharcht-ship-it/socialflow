@@ -36,6 +36,11 @@ export default defineConnector({
   icon: '◎',
   version: '1.0.0',
   description: 'Reads the posts of your own Instagram account.',
+  facts: {
+    cost: 'Free.',
+    approval: 'A professional account that is public, and a free Meta app of your own. Meta does not have to check it, because it reads only your own account.',
+    limits: 'The access token ends after 60 days. Lintel renews it every week.',
+  },
   signIns: {
     token: {
       name: 'Your own Meta app',

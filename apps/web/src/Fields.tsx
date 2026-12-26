@@ -1,15 +1,23 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { isShown, type CallableWorkflow, type Choice, type Field, type Json, type JsonObject } from '#shared'
 import { useData } from './editor/data.tsx'
 import { TokenBox } from './editor/TokenBox.tsx'
 import { api, useLoad } from './lib.ts'
+import { newName, ownTimeZone } from './times.ts'
 import { Link, Problems } from './parts.tsx'
 
-/** Where the choices of a "live" dropdown come from. */
+/** Where the choices of a "live" box come from. */
 export interface Source {
   connector: string
-  action: string
+  kind: 'action' | 'trigger'
+  part: string
   connection: string | undefined
+}
+
+/** What was filled in above a box, because its choices can depend on that. */
+interface Before {
+  fields: Field[]
+  values: JsonObject
 }
 
 interface Props {
@@ -23,17 +31,18 @@ interface Props {
 
 /** Draws the boxes of any connector from its definition. Inside the editor, they also take data from earlier steps. */
 export function Fields({ fields, values, onChange, secretsSaved = false, source }: Props) {
-  return fields
-    .filter((field) => field.type !== 'id' && isShown(field, fields, values))
-    .map((field) => {
-      const value = values[field.key] ?? field.default ?? null
-      const change = (next: Json) => onChange({ ...values, [field.key]: next })
-      if (field.type === 'handOver') {
-        const workflow = values[fields.find((other) => other.type === 'workflow')?.key ?? '']
-        return <HandOver key={field.key} field={field} workflow={String(workflow ?? '')} value={value} onChange={change} />
-      }
-      return <Box key={field.key} field={field} value={value} secretsSaved={secretsSaved} source={source} onChange={change} />
-    })
+  const shown = fields.filter((field) => field.type !== 'id' && isShown(field, fields, values))
+  return shown.map((field, i) => {
+    const value = values[field.key] ?? field.default ?? null
+    const change = (next: Json) => onChange({ ...values, [field.key]: next })
+    const before = { fields: shown.slice(0, i), values }
+    if (field.type === 'handOver' && field.live) return <LiveBoxes key={field.key} field={field} source={source} before={before} value={value} onChange={change} />
+    if (field.type === 'handOver') {
+      const workflow = values[fields.find((other) => other.type === 'workflow')?.key ?? '']
+      return <HandOver key={field.key} field={field} workflow={String(workflow ?? '')} value={value} onChange={change} />
+    }
+    return <Box key={field.key} field={field} value={value} secretsSaved={secretsSaved} source={source} before={before} onChange={change} />
+  })
 }
 
 interface BoxProps {
@@ -41,10 +50,11 @@ interface BoxProps {
   value: Json
   secretsSaved: boolean
   source: Source | undefined
+  before: Before
   onChange: (value: Json) => void
 }
 
-function Box({ field, value, secretsSaved, source, onChange }: BoxProps) {
+function Box({ field, value, secretsSaved, source, before, onChange }: BoxProps) {
   const id = useId()
   const data = useData()
   if (field.type === 'list') return <Rows field={field} value={value} onChange={onChange} />
@@ -71,7 +81,7 @@ function Box({ field, value, secretsSaved, source, onChange }: BoxProps) {
     return (
       <div className="field">
         {label}
-        <LiveChoices id={id} describedBy={describedBy} field={field.key} source={source} value={String(value ?? '')} onChange={onChange} />
+        <LiveChoices id={id} describedBy={describedBy} field={field.key} source={source} before={before} value={String(value ?? '')} onChange={onChange} />
         {help}
       </div>
     )
@@ -169,31 +179,70 @@ function Box({ field, value, secretsSaved, source, onChange }: BoxProps) {
   )
 }
 
-/** A dropdown with what is in your account right now. */
-function LiveChoices({ id, describedBy, field, source, value, onChange }: { id: string; describedBy: string | undefined; field: string; source: Source | undefined; value: string; onChange: (value: string) => void }) {
+/** Reads from your account what there is to choose, and again when something above the box changes. */
+function useChoices(field: string, source: Source | undefined, { fields, values }: Before) {
   const [round, setRound] = useState(0)
   const [found, setFound] = useState<{ choices?: Choice[]; problem?: string }>({})
-  const { connector, action, connection } = source ?? {}
+  const { connector, kind, part, connection } = source ?? {}
+  const given = JSON.stringify(Object.fromEntries(fields.map(({ key }) => [key, values[key] ?? null])))
+  const empty = fields.find((other) => other.required && String(values[other.key] ?? other.default ?? '').trim() === '')
+  const missing = !connection ? 'Choose the account first.' : empty ? `First fill in “${empty.label}”.` : ''
+  const isFirst = useRef(true)
   useEffect(() => {
     setFound({})
-    if (!connection) return
+    if (missing) return
     let live = true
-    api<Choice[]>('POST', '/choices', { connector, action, field, connection }).then(
-      (choices) => {
-        if (!live) return
-        setFound({ choices })
-        // With only one possible answer there is nothing to ask.
-        if (value === '' && choices.length === 1) onChange(choices[0]!.value)
-      },
-      (error: Error) => live && setFound({ problem: error.message }),
-    )
+    const load = async () => {
+      try {
+        const choices = await api<Choice[]>('POST', '/choices', { connector, kind, part, field, connection, input: JSON.parse(given) as JsonObject })
+        if (live) setFound({ choices })
+      } catch (error) {
+        if (live) setFound({ problem: (error as Error).message })
+      }
+    }
+    // While you are still typing in another box, it waits until you are done.
+    const timer = setTimeout(load, isFirst.current ? 0 : 600)
+    isFirst.current = false
     return () => {
       live = false
+      clearTimeout(timer)
     }
-  }, [connector, action, field, connection, round])
+  }, [connector, kind, part, field, connection, given, missing, round])
+  return { ...found, missing, again: () => setRound((n) => n + 1) }
+}
 
-  const { choices, problem } = found
-  if (!connection) return <span className="help">Choose the account first.</span>
+function NotLoaded({ problem, again }: { problem: string; again: () => void }) {
+  return (
+    <>
+      <Problems list={[problem]} />
+      <div className="buttons">
+        <button type="button" className="small" onClick={again}>
+          Load the list again
+        </button>
+      </div>
+    </>
+  )
+}
+
+interface LiveProps {
+  id: string
+  describedBy: string | undefined
+  field: string
+  source: Source | undefined
+  before: Before
+  value: string
+  onChange: (value: string) => void
+}
+
+/** A dropdown with what is in your account right now. */
+function LiveChoices({ id, describedBy, field, source, before, value, onChange }: LiveProps) {
+  const { choices, problem, missing, again } = useChoices(field, source, before)
+  // With only one possible answer there is nothing to ask.
+  useEffect(() => {
+    if (value === '' && choices?.length === 1) onChange(choices[0]!.value)
+  }, [choices])
+
+  if (missing) return <span className="help">{missing}</span>
   return (
     <>
       <select id={id} aria-describedby={describedBy} value={value} disabled={!choices && !problem} onChange={(e) => onChange(e.target.value)}>
@@ -205,15 +254,37 @@ function LiveChoices({ id, describedBy, field, source, value, onChange }: { id: 
           </option>
         ))}
       </select>
-      {problem && <Problems list={[problem]} />}
-      {problem && (
-        <div className="buttons">
-          <button type="button" className="small" onClick={() => setRound(round + 1)}>
-            Load the list again
-          </button>
-        </div>
-      )}
+      {problem && <NotLoaded problem={problem} again={again} />}
     </>
+  )
+}
+
+/** One box for each thing that the app has room for right now, such as each column of a sheet. */
+function LiveBoxes({ field, source, before, value, onChange }: { field: Field; source: Source | undefined; before: Before; value: Json; onChange: (value: Json) => void }) {
+  const { choices, problem, missing, again } = useChoices(field.key, source, before)
+  const values = value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  const filled = Object.keys(values).filter((name) => values[name] !== '' && values[name] !== null)
+  const boxes = choices?.map(({ value: key, label }): Field => ({ key, label, type: 'longText', mayTurnOutEmpty: true }))
+  // What you filled in stays in sight, even if there is no place for it any more.
+  const gone = (choices ? filled.filter((name) => !choices.some((choice) => choice.value === name)) : []).map(
+    (key): Field => ({ key, label: key, type: 'longText', mayTurnOutEmpty: true, help: `There is no “${key}” any more. Add it there again, or empty this box.` }),
+  )
+  return (
+    <fieldset className="field list">
+      <legend className="label">{field.label}</legend>
+      {field.help && <span className="help">{field.help}</span>}
+      {missing ? (
+        <span className="help">{missing}</span>
+      ) : problem ? (
+        <NotLoaded problem={problem} again={again} />
+      ) : boxes ? (
+        <div className="list-row">
+          <Fields fields={[...boxes, ...gone]} values={values} onChange={(next) => onChange(Object.fromEntries(Object.entries(next).filter(([, text]) => text !== '')))} />
+        </div>
+      ) : (
+        <span className="help">Loading your list</span>
+      )}
+    </fieldset>
   )
 }
 
@@ -307,16 +378,6 @@ function Rows({ field, value, onChange }: { field: Field; value: Json; onChange:
   )
 }
 
-/** Some browsers still use old names for these cities. */
-const NEW_NAMES: Record<string, string> = {
-  'Asia/Calcutta': 'Asia/Kolkata',
-  'Asia/Katmandu': 'Asia/Kathmandu',
-  'Asia/Rangoon': 'Asia/Yangon',
-  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
-  'Europe/Kiev': 'Europe/Kyiv',
-}
-const newName = (zone: string) => NEW_NAMES[zone] ?? zone
-
 function TimeZones({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
   const zones = [...new Set([...Intl.supportedValuesOf('timeZone').map(newName), 'UTC', ...(value === '' ? [] : [value])])].sort()
   const regions = new Map<string, string[]>()
@@ -346,7 +407,7 @@ export function startValues(fields: Field[]): JsonObject {
   for (const field of fields) {
     if (field.default !== undefined) values[field.key] = field.default
     else if (field.type === 'id') values[field.key] = crypto.randomUUID().slice(0, 8)
-    else if (field.type === 'timeZone') values[field.key] = newName(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    else if (field.type === 'timeZone') values[field.key] = ownTimeZone()
     else if (field.type === 'list' && field.required) values[field.key] = [startValues(field.fields ?? [])]
   }
   return values

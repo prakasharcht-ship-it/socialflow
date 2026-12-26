@@ -24,6 +24,11 @@ export default defineConnector({
   icon: '⇄',
   version: '1.1.0',
   description: 'Sends a request to any web address. Use it for an app that has no connector yet.',
+  facts: {
+    cost: 'Free in Lintel. The other app may ask for money.',
+    approval: 'What the other app asks for, such as an API key.',
+    limits: 'What the other app allows. Addresses inside a private network are blocked.',
+  },
   signIns,
   triggers: {
     newItems: { ...newItems, fields: [...newItems.fields, headersField], problems: findSecrets, hide, look: (input, request) => newItems.look(input, (url, init) => request(url, { ...init, headers: readHeaders(input) })) },

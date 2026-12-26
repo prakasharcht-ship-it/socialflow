@@ -3,6 +3,7 @@ import type { Json, JsonObject, Review, StepDefinition } from '#shared'
 import { ConnectionProblem, type OpenConnection } from './connections.ts'
 import { roundName, type Ended, type Move, type Place } from './route.ts'
 import { enqueue, SAFETY_NET, wakeBlocked, wakeCallers, type EngineDeps } from './start.ts'
+import { countAction } from './usage.ts'
 
 const MINUTE = 60_000
 
@@ -87,13 +88,12 @@ export class Work {
    */
   async finishStep(turn: Turn, output: Json, move: Move, stay: boolean, items?: Json[]): Promise<boolean> {
     const { action, position } = turn
+    if (action.local) return this.moveOn([this.saveStep(turn, 'success', { output, ...(items ? { items } : {}) }, { onlyIfOurs: true })], position, move, stay)
     // The app has already done its work, so that is saved even if the run was stopped meanwhile.
-    const saveStep = action.local
-      ? this.saveStep(turn, 'success', { output, ...(items ? { items } : {}) }, { onlyIfOurs: true })
-      : this.deps.db
-          .prepare(`UPDATE run_steps SET status = 'success', output = ?, error = NULL, finished_at = ? WHERE run_id = ? AND position = ?`)
-          .bind(toSave(output), this.deps.now(), this.run.id, position)
-    return this.moveOn([saveStep], position, move, stay)
+    const saveStep = this.deps.db
+      .prepare(`UPDATE run_steps SET status = 'success', output = ?, error = NULL, finished_at = ? WHERE run_id = ? AND position = ?`)
+      .bind(toSave(output), this.deps.now(), this.run.id, position)
+    return this.moveOn([countAction(this.deps, this.run, position), saveStep], position, move, stay)
   }
 
   /** The rest of this round is left out, for example because a filter said no. */
@@ -273,6 +273,16 @@ export class Work {
   /** Nothing is lost: the run goes on from this step when the account works again. */
   private async waitForAccount(turn: Turn, problem: ConnectionProblem, mayHaveArrived: boolean): Promise<void> {
     await this.putOnHold(turn, { error: problem.message }, 'connection', problem.message, { mayHaveArrived, connectionId: problem.connectionId })
+  }
+
+  /** The monthly limit is reached. The step has not begun, so there is nothing to save about it. */
+  async waitForRoom(limit: number): Promise<void> {
+    const message = `Your limit of ${limit.toLocaleString('en')} ${limit === 1 ? 'action' : 'actions'} a month is reached. This goes on when the next month begins, or when you raise the limit.`
+    await this.deps.db
+      .prepare(`UPDATE runs SET status = 'on hold', hold = 'limit', crashes = 0, lease = NULL, wake_at = NULL, message = ? WHERE id = ? AND lease = ?`)
+      .bind(message, this.run.id, this.lease)
+      .run()
+    await this.freePlace()
   }
 
   /** The app may or may not have done the work. Only a person can tell. */

@@ -155,7 +155,7 @@ describe('When the server stops in the middle of a run', () => {
     for (let i = 0; i < 20; i++) {
       await scheduler.wait(20)
       world.time += MINUTE
-      await minuteTick(world.deps, { keepHistoryDays: 30 })
+      await minuteTick(world.deps)
       for (const next of world.queue.splice(0)) void advance(world.deps, next)
     }
     const run = await world.run(id)

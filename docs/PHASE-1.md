@@ -95,7 +95,7 @@ Tap a part to see its "Data in" and "Data out".
 
 ### Test 2. Start it from outside
 
-1. Go back to **Workflows**. Choose **New workflow**, then **An empty workflow**.
+1. Go back to **Workflows**. Choose **New workflow**, then **Start with an empty one**.
 2. Choose **When data arrives at my web address**, and close the part.
 3. Tap **Add a step**, and choose **Continue only if**. Tap into the box "This", and
    type `{{trigger.body.name}}`. Under "Test", choose **has any value**. Close the part.
@@ -168,8 +168,8 @@ computer either.
 3. **A post that may or may not have arrived.** Nobody can solve this completely.
    Lintel stops and asks you, unless you choose "Send it again" for that step. The
    workflow of test 2 uses "Send it again", because a double test message does no harm.
-4. **You are not warned when a run fails.** You have to look in History. Alerts come
-   in Phase 6.
+4. **A run can fail without you seeing it.** Look in History, or switch on the alerts of
+   [Phase 6](PHASE-6.md).
 5. **Do not type passwords or keys in a step.** Lintel refuses the usual ones, but it
    can not recognise every one. Save them under **Connections**, where they are
    encrypted. That is new in [Phase 2](PHASE-2.md).

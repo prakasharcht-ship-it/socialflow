@@ -80,7 +80,7 @@ export interface ActionContext {
 export interface OutboundInit {
   method?: string
   headers?: Record<string, string>
-  body?: string
+  body?: string | Uint8Array<ArrayBuffer>
 }
 
 export interface OutboundResponse {
@@ -91,6 +91,9 @@ export interface OutboundResponse {
   cutShort: boolean
 }
 
+/** Reads the choices of dropdowns marked "live" from the account. By the key of the box. */
+export type LoadChoices = Record<string, (input: JsonObject, request: Request) => Promise<Choice[]>>
+
 interface AnyTrigger {
   name: string
   description: string
@@ -99,6 +102,7 @@ interface AnyTrigger {
   /** If a list decides what comes in, the example follows that list. */
   gives?: Gives
   connection?: NeedsConnection
+  choices?: LoadChoices
   /** Problems to show when the workflow is saved. */
   problems?: (input: JsonObject) => string[]
   /** Removes anything secret, so that a draft never contains it. */
@@ -118,6 +122,11 @@ export interface CheckTrigger extends AnyTrigger {
   kind: 'check'
   /** Returns the items oldest first. The engine finds out which ones are new. */
   look: (input: JsonObject, request: Request) => Promise<Item[]>
+  /**
+   * For long lists. Then `look` only finds the keys and where each item is, and
+   * this reads the whole data of the few that are needed, in the same order.
+   */
+  read?: (input: JsonObject, where: Json[], request: Request) => Promise<Json[]>
 }
 
 export interface Item {
@@ -200,8 +209,7 @@ export interface Action {
    * rounds of a loop. It can look the same, but it is not what was lost.
    */
   find?: (input: JsonObject, context: ActionContext & { since: number; others: Json[] }) => Promise<Json | null>
-  /** The choices for dropdowns marked "live", read from the account. */
-  choices?: Record<string, (input: JsonObject, request: Request) => Promise<Choice[]>>
+  choices?: LoadChoices
   /** Problems to show when the workflow is saved, before it ever runs. */
   problems?: (input: JsonObject) => string[]
   /** Removes anything secret from the input before it is written to history or to a draft. */
@@ -225,6 +233,10 @@ export interface Connector {
   description: string
   /** The ways to sign in, if this app needs an account. */
   signIns?: Record<string, SignIn>
+  /** If this app can send you a message with your account: then alerts can go there too. */
+  sendToMe?: (message: { title: string; text: string }, request: Request) => Promise<void>
+  /** For an app outside of Lintel, in plain words and from its official pages. */
+  facts?: { cost: string; approval: string; limits: string }
   triggers: Record<string, Trigger>
   actions: Record<string, Action>
 }

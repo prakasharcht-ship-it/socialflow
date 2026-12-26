@@ -9,6 +9,7 @@ import { request } from './outbound.ts'
 import { stopRun } from './control.ts'
 import { intoBranch, intoLoop, nextRound, onward, readPlace, roundName, roundsAround, type Loop, type Move } from './route.ts'
 import { holdBack, type EngineDeps } from './start.ts'
+import { countMessage, readLimit } from './usage.ts'
 import { LEASE, MAX_SAVED, Work, type RunRow, type Turn } from './work.ts'
 
 /** Steps that need no other app are done together, but only so many. More could use up the processing time of one turn. */
@@ -57,15 +58,22 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
     .bind(lease, deps.now() + LEASE, runId)
     .first<RunRow>()
 
-  if (run === null) return holdBack(deps, runId)
+  if (run === null) {
+    await countMessage(deps).run()
+    return holdBack(deps, runId)
+  }
 
-  const [versions, settings] = await db.batch<Record<string, unknown>>([
+  const [versions, settings, limits] = await db.batch<Record<string, unknown>>([
     db.prepare('SELECT definition FROM workflow_versions WHERE workflow_id = ? AND version = ?').bind(run.workflow_id, run.version),
     db.prepare(`SELECT value FROM settings WHERE key = 'host'`),
+    readLimit(deps, run.owner_id),
+    countMessage(deps),
   ])
   const { steps } = JSON.parse(String(versions!.results[0]!['definition'])) as WorkflowDefinition
   const ownHost = (settings!.results[0]?.['value'] as string | undefined) ?? null
   const trigger = JSON.parse(run.trigger_data) as Json
+  // Runs that go on at the same moment can pass it by a few. Good enough for a limit that is yours.
+  const { month_limit: limit, used } = limits!.results[0] as { month_limit: number | null; used: number }
 
   const work = new Work(deps, run, lease)
   let { position, tries } = run
@@ -134,7 +142,10 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
         turn.unsureSince = null
         if (arrived !== null) result = { do: 'next', output: arrived }
         else {
-          if (!action.local && !(await work.markStarted(turn))) return
+          if (!action.local) {
+            if (limit !== null && used >= limit) return work.waitForRoom(limit)
+            if (!(await work.markStarted(turn))) return
+          }
           result = await action.run(input, context)
         }
       } catch (error) {

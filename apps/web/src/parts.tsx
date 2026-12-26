@@ -90,6 +90,19 @@ export function Structure({ grounded, children }: { grounded: boolean; children:
   )
 }
 
+/** The workflow as a small beam. Yellow while it is on, grey until it is published. */
+export function SmallBeam({ apps, state }: { apps: string[]; state: string }) {
+  const most = 5
+  return (
+    <span className={`small-beam ${state}`}>
+      {apps.slice(0, apps.length > most ? most - 1 : most).map((app, i) => (
+        <span key={i}>{app}</span>
+      ))}
+      {apps.length > most && <span>and {apps.length - most + 1} more</span>}
+    </span>
+  )
+}
+
 /** Shows data as names and values, without any programming signs. */
 export function Data({ value }: { value: Json }) {
   if (value === null || value === '') return <span className="nothing">empty</span>
@@ -121,6 +134,19 @@ export function WithLinks({ text }: { text: string }) {
         {part.replace('https://', '')}
       </a>
     ),
+  )
+}
+
+/** What it is about on the left, and what you can do on the right. */
+export function Question({ title, detail, children }: { title: string; detail: string; children: ReactNode }) {
+  return (
+    <section className="question">
+      <div className="question-about">
+        <h2>{title}</h2>
+        <p className="help">{detail}</p>
+      </div>
+      <div className="question-answer">{children}</div>
+    </section>
   )
 }
 

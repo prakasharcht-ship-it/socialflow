@@ -1,6 +1,7 @@
 # Lintel: the plan
 
-Status: **approved. Phase 1 is built**, see [set it up and try it](PHASE-1.md).
+Status: **approved. Phases 1 and 2 are built**, see [set it up](PHASE-1.md) and
+[what Phase 2 adds](PHASE-2.md).
 Limits and prices were read from the official pages on 26 December 2026.
 
 Lintel is a personal automation tool: "when this happens in app A, do these
@@ -74,7 +75,7 @@ Yes, for personal use, with the design choices in the last column.
 
 | Free limit | Allowed | What it means here | Design choice |
 | --- | --- | --- | --- |
-| Processing time | 10 ms per piece of work. Waiting for other apps is not counted | The tightest limit | One app step per piece of work. No password checking, which is slow on purpose. Measured in Phase 1: about 14 ms for a whole run over two pieces of work, database included, on a test computer |
+| Processing time | 10 ms per piece of work. Waiting for other apps is not counted | The tightest limit | One app step per piece of work. No password checking, which is slow on purpose. Measured on a test computer, database included: about 14 ms for a whole run over two pieces of work, and 10 to 12 ms for a minute tick with one look at a list. At most 3 lists are looked at per tick |
 | Outgoing requests | 50 per piece of work | Enough for one step | A step with many images is split up |
 | Queue | 10,000 operations a day. One step uses about 3 | About 3,300 app steps a day | Timed checks do not use the queue. 10 workflows checking every 5 minutes would use 8,640 of the 10,000 by themselves |
 | Queue memory | 24 hours, fixed | A message left longer is deleted | Delays and approvals wait in the database, never in the queue |
@@ -98,7 +99,7 @@ lintel/
     web/            the screens (React)
   packages/
     engine/         runs steps, retries, duplicate check. Knows no app names
-    connector-kit/  the definition every connector must follow
+    connector-kit/  the definition every connector must follow, and OAuth 2
     shared/         types used everywhere
   connectors/
     manual/  webhook/  http-request/  filter/          Phase 1
@@ -123,13 +124,13 @@ added in the phase that needs them. Lintel creates and updates them by itself.
 | Table | Holds | Change from the brief |
 | --- | --- | --- |
 | `users` | Who can sign in | |
-| `connections` | Linked accounts, encrypted keys, expiry date, state | Adds "needs reconnecting" |
+| `connections` | Linked accounts, encrypted keys, when to renew them, state | Adds "needs approval" and "needs reconnecting" |
 | `folders` | Groups of workflows | New |
 | `workflows` | Name, on/off, draft, which version is live | |
 | `workflow_versions` | A frozen copy of the trigger and all steps | Replaces the separate `steps` table. A published version can never change by accident |
-| `trigger_state` | Last check, next check, webhook address, lease | |
+| `trigger_state` | Next time, last look, what it found, what went wrong, webhook address | |
 | `seen_items` | Keys of items already handled | The database itself refuses the same key twice |
-| `runs` | One row per run: status, version, wake-up time | Replaces the `delays` table. A delay is a wake-up time on the run |
+| `runs` | One row per run: status, version, wake-up time, why it is on hold | Replaces the `delays` table. A delay is a wake-up time on the run |
 | `run_steps` | Input, output, status, time and attempts of every step | The database refuses the same step twice in one run |
 | `approvals` | What is waiting for a tap | New |
 | `storage` | Small values remembered between runs | |
@@ -142,6 +143,17 @@ added in the phase that needs them. Lintel creates and updates them by itself.
 batch. D1 undoes the whole batch if any part fails, so there is never a key without
 a run or a run without a key. Sending the run to the queue happens just after. If
 the tool stops between the two, the minute tick finds the unsent run and sends it.
+
+**The key to the connections.** Keys, passwords and tokens are locked with AES-GCM
+before they are saved. The key for that is made from the sign-in code, which only
+Cloudflare's secret storage holds. So there is one secret to keep, and a copy of the
+database alone is of no use. The price: after a change of the sign-in code, every
+connection has to be entered again. Lintel notices this and says so.
+
+**Where a sign-in may go.** Every connection has a list of sites. The engine adds the
+sign-in to a request only if it goes to one of them, over https, also after a
+redirect. Everything that an app answers is searched for the secrets before it is
+saved.
 
 ## 6. What a connector defines
 
@@ -222,6 +234,9 @@ Work stops after each phase until it is approved.
 | 5 | Paths, Formatter, Delay, Loop, Storage, Sub-workflow | Build automations with branches and waits |
 | 6 | Google Sheets, RSS, Email, templates, usage limits, alerts | Connect more apps |
 | 7 | Describe an automation in words and review the draft | |
+
+Signed webhooks and webhooks that register themselves need an app that offers them.
+They come with the first connector that does.
 
 Two changes from the brief, besides the new order: a simple Filter moves into
 Phase 1, because the first acceptance test needs it, and Approval moves into

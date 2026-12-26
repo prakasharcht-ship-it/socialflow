@@ -1,9 +1,10 @@
-import type { WorkflowSummary } from '#shared'
-import { go, useConnectors, useLoad, when } from '../lib.ts'
+import type { Attention, TriggerKind, WorkflowSummary } from '#shared'
+import { go, upcoming, useConnectors, useLoad, when } from '../lib.ts'
 import { Link, Loading, Problem, statusLabel, tone } from '../parts.tsx'
 
 export function Workflows() {
   const { data, error, reload } = useLoad<WorkflowSummary[]>('/workflows')
+  const attention = useLoad<Attention[]>('/attention', () => 60_000).data ?? []
   const connectors = useConnectors()
 
   if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
@@ -25,6 +26,19 @@ export function Workflows() {
 
   return (
     <>
+      {attention.length > 0 && (
+        <section className="attention" aria-label="Needs you">
+          <h2>Needs you</h2>
+          <ul>
+            {attention.map((item) => (
+              <li key={item.title + item.href}>
+                <Link href={item.href}>{item.title}</Link>
+                <span className="message">{item.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="heading">
         <h1>Workflows</h1>
         <button className="main" onClick={() => go('/workflows/new')}>
@@ -34,15 +48,15 @@ export function Workflows() {
       <ul className="rows">
         {data.map((workflow) => {
           const starter = connectors?.find((c) => c.key === workflow.trigger.connector)
-          const byHand = starter?.triggers.find((t) => t.key === workflow.trigger.trigger)?.kind === 'manual'
+          const kind = starter?.triggers.find((t) => t.key === workflow.trigger.trigger)?.kind
           return (
             <li key={workflow.id}>
               <Link href={`/workflows/${workflow.id}`} className="row">
-                <Frame steps={workflow.steps} isOn={workflow.isOn || byHand} />
+                <Frame steps={workflow.steps} isOn={workflow.isOn || kind === 'manual'} />
                 <span className="row-main">
                   <span className="row-title">{workflow.name}</span>
                   <span className="row-detail">
-                    {byHand ? 'Starts when you press Run now' : `${workflow.isOn ? 'On' : 'Off'}, starts with ${starter?.name ?? workflow.trigger.connector}`}
+                    {howItStarts(workflow, kind, starter?.name ?? workflow.trigger.connector)}
                   </span>
                   <span className="row-detail">
                     {workflow.lastRun ? (
@@ -61,6 +75,14 @@ export function Workflows() {
       </ul>
     </>
   )
+}
+
+function howItStarts({ isOn, nextAt }: WorkflowSummary, kind: TriggerKind | undefined, name: string): string {
+  if (kind === 'manual') return 'Starts when you press Run now'
+  if (!isOn) return `Off, starts with ${name}`
+  if (nextAt !== null && kind === 'clock') return `On, runs next ${upcoming(nextAt)}`
+  if (nextAt !== null && kind === 'check') return `On, looks for new items next ${upcoming(nextAt)}`
+  return `On, starts with ${name}`
 }
 
 /** A small section drawing with one beam per step. Solid when the workflow is on. */

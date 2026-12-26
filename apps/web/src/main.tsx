@@ -4,6 +4,7 @@ import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, useLoad, usePath } from './lib.ts'
 import { Link, Loading, Logo, Problem } from './parts.tsx'
+import { BackFromApp, Connection, Connections, NewConnection } from './screens/Connections.tsx'
 import { History } from './screens/History.tsx'
 import { Run } from './screens/Run.tsx'
 import { Setup, SignIn } from './screens/SignIn.tsx'
@@ -34,7 +35,7 @@ function App() {
   if (!session.data.signedIn) return <SignIn onDone={session.reload} />
 
   const [, section = '', id] = path.split('?')[0]!.split('/')
-  const tab = section === 'history' ? 'history' : 'workflows'
+  const tab = section === 'history' ? 'history' : section.startsWith('connect') ? 'connections' : 'workflows'
   const signOut = async () => {
     await api('POST', '/sign-out').catch(() => {})
     session.reload()
@@ -49,6 +50,9 @@ function App() {
         <nav className="tabs" aria-label="Main">
           <Link href="/" aria-current={tab === 'workflows' ? 'page' : undefined}>
             Workflows
+          </Link>
+          <Link href="/connections" aria-current={tab === 'connections' ? 'page' : undefined}>
+            Connections
           </Link>
           <Link href="/history" aria-current={tab === 'history' ? 'page' : undefined}>
             History
@@ -65,6 +69,12 @@ function App() {
           <History search={path.split('?')[1] ?? ''} />
         ) : section === 'workflows' && id ? (
           <WorkflowEditor key={id} id={id === 'new' ? null : id} />
+        ) : section === 'connections' && id ? (
+          id === 'new' ? <NewConnection /> : <Connection key={id} id={id} />
+        ) : section === 'connections' ? (
+          <Connections />
+        ) : section === 'connect' ? (
+          <BackFromApp />
         ) : (
           <Workflows />
         )}

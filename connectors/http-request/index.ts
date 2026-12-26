@@ -1,24 +1,38 @@
-import { defineConnector, rows, StepError, text } from '#connector-kit'
-import type { Json, JsonObject } from '#shared'
+import { answerToError, defineConnector, readAnswer, rows, text } from '#connector-kit'
+import type { Field, JsonObject } from '#shared'
+import { newItems } from './new-items.ts'
+import { signIns } from './sign-ins.ts'
 
 const HAS_BODY = ['POST', 'PUT', 'PATCH']
 const SECRET_NAME = /authori[sz]|authentic|x-auth|cookie|token|secret|passw|signature|credential|api[-_]?key|access[-_]?key|^key$|^sig$/i
 const HIDDEN = '(hidden)'
 
-/** The app answered that it did not handle the request, so it can be sent again. */
-const NOT_HANDLED = [408, 425, 429, 503, 521, 522, 523, 525, 526, 530]
+const headersField: Field = {
+  key: 'headers',
+  label: 'Extra headers',
+  type: 'list',
+  help: 'Do not put keys or passwords here. Choose an account for them above.',
+  fields: [
+    { key: 'name', label: 'Name', type: 'text' },
+    { key: 'value', label: 'Value', type: 'text' },
+  ],
+}
 
 export default defineConnector({
   key: 'http-request',
   name: 'HTTP Request',
   icon: '⇄',
-  version: '1.0.0',
+  version: '1.1.0',
   description: 'Sends a request to any web address. Use it for an app that has no connector yet.',
-  triggers: {},
+  signIns,
+  triggers: {
+    newItems: { ...newItems, fields: [...newItems.fields, headersField], problems: findSecrets, look: (input, request) => newItems.look(input, (url, init) => request(url, { ...init, headers: readHeaders(input) })) },
+  },
   actions: {
     send: {
       name: 'Send a request',
       description: 'Calls a web address and keeps the answer for later steps.',
+      connection: 'optional',
       fields: [
         {
           key: 'method',
@@ -75,40 +89,16 @@ export default defineConnector({
           ],
           help: 'This happens when the connection drops before the app answers. Lintel also sends an Idempotency-Key. Apps that support it ignore a repeat.',
         },
-        {
-          key: 'headers',
-          label: 'Extra headers',
-          type: 'list',
-          help: 'Do not put keys or passwords here. Safe storage for them comes with Connections.',
-          fields: [
-            { key: 'name', label: 'Name', type: 'text' },
-            { key: 'value', label: 'Value', type: 'text' },
-          ],
-        },
+        headersField,
       ],
       sample: { status: 200, body: { id: 123, message: 'Saved' } },
       repeat: (input) =>
         ['POST', 'PATCH'].includes(text(input, 'method')) && text(input, 'again') !== 'send' ? 'ask' : 'safe',
-      problems: (input) => {
-        const problems = rows(input, 'headers')
-          .filter((header) => SECRET_NAME.test(text(header, 'name')))
-          .map(
-            (header) =>
-              `Remove the header “${text(header, 'name')}”. It looks like a key or password, and Lintel cannot store those safely until Connections are built.`,
-          )
-        if (secretsInAddress(text(input, 'url')).length > 0) {
-          problems.push('The web address seems to contain a key or password. Lintel cannot store those safely until Connections are built.')
-        }
-        return problems
-      },
+      problems: findSecrets,
       hide,
       run: async (input, { request, requestKey }) => {
         const method = text(input, 'method')
-        const headers: Record<string, string> = {}
-        for (const header of rows(input, 'headers')) {
-          const name = text(header, 'name').trim()
-          if (name !== '') headers[name.toLowerCase()] = text(header, 'value')
-        }
+        const headers = readHeaders(input)
 
         let body: string | undefined
         if (HAS_BODY.includes(method)) {
@@ -127,51 +117,34 @@ export default defineConnector({
           headers,
           ...(body === undefined ? {} : { body }),
         })
-        const answer = read(response.text, response.cutShort)
+        const answer = readAnswer(response.text, response.cutShort)
         if (response.status >= 200 && response.status < 300) {
           return { do: 'next', output: { status: response.status, body: answer, ...(response.cutShort ? { cutShort: true } : {}) } }
         }
-        throw explain(response.status, answer, response.headers)
+        throw answerToError(response.status, answer, response.headers)
       },
     },
   },
 })
 
-function read(body: string, cutShort: boolean): Json {
-  if (cutShort) return body
-  try {
-    return JSON.parse(body) as Json
-  } catch {
-    return body
+function readHeaders(input: JsonObject): Record<string, string> {
+  const headers: Record<string, string> = {}
+  for (const header of rows(input, 'headers')) {
+    const name = text(header, 'name').trim()
+    if (name !== '') headers[name.toLowerCase()] = text(header, 'value')
   }
+  return headers
 }
 
-function explain(status: number, answer: Json, headers: Headers): StepError {
-  const said = typeof answer === 'string' ? answer : JSON.stringify(answer)
-  const detail = said.trim() === '' ? '' : ` It said: ${said.trim().slice(0, 300)}`
-
-  if (NOT_HANDLED.includes(status)) {
-    const why = status === 429 ? 'The app says you are sending too much' : 'The app is not available right now'
-    const wait = retryAfter(headers)
-    return new StepError('temporary', `${why} (${status}).${detail}`, wait === undefined ? {} : { retryAfterMs: wait })
+/** Keys belong in a connection, where they are encrypted. */
+function findSecrets(input: JsonObject): string[] {
+  const problems = rows(input, 'headers')
+    .filter((header) => SECRET_NAME.test(text(header, 'name')))
+    .map((header) => `Remove the header “${text(header, 'name')}”. It looks like a key or password. Save it under Connections, and choose that account here.`)
+  if (secretsInAddress(text(input, 'url')).length > 0) {
+    problems.push('The web address seems to contain a key or password. Save it under Connections, and choose that account here.')
   }
-  if (status >= 500) {
-    return new StepError('temporary', `The app had a problem of its own (${status}).${detail}`, { received: 'unknown' })
-  }
-  if (status === 401 || status === 403) {
-    return new StepError('signIn', `The app refused access (${status}). It needs a sign-in or a permission.${detail}`)
-  }
-  if (status === 404 || status === 410) {
-    return new StepError('permanent', `Nothing was found at this web address (${status}). Check the address.${detail}`)
-  }
-  return new StepError('badData', `The app did not accept the request (${status}). Check what you are sending.${detail}`)
-}
-
-function retryAfter(headers: Headers): number | undefined {
-  const value = headers.get('retry-after')
-  if (value === null) return undefined
-  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
-  return Number.isFinite(ms) && ms > 0 ? ms : undefined
+  return problems
 }
 
 function hide(input: JsonObject): JsonObject {

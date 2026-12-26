@@ -1,5 +1,5 @@
 import type { EngineDeps } from '#engine'
-import type { Json, RunDetail, RunStatus, RunStepDetail, RunSummary, StepStatus, WorkflowDefinition } from '#shared'
+import type { Hold, Json, RunDetail, RunStatus, RunStepDetail, RunSummary, StepStatus, WorkflowDefinition } from '#shared'
 
 const PAGE = 30
 
@@ -49,13 +49,14 @@ export async function getRun({ db }: EngineDeps, ownerId: string, id: string): P
   const row = await db
     .prepare(
       `SELECT r.id, r.workflow_id, w.name AS workflow_name, r.status, r.message, r.created_at, r.finished_at,
-              r.version, w.live_version, r.wake_at, r.replay_of, r.trigger_data, v.definition
+              r.version, w.live_version, r.wake_at, r.replay_of, r.trigger_data, v.definition, r.hold, c.id AS connection_id, c.name AS connection_name
        FROM runs r JOIN workflows w ON w.id = r.workflow_id
+       LEFT JOIN connections c ON c.id = r.hold_connection
        JOIN workflow_versions v ON v.workflow_id = r.workflow_id AND v.version = r.version
        WHERE r.id = ? AND r.owner_id = ?`,
     )
     .bind(id, ownerId)
-    .first<RunRow & { version: number; live_version: number; wake_at: number | null; replay_of: string | null; trigger_data: string; definition: string }>()
+    .first<RunRow & { version: number; live_version: number; wake_at: number | null; replay_of: string | null; trigger_data: string; definition: string; hold: Hold | null; connection_id: string | null; connection_name: string | null }>()
   if (row === null) return null
 
   const { results } = await db
@@ -97,6 +98,7 @@ export async function getRun({ db }: EngineDeps, ownerId: string, id: string): P
     liveVersion: row.live_version,
     wakeAt: row.status === 'retrying' || row.status === 'delayed' ? row.wake_at : null,
     replayOf: row.replay_of,
+    hold: row.hold === null ? null : { why: row.hold, connection: row.connection_id === null ? null : { id: row.connection_id, name: row.connection_name! } },
     triggerData: parse(row.trigger_data),
     steps,
   }

@@ -38,13 +38,13 @@ async function finished(id: string): Promise<RunDetail> {
 
 beforeEach(async () => {
   await prepareDatabase(env.DB)
-  await env.DB.prepare('DELETE FROM workflows').run()
+  await env.DB.batch([env.DB.prepare('DELETE FROM workflows'), env.DB.prepare('DELETE FROM connections')])
   cookie = ''
 })
 
 describe('Signing in', () => {
   it('everything is closed without it', async () => {
-    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop']] as const) {
+    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention']] as const) {
       expect((await call(method, path)).status, path).toBe(401)
     }
   })
@@ -107,6 +107,65 @@ describe('Workflows', () => {
     expect(swapped.body.problems[0]).toContain('{{step2.body.id}} is not available here')
     expect((await call('POST', '/api/workflows', 'nonsense')).status).toBe(422)
     expect((await call('POST', '/api/workflows', { name: 'x', definition: { trigger: { connector: '__proto__', trigger: 'constructor' } } })).status).toBe(422)
+  })
+})
+
+describe('Connections, schedules and timed checks', () => {
+  beforeEach(signIn)
+  const values = { site: 'api.example.com', key: 'the-secret-key', place: 'bearer' }
+  const make = async () => (await call('POST', '/api/connections', { connector: 'http-request', signIn: 'key', name: 'Shop', values })).body.id as string
+  const workflow = (trigger: object, steps: object[] = []) => ({ name: 'x', definition: { trigger, steps: steps.length > 0 ? steps : [http('step1')] } })
+
+  it('a saved key never comes back out', async () => {
+    const id = await make()
+    const answers = [await call('GET', '/api/connections'), await call('POST', `/api/connections/${id}/test`), await call('PUT', `/api/connections/${id}`, { name: 'New name', values: { site: 'api.example.com' } })]
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200])
+    expect(JSON.stringify(answers)).not.toContain('the-secret-key')
+    expect((await call('GET', '/api/connections')).body).toMatchObject({ returnAddress: `${ORIGIN}/connect/back`, connections: [{ id, name: 'New name', state: 'ready', usedBy: [] }] })
+    expect((await call('PUT', '/api/connections/unknown', { name: 'x' })).status).toBe(404)
+  })
+
+  it('a workflow can only use an account that exists, and then it can not be deleted', async () => {
+    const id = await make()
+    const by = { connector: 'manual', trigger: 'button', input: {} }
+    expect((await call('POST', '/api/workflows', workflow(by, [{ ...http('step1'), connection: 'unknown' }]))).body.problems[0]).toContain('no longer exists')
+    expect((await call('POST', '/api/workflows', workflow(by, [{ ...filter('step1', 'a', 'is', 'a'), connection: id }]))).status).toBe(422)
+    expect((await call('POST', '/api/workflows', workflow(by, [{ ...http('step1'), connection: id }]))).status).toBe(201)
+    expect((await call('DELETE', `/api/connections/${id}`)).body.message).toContain('Still used by “x”')
+  })
+
+  it('shows the next times without starting anything', async () => {
+    const trigger = { connector: 'schedule', trigger: 'time', input: { often: 'day', time: '09:00', timeZone: 'Asia/Kolkata' } }
+    const { body } = await call('POST', '/api/triggers/preview', { trigger })
+    expect(body.times).toHaveLength(3)
+    for (const time of body.times) expect(new Date(time).toISOString()).toContain('T03:30:00')
+    const made = (await call('POST', '/api/workflows', workflow(trigger, [filter('step1', '{{trigger.weekday}}', 'exists')]))).body.id
+    expect((await call('POST', `/api/workflows/${made}/switch`, { on: true })).status).toBe(200)
+    expect((await call('GET', '/api/workflows')).body[0].nextAt).toBeGreaterThan(Date.now())
+    const { runId } = (await call('POST', `/api/workflows/${made}/run`, {})).body
+    expect(await finished(runId)).toMatchObject({ status: 'success', triggerData: { timeZone: 'Asia/Kolkata' } })
+  })
+
+  it('explains mistakes in what starts it', async () => {
+    const problem = async (trigger: object) => ((await call('POST', '/api/workflows', workflow(trigger))).body.problems ?? []).join(' ')
+    const time = (input: object) => ({ connector: 'schedule', trigger: 'time', input: { often: 'day', time: '09:00', timeZone: 'Asia/Kolkata', ...input } })
+    const list = (input: object, every = 5) => ({ connector: 'http-request', trigger: 'newItems', every, input: { url: 'https://api.example.com/list', ...input } })
+    expect(await problem(time({ time: '25:00' }))).toContain('09:00')
+    expect(await problem(time({ timeZone: 'Moon/Base' }))).toContain('time zone')
+    expect(await problem(time({ timeZone: '' }))).toContain('Time zone')
+    expect(await problem(time({ often: 'month', monthDay: 32 }))).toContain('1 to 31')
+    expect(await problem(list({}, 1))).toContain('how often')
+    expect(await problem(list({ url: 'https://api.example.com/{{step1.id}}' }))).toContain('inserted data')
+    expect(await problem(list({ url: 'https://api.example.com/?api_key=abc' }))).toContain('key or password')
+    expect(await problem(list({ startOn: 'changed' }))).toContain('time of the change')
+  })
+
+  it('a check that can not look stays off', async () => {
+    const trigger = { connector: 'http-request', trigger: 'newItems', every: 5, input: { url: 'https://localhost/list' } }
+    const made = (await call('POST', '/api/workflows', workflow(trigger))).body.id
+    const answer = await call('POST', `/api/workflows/${made}/switch`, { on: true })
+    expect(answer).toMatchObject({ status: 422, body: { message: expect.stringMatching(/stays off.*private address/) } })
+    expect((await call('GET', `/api/workflows/${made}`)).body.isOn).toBe(false)
   })
 })
 

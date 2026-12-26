@@ -1,12 +1,15 @@
-import { Hono } from 'hono'
+import { Hono, type Context as ContextOf } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { StepError } from '#connector-kit'
 import { connectors } from '#connectors'
-import { continueRun, repeatWholeRun, settleHold, startRun, stopRun, type ControlResult, type EngineDeps } from '#engine'
+import { continueRun, dataForNow, decideHeld, previewTrigger, repeatWholeRun, settleHold, startRun, stopRun, type ControlResult, type EngineDeps } from '#engine'
 import type { ConnectorInfo, Json } from '#shared'
+import { listAttention } from './attention.ts'
+import { changeConnection, checkAccounts, createConnection, deleteConnection, finishApproval, listConnections, returnAddress, startApproval, testConnection } from './connections.ts'
 import { makeDeps } from './deps.ts'
 import { getRun, listRuns } from './history.ts'
 import { clearedCookie, codeState, isRightCode, readSession, sessionCookie } from './session.ts'
-import { createWorkflow, deleteWorkflow, getWorkflow, listWorkflows, newWebhookAddress, readDraft, saveWorkflow, switchWorkflow } from './workflows.ts'
+import { createWorkflow, deleteWorkflow, getWorkflow, listWorkflows, newWebhookAddress, readDraft, readTrigger, saveWorkflow, switchWorkflow } from './workflows.ts'
 
 const OWNER = 'owner'
 const NOT_FOUND = { message: 'This no longer exists.' }
@@ -83,13 +86,14 @@ api.use(async (c, next) => {
 })
 
 api.get('/connectors', (c) => {
-  const list: ConnectorInfo[] = connectors.map(({ key, name, icon, description, triggers, actions }) => ({
+  const list: ConnectorInfo[] = connectors.map(({ key, name, icon, description, triggers, actions, signIns = {} }) => ({
     key,
     name,
     icon,
     description,
-    triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, fields: t.fields, sample: t.sample })),
-    actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, fields: a.fields, sample: a.sample })),
+    triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, connection: t.connection ?? null, fields: t.fields, sample: t.sample })),
+    actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, connection: a.connection ?? null, fields: a.fields, sample: a.sample })),
+    signIns: Object.entries(signIns).map(([k, s]) => ({ key: k, name: s.name, description: s.description, fields: s.fields, needsApproval: s.approval !== undefined })),
   }))
   return c.json(list)
 })
@@ -97,8 +101,8 @@ api.get('/connectors', (c) => {
 api.get('/workflows', async (c) => c.json(await listWorkflows(c.var.deps, c.var.userId)))
 
 api.post('/workflows', async (c) => {
-  const draft = readDraft(await readJson(c.req.raw))
-  if ('problems' in draft) return c.json({ message: draft.problems.join(' '), problems: draft.problems }, 422)
+  const draft = await checkDraft(c, await readJson(c.req.raw))
+  if ('problems' in draft) return refuse(c, draft.problems)
   return c.json({ id: await createWorkflow(c.var.deps, c.var.userId, draft) }, 201)
 })
 
@@ -109,8 +113,8 @@ api.get('/workflows/:id', async (c) => {
 
 api.put('/workflows/:id', async (c) => {
   const body = await readJson(c.req.raw)
-  const draft = readDraft(body)
-  if ('problems' in draft) return c.json({ message: draft.problems.join(' '), problems: draft.problems }, 422)
+  const draft = await checkDraft(c, body)
+  if ('problems' in draft) return refuse(c, draft.problems)
   const saved = await saveWorkflow(c.var.deps, c.var.userId, c.req.param('id'), Number(body?.['version']), draft)
   if (saved === null) {
     return c.json({ message: 'This workflow was changed somewhere else, for example in another tab. Reload the page and make your change again.' }, 409)
@@ -120,7 +124,33 @@ api.put('/workflows/:id', async (c) => {
 
 api.post('/workflows/:id/switch', async (c) => {
   const on = (await readJson(c.req.raw))?.['on'] === true
-  return (await switchWorkflow(c.var.deps, c.var.userId, c.req.param('id'), on)) ? c.json({ on }) : c.json(NOT_FOUND, 404)
+  try {
+    return (await switchWorkflow(c.var.deps, c.var.userId, c.req.param('id'), on)) ? c.json({ on }) : c.json(NOT_FOUND, 404)
+  } catch (error) {
+    if (error instanceof StepError) return refuse(c, [`It stays off, because Lintel could not look. ${error.message}`])
+    throw error
+  }
+})
+
+/** Shows what a trigger would do, without starting or saving anything. */
+api.post('/triggers/preview', async (c) => {
+  const trigger = readTrigger((await readJson(c.req.raw))?.['trigger'])
+  if ('problems' in trigger) return refuse(c, trigger.problems)
+  const problems = await checkAccounts(c.var.deps, c.var.userId, { trigger, steps: [] })
+  if (problems.length > 0) return refuse(c, problems)
+  try {
+    const preview = await previewTrigger(c.var.deps, c.var.userId, trigger)
+    return preview ? c.json(preview) : c.json(NOT_FOUND, 404)
+  } catch (error) {
+    if (error instanceof StepError) return refuse(c, [error.message])
+    throw error
+  }
+})
+
+/** Start or skip the runs that wait because too many items came at once. */
+api.post('/workflows/:id/held', async (c) => {
+  const start = (await readJson(c.req.raw))?.['start'] === true
+  return c.json({ count: await decideHeld(c.var.deps, c.var.userId, c.req.param('id'), start) })
 })
 
 api.post('/workflows/:id/new-address', async (c) =>
@@ -140,11 +170,39 @@ api.post('/workflows/:id/run', async (c) => {
   const started = await startRun(deps, {
     workflowId: workflow.id,
     key: `manual:${crypto.randomUUID()}`,
-    data: (body['data'] ?? { body: {} }) as Json,
+    data: (body['data'] ?? dataForNow(deps, workflow.definition.trigger) ?? { body: {} }) as Json,
     evenIfOff: true,
   })
   return started ? c.json({ runId: started.runId }) : c.json(NOT_FOUND, 404)
 })
+
+// ---- Connections
+
+api.get('/attention', async (c) => c.json(await listAttention(c.var.deps, c.var.userId)))
+
+api.get('/connections', async (c) => c.json({ connections: await listConnections(c.var.deps, c.var.userId), returnAddress: returnAddress(new URL(c.req.url).origin) }))
+
+api.post('/connections', async (c) => {
+  const saved = await createConnection(c.var.deps, c.var.userId, await readJson(c.req.raw))
+  return 'problems' in saved ? refuse(c, saved.problems) : c.json(saved, 201)
+})
+
+api.post('/connections/finish', async (c) => {
+  const body = await readJson(c.req.raw)
+  const back = { state: String(body?.['state'] ?? ''), code: String(body?.['code'] ?? ''), error: String(body?.['error'] ?? '') }
+  const done = await finishApproval(c.var.deps, c.var.userId, back, new URL(c.req.url).origin)
+  return 'problems' in done ? refuse(c, done.problems) : c.json(done)
+})
+
+api.put('/connections/:id', async (c) => answerFor(c, await changeConnection(c.var.deps, c.var.userId, c.req.param('id'), await readJson(c.req.raw))))
+
+api.post('/connections/:id/test', async (c) => answerFor(c, await testConnection(c.var.deps, c.var.userId, c.req.param('id'))))
+
+api.post('/connections/:id/approve', async (c) => answerFor(c, await startApproval(c.var.deps, c.var.userId, c.req.param('id'), new URL(c.req.url).origin)))
+
+api.delete('/connections/:id', async (c) => answerFor(c, await deleteConnection(c.var.deps, c.var.userId, c.req.param('id'))))
+
+// ---- History
 
 api.get('/runs', async (c) =>
   c.json(
@@ -176,6 +234,24 @@ api.post('/runs/:id/:control', async (c) => {
   const result = await control(c.var.deps, c.var.userId, c.req.param('id'))
   return result.ok ? c.json({ runId: result.runId }) : c.json({ message: result.why }, 409)
 })
+
+type Here = ContextOf<Context>
+
+function refuse(c: Here, problems: string[]) {
+  return c.json({ message: problems.join(' '), problems }, 422)
+}
+
+function answerFor(c: Here, result: object | { problems: string[] } | null) {
+  if (result === null) return c.json(NOT_FOUND, 404)
+  return 'problems' in result ? refuse(c, result.problems) : c.json(result)
+}
+
+async function checkDraft(c: Here, body: Record<string, unknown> | null) {
+  const draft = readDraft(body)
+  if ('problems' in draft) return draft
+  const problems = await checkAccounts(c.var.deps, c.var.userId, draft.definition)
+  return problems.length > 0 ? { problems } : draft
+}
 
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
   try {

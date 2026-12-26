@@ -1,7 +1,11 @@
 import engine from './migrations/0001_engine.sql'
+import triggersAndConnections from './migrations/0002_triggers_and_connections.sql'
 
 /** Add new files at the end. Never change one that has been deployed. */
-const migrations: { id: number; sql: string }[] = [{ id: 1, sql: engine }]
+const migrations: { id: number; sql: string }[] = [
+  { id: 1, sql: engine },
+  { id: 2, sql: triggersAndConnections },
+]
 
 let ready: Promise<void> | undefined
 
@@ -17,10 +21,12 @@ export function prepareDatabase(db: D1Database): Promise<void> {
   return ready
 }
 
-async function migrate(db: D1Database): Promise<void> {
+/** `upTo` is only for tests that start from an older version. */
+export async function migrate(db: D1Database, upTo = Infinity): Promise<void> {
   await db.prepare('CREATE TABLE IF NOT EXISTS migrations (id INTEGER PRIMARY KEY) STRICT').run()
+  const { results } = await db.prepare('SELECT id FROM migrations').all<{ id: number }>()
   for (const migration of migrations) {
-    if (await isDone(db, migration.id)) continue
+    if (migration.id > upTo || results.some((done) => done.id === migration.id)) continue
     try {
       // One batch is one transaction. If another copy of Lintel got here first,
       // the INSERT fails and nothing else in the batch happens either.

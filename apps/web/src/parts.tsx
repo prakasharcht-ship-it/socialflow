@@ -1,5 +1,5 @@
-import type { AnchorHTMLAttributes, ReactNode } from 'react'
-import type { RunStatus, RunStepDetail } from '#shared'
+import { useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
+import type { Json, RunStatus, RunStepDetail } from '#shared'
 import { go } from './lib.ts'
 
 export function Link({ href, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
@@ -86,5 +86,63 @@ export function Structure({ grounded, children }: { grounded: boolean; children:
       <ol>{children}</ol>
       <div className="ground" aria-hidden="true" />
     </div>
+  )
+}
+
+/** Shows data as names and values, without any programming signs. */
+export function Data({ value }: { value: Json }) {
+  if (value === null || value === '') return <span className="nothing">empty</span>
+  if (typeof value !== 'object') return <span className="value">{String(value)}</span>
+  const entries = Object.entries(value)
+  if (entries.length === 0) return <span className="nothing">empty</span>
+  return (
+    <dl className="data">
+      {entries.slice(0, 100).map(([key, inner]) => (
+        <div key={key} className={inner !== null && typeof inner === 'object' && Object.keys(inner).length > 0 ? 'nested' : undefined}>
+          <dt>{Array.isArray(value) ? Number(key) + 1 : key}</dt>
+          <dd>
+            <Data value={inner} />
+          </dd>
+        </div>
+      ))}
+      {entries.length > 100 && <span className="nothing">and {entries.length - 100} more</span>}
+    </dl>
+  )
+}
+
+/** Something to copy into another app. */
+export function CopyBox({ label, value, help, children }: { label: string; value: string; help: string; children?: ReactNode }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="field">
+      <span className="label">{label}</span>
+      <output className="code">{value}</output>
+      <span className="help">{help}</span>
+      <div className="buttons">
+        <button
+          type="button"
+          className="small"
+          onClick={async () => {
+            await navigator.clipboard.writeText(value)
+            setCopied(true)
+          }}
+        >
+          {copied ? 'Copied' : 'Copy address'}
+        </button>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function Problems({ list }: { list: string[] }) {
+  return (
+    <Problem>
+      <ul>
+        {list.map((problem) => (
+          <li key={problem}>{problem}</li>
+        ))}
+      </ul>
+    </Problem>
   )
 }

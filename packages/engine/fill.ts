@@ -1,4 +1,4 @@
-import { isShown, type Field, type Json, type JsonObject } from '#shared'
+import { isShown, lookUp, type Field, type Json, type JsonObject } from '#shared'
 
 const TOKEN = /\{\{\s*([^{}]+?)\s*\}\}/g
 const ONLY_A_TOKEN = /^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/
@@ -86,17 +86,6 @@ export function usedPaths(value: Json): string[] {
   if (typeof value === 'string') return [...value.matchAll(TOKEN)].map((match) => match[1]!)
   if (value === null || typeof value !== 'object') return []
   return Object.values(value).flatMap(usedPaths)
-}
-
-/** Follows a path such as trigger.body.items[0].name */
-export function lookUp(data: Json, path: string): Json | undefined {
-  let value: Json | undefined = data
-  for (const part of path.replace(/\[(\d+)\]/g, '.$1').split('.').map((p) => p.trim())) {
-    if (value === null || typeof value !== 'object') return undefined
-    if (Array.isArray(value)) value = /^\d+$/.test(part) ? value[Number(part)] : undefined
-    else value = Object.hasOwn(value, part) ? value[part] : undefined
-  }
-  return value
 }
 
 /** Checks a workflow while it is being saved, before any data exists. */

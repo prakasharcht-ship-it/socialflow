@@ -7,18 +7,20 @@ interface Props {
   values: JsonObject
   data: DataGroup[]
   onChange: (values: JsonObject) => void
+  /** The secret boxes were filled in before, and may stay empty. */
+  secretsSaved?: boolean
 }
 
 /** Draws the boxes of any connector from its definition. */
-export function Fields({ fields, values, data, onChange }: Props) {
+export function Fields({ fields, values, data, onChange, secretsSaved = false }: Props) {
   return fields
     .filter((field) => isShown(field, fields, values))
     .map((field) => (
-      <Box key={field.key} field={field} value={values[field.key] ?? field.default ?? null} data={data} onChange={(value) => onChange({ ...values, [field.key]: value })} />
+      <Box key={field.key} field={field} value={values[field.key] ?? field.default ?? null} data={data} secretsSaved={secretsSaved} onChange={(value) => onChange({ ...values, [field.key]: value })} />
     ))
 }
 
-function Box({ field, value, data, onChange }: { field: Field; value: Json; data: DataGroup[]; onChange: (value: Json) => void }) {
+function Box({ field, value, data, secretsSaved, onChange }: { field: Field; value: Json; data: DataGroup[]; secretsSaved: boolean; onChange: (value: Json) => void }) {
   const id = useId()
   if (field.type === 'list') return <Rows field={field} value={value} data={data} onChange={onChange} />
 
@@ -56,6 +58,32 @@ function Box({ field, value, data, onChange }: { field: Field; value: Json; data
       <div className="field check">
         <input id={id} type="checkbox" checked={value === true} aria-describedby={describedBy} onChange={(e) => onChange(e.target.checked)} />
         {label}
+        {help}
+      </div>
+    )
+  }
+  if (field.type === 'timeZone') {
+    return (
+      <div className="field">
+        {label}
+        <TimeZones id={id} value={String(value ?? '')} onChange={onChange} />
+        {help}
+      </div>
+    )
+  }
+  if (field.type === 'time' || field.type === 'secret') {
+    return (
+      <div className="field">
+        {label}
+        <input
+          id={id}
+          type={field.type === 'time' ? 'time' : 'password'}
+          autoComplete={field.type === 'time' ? 'off' : 'new-password'}
+          aria-describedby={describedBy}
+          placeholder={field.type === 'secret' && secretsSaved ? 'Saved. Type to replace it' : undefined}
+          value={String(value ?? '')}
+          onChange={(e) => onChange(e.target.value)}
+        />
         {help}
       </div>
     )
@@ -152,11 +180,45 @@ function Rows({ field, value, data, onChange }: { field: Field; value: Json; dat
   )
 }
 
+/** Some browsers still use old names for these cities. */
+const NEW_NAMES: Record<string, string> = {
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Europe/Kiev': 'Europe/Kyiv',
+}
+const newName = (zone: string) => NEW_NAMES[zone] ?? zone
+
+function TimeZones({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  const zones = [...new Set([...Intl.supportedValuesOf('timeZone').map(newName), 'UTC', ...(value === '' ? [] : [value])])].sort()
+  const regions = new Map<string, string[]>()
+  for (const zone of zones) {
+    const region = zone.includes('/') ? zone.split('/')[0]! : 'Other'
+    regions.set(region, [...(regions.get(region) ?? []), zone])
+  }
+  return (
+    <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+      {value === '' && <option value="">Choose…</option>}
+      {[...regions].map(([region, list]) => (
+        <optgroup key={region} label={region}>
+          {list.map((zone) => (
+            <option key={zone} value={zone}>
+              {zone.split('/').slice(1).join(', ').replaceAll('_', ' ') || zone}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  )
+}
+
 /** The values a new step starts with. */
 export function startValues(fields: Field[]): JsonObject {
   const values: JsonObject = {}
   for (const field of fields) {
     if (field.default !== undefined) values[field.key] = field.default
+    else if (field.type === 'timeZone') values[field.key] = newName(Intl.DateTimeFormat().resolvedOptions().timeZone)
     else if (field.type === 'list' && field.required) values[field.key] = [startValues(field.fields ?? [])]
   }
   return values

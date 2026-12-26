@@ -113,6 +113,16 @@ export function when(time: number): string {
   return `${date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${clock}`
 }
 
+/** For a moment that is still to come. */
+export function upcoming(time: number): string {
+  const date = new Date(time)
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  if (date.toDateString() === new Date().toDateString()) return `today, ${clock(time)}`
+  if (date.toDateString() === tomorrow.toDateString()) return `tomorrow, ${clock(time)}`
+  return `${date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock(time)}`
+}
+
 export function clock(time: number): string {
   return new Date(time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }

@@ -9,11 +9,15 @@ export interface OutboundOptions {
   fetch: typeof fetch
   /** Lintel's own address. Calling it would let a workflow start itself forever. */
   ownHost: string | null
+  /** Adds a sign-in. Asked again for every redirect, because it may only go to certain sites. */
+  sign?: (url: URL, headers: Headers) => void
+  /** For requests with a password or secret inside. They never follow to another site. */
+  staysOnSite?: boolean
 }
 
 /** The only door to the internet. Every connector goes through here. */
 export async function request(
-  { fetch, ownHost }: OutboundOptions,
+  { fetch, ownHost, sign, staysOnSite }: OutboundOptions,
   address: string,
   init: OutboundInit = {},
 ): Promise<OutboundResponse> {
@@ -25,9 +29,13 @@ export async function request(
 
   for (let hop = 0; ; hop++) {
     let response: Response
+    // Copies, so that a sign-in added for this site never travels to the next.
+    const signedUrl = new URL(url)
+    const signedHeaders = new Headers(headers)
+    sign?.(signedUrl, signedHeaders)
     try {
       // Redirects are followed by hand, so that each new address is checked too.
-      response = await fetch(url, { method, headers, redirect: 'manual', signal, ...(body === undefined ? {} : { body }) })
+      response = await fetch(signedUrl, { method, headers: signedHeaders, redirect: 'manual', signal, ...(body === undefined ? {} : { body }) })
     } catch (error) {
       throw noAnswer(url, error)
     }
@@ -47,6 +55,9 @@ export async function request(
       throw new StepError('permanent', `${url.host} keeps sending Lintel on to another address.`)
     }
     const target = checkAddress(new URL(next, url).href, ownHost)
+    if (staysOnSite && target.origin !== url.origin) {
+      throw new StepError('badData', `${url.host} wants to send Lintel on to ${target.host}. Lintel does not take your sign-in there. Check the address.`)
+    }
     if (target.origin !== url.origin) for (const name of DROPPED_ON_NEW_SITE) headers.delete(name)
     if (response.status === 303 || (method === 'POST' && response.status < 303)) {
       method = method === 'HEAD' ? 'HEAD' : 'GET'

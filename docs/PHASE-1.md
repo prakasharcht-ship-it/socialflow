@@ -155,8 +155,9 @@ computer either.
    example uses "Send it again", because a double test message does no harm.
 4. **You are not warned when a run fails.** You have to look in History. Alerts come
    in Phase 6.
-5. **Do not use passwords or keys yet.** Lintel refuses the usual ones, but it can
-   not recognise every one. Safe, encrypted storage comes in Phase 2.
+5. **Do not type passwords or keys in a step.** Lintel refuses the usual ones, but it
+   can not recognise every one. Save them under **Connections**, where they are
+   encrypted. That is new in [Phase 2](PHASE-2.md).
 6. **History shows what was sent.** The data of every run is kept for 30 days and
    then deleted.
 7. **Anyone with a webhook address can start that workflow.** Do not paste it in
@@ -168,4 +169,5 @@ computer either.
 ## If you lose the sign-in code
 
 Make a new one: change `SIGN_IN_CODE` in Cloudflare under **Settings > Variables and
-Secrets**. Use at least 32 random characters. This also signs out every device.
+Secrets**. Use at least 32 random characters. This also signs out every device, and
+you have to enter the keys of your connections again.

@@ -1,6 +1,6 @@
 import { connectors } from '#connectors'
-import { checkSaved, findAction, findTrigger, usedPaths, type EngineDeps } from '#engine'
-import type { JsonObject, RunStatus, StepDefinition, WorkflowDefinition, WorkflowDetail, WorkflowSummary } from '#shared'
+import { CUT_OFF, CUT_OFF_AFTER, checkSaved, findAction, findTrigger, onVersionSaved, switchOff, switchOn, usedPaths, type EngineDeps } from '#engine'
+import { EVERY, USUAL_EVERY, type JsonObject, type RunStatus, type StepDefinition, type TriggerDefinition, type WorkflowDefinition, type WorkflowDetail, type WorkflowSummary } from '#shared'
 
 const MAX_STEPS = 50
 
@@ -16,10 +16,8 @@ export function readDraft(body: Record<string, unknown> | null): Draft | { probl
   if (name === '') problems.push('Give the workflow a name.')
 
   const definition = asObject(body?.['definition'])
-  const trigger = asObject(definition['trigger'])
-  const foundTrigger = findTrigger(connectors, String(trigger['connector']), String(trigger['trigger']))
-  if (!foundTrigger) problems.push('Choose what starts the workflow.')
-  else problems.push(...checkSaved(foundTrigger.fields, asObject(trigger['input'])))
+  const trigger = readTrigger(definition['trigger'])
+  if ('problems' in trigger) problems.push(...trigger.problems)
 
   const given = Array.isArray(definition['steps']) ? definition['steps'] : []
   if (given.length > MAX_STEPS) problems.push(`A workflow can have at most ${MAX_STEPS} steps.`)
@@ -36,17 +34,32 @@ export function readDraft(body: Record<string, unknown> | null): Draft | { probl
     const known = ['trigger', ...steps.map((s) => s.key)]
     const early = [...new Set(usedPaths(input))].filter((path) => !known.includes(path.split(/[.[]/)[0]!.trim()))
     problems.push(...early.map((path) => `${where}{{${path}}} is not available here. A step can only use data from the start or from steps above it.`))
-    return steps.push({ key, connector: String(step['connector']), action: String(step['action']), input })
+    return steps.push({ key, connector: String(step['connector']), action: String(step['action']), ...connectionOf(step), input })
   })
 
+  if (problems.length > 0 || 'problems' in trigger) return { problems }
+  return { name, definition: { trigger, steps } }
+}
+
+/** Checks the part of a workflow that says what starts it. */
+export function readTrigger(given: unknown): TriggerDefinition | { problems: string[] } {
+  const trigger = asObject(given)
+  const connector = String(trigger['connector'])
+  const key = String(trigger['trigger'])
+  const input = asObject(trigger['input'])
+  const found = findTrigger(connectors, connector, key)
+  if (!found) return { problems: ['Choose what starts the workflow.'] }
+  const problems = checkSaved(found.fields, input)
+  if (problems.length === 0) problems.push(...(found.problems?.(input) ?? []))
+  if (usedPaths(input).length > 0) problems.push('What starts the workflow can not use inserted data, because there is none yet.')
+  const every = trigger['every'] ?? USUAL_EVERY
+  if (found.kind === 'check' && !EVERY.includes(Number(every))) problems.push('Choose how often to look.')
   if (problems.length > 0) return { problems }
-  return {
-    name,
-    definition: {
-      trigger: { connector: String(trigger['connector']), trigger: String(trigger['trigger']), input: asObject(trigger['input']) },
-      steps,
-    },
-  }
+  return { connector, trigger: key, ...connectionOf(trigger), ...(found.kind === 'check' ? { every: Number(every) } : {}), input }
+}
+
+function connectionOf(value: JsonObject): { connection?: string } {
+  return typeof value['connection'] === 'string' && value['connection'] !== '' ? { connection: value['connection'] } : {}
 }
 
 export async function createWorkflow({ db, now }: EngineDeps, ownerId: string, draft: Draft): Promise<string> {
@@ -69,10 +82,17 @@ export async function createWorkflow({ db, now }: EngineDeps, ownerId: string, d
  * Saves a new version and makes it live. Runs that already started keep the
  * version they started with. Returns null if someone else saved in between.
  */
-export async function saveWorkflow({ db, now }: EngineDeps, ownerId: string, id: string, version: number, draft: Draft): Promise<number | null> {
+export async function saveWorkflow(deps: EngineDeps, ownerId: string, id: string, version: number, draft: Draft): Promise<number | null> {
   if (!Number.isInteger(version)) return null
+  const { db, now } = deps
+  const before = await db
+    .prepare('SELECT v.definition FROM workflows w JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version WHERE w.id = ? AND w.owner_id = ? AND w.live_version = ?')
+    .bind(id, ownerId, version)
+    .first<string>('definition')
+  if (before === null) return null
   const at = now()
-  const [, updated] = await db.batch([
+  const results = await db.batch([
+    ...onVersionSaved(deps, id, version, (JSON.parse(before) as WorkflowDefinition).trigger, draft.definition.trigger),
     db
       .prepare(
         `INSERT INTO workflow_versions (workflow_id, version, definition, created_at)
@@ -83,7 +103,7 @@ export async function saveWorkflow({ db, now }: EngineDeps, ownerId: string, id:
       .prepare('UPDATE workflows SET name = ?, live_version = live_version + 1, updated_at = ? WHERE id = ? AND owner_id = ? AND live_version = ? RETURNING id')
       .bind(draft.name, at, id, ownerId, version),
   ])
-  if (updated!.results.length === 0) return null
+  if (results.at(-1)!.results.length === 0) return null
   await audit(db, ownerId, `saved version ${version + 1}`, id, at).run()
   return version + 1
 }
@@ -91,14 +111,15 @@ export async function saveWorkflow({ db, now }: EngineDeps, ownerId: string, id:
 export async function listWorkflows({ db }: EngineDeps, ownerId: string): Promise<WorkflowSummary[]> {
   const { results } = await db
     .prepare(
-      `SELECT w.id, w.name, w.is_on, v.definition, r.id AS run_id, r.status AS run_status, r.created_at AS run_at
+      `SELECT w.id, w.name, w.is_on, v.definition, t.next_at, r.id AS run_id, r.status AS run_status, r.created_at AS run_at
        FROM workflows w
+       JOIN trigger_state t ON t.workflow_id = w.id
        JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
        LEFT JOIN runs r ON r.id = (SELECT id FROM runs WHERE owner_id = w.owner_id AND workflow_id = w.id ORDER BY created_at DESC LIMIT 1)
        WHERE w.owner_id = ? ORDER BY w.created_at DESC`,
     )
     .bind(ownerId)
-    .all<{ id: string; name: string; is_on: number; definition: string; run_id: string | null; run_status: RunStatus; run_at: number }>()
+    .all<{ id: string; name: string; is_on: number; definition: string; next_at: number | null; run_id: string | null; run_status: RunStatus; run_at: number }>()
   return results.map((row) => {
     const { trigger, steps } = JSON.parse(row.definition) as WorkflowDefinition
     return {
@@ -107,22 +128,37 @@ export async function listWorkflows({ db }: EngineDeps, ownerId: string): Promis
       isOn: row.is_on === 1,
       trigger: { connector: trigger.connector, trigger: trigger.trigger },
       steps: steps.length,
+      nextAt: row.next_at,
       lastRun: row.run_id === null ? null : { id: row.run_id, status: row.run_status, createdAt: row.run_at },
     }
   })
 }
 
-export async function getWorkflow({ db }: EngineDeps, ownerId: string, id: string, origin: string): Promise<WorkflowDetail | null> {
+export async function getWorkflow({ db, now }: EngineDeps, ownerId: string, id: string, origin: string): Promise<WorkflowDetail | null> {
   const row = await db
     .prepare(
-      `SELECT w.id, w.name, w.is_on, w.live_version, v.definition, t.webhook_token
+      `SELECT w.id, w.name, w.is_on, w.live_version, v.definition, t.webhook_token, t.next_at, t.checked_at, t.looking_since, t.found, t.problem,
+         (SELECT COUNT(*) FROM runs r WHERE r.workflow_id = w.id AND r.hold = 'many') AS held
        FROM workflows w
        JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
        JOIN trigger_state t ON t.workflow_id = w.id
        WHERE w.id = ? AND w.owner_id = ?`,
     )
     .bind(id, ownerId)
-    .first<{ id: string; name: string; is_on: number; live_version: number; definition: string; webhook_token: string }>()
+    .first<{
+      id: string
+      name: string
+      is_on: number
+      live_version: number
+      definition: string
+      webhook_token: string
+      next_at: number | null
+      checked_at: number | null
+      looking_since: number | null
+      found: number | null
+      problem: string | null
+      held: number
+    }>()
   if (row === null) return null
   return {
     id: row.id,
@@ -131,17 +167,15 @@ export async function getWorkflow({ db }: EngineDeps, ownerId: string, id: strin
     version: row.live_version,
     definition: JSON.parse(row.definition) as WorkflowDefinition,
     webhookUrl: `${origin}/hooks/${row.webhook_token}`,
+    status: { nextAt: row.next_at, checkedAt: row.checked_at, found: row.found, problem: row.looking_since !== null && row.looking_since < now() - CUT_OFF_AFTER ? CUT_OFF : row.problem, held: row.held },
   }
 }
 
-export async function switchWorkflow({ db, now }: EngineDeps, ownerId: string, id: string, on: boolean): Promise<boolean> {
-  const at = now()
-  const changed = await db
-    .prepare('UPDATE workflows SET is_on = ?, updated_at = ? WHERE id = ? AND owner_id = ? RETURNING id')
-    .bind(on ? 1 : 0, at, id, ownerId)
-    .first()
-  if (changed !== null) await audit(db, ownerId, on ? 'switched on' : 'switched off', id, at).run()
-  return changed !== null
+/** Throws a StepError if a timed check can not look, and then it stays off. */
+export async function switchWorkflow(deps: EngineDeps, ownerId: string, id: string, on: boolean): Promise<boolean> {
+  const done = await (on ? switchOn : switchOff)(deps, ownerId, id)
+  if (done) await audit(deps.db, ownerId, on ? 'switched on' : 'switched off', id, deps.now()).run()
+  return done
 }
 
 export async function newWebhookAddress({ db, now }: EngineDeps, ownerId: string, id: string): Promise<boolean> {
@@ -160,12 +194,12 @@ export async function deleteWorkflow({ db, now }: EngineDeps, ownerId: string, i
   return gone !== null
 }
 
-function audit(db: D1Database, ownerId: string, what: string, workflowId: string, at: number): D1PreparedStatement {
+export function audit(db: D1Database, ownerId: string, what: string, workflowId: string | null, at: number): D1PreparedStatement {
   return db.prepare('INSERT INTO audit_log (owner_id, what, workflow_id, created_at) VALUES (?, ?, ?, ?)').bind(ownerId, what, workflowId, at)
 }
 
 /** 256 random bits. Nobody can guess a webhook address. */
-function newToken(): string {
+export function newToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32))
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 }

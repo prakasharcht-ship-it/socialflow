@@ -82,6 +82,7 @@ main > ul,
 main > .field,
 main > .structure,
 main > .heading,
+main > .form,
 main > .problem,
 main > div:has(> .problem),
 main > .filters {
@@ -147,7 +148,8 @@ main > h2 {
 
 /* ---- Buttons */
 
-button {
+button,
+.button {
   font: inherit;
   font-weight: 600;
   color: var(--ink);
@@ -158,18 +160,13 @@ button {
   min-height: 2.75rem;
   cursor: pointer;
 }
-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-}
 button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-button.main {
+button.main,
+.button.main {
   background: var(--canary);
-}
-button.main:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--canary) 82%, var(--ink));
 }
 button.small {
   font-size: 0.9375rem;
@@ -181,9 +178,20 @@ button.plain {
   padding-inline: 0;
   font-weight: 500;
 }
-button.plain:hover {
-  background: none;
-  text-decoration: underline;
+/* Only with a mouse. On a touch screen the colour would stay after a tap. */
+@media (hover: hover) {
+  button:hover:not(:disabled, .switch),
+  .button:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  button.main:hover:not(:disabled),
+  .button.main:hover {
+    background: color-mix(in srgb, var(--canary) 82%, var(--ink));
+  }
+  button.plain:hover:not(:disabled) {
+    background: none;
+    text-decoration: underline;
+  }
 }
 button.danger {
   color: var(--brick);
@@ -200,7 +208,19 @@ button.wide {
   gap: 0.625rem;
 }
 
+a.button {
+  display: inline-block;
+  text-decoration: none;
+  justify-self: start;
+}
+
 /* ---- Boxes to fill in */
+
+.form {
+  width: 100%;
+  display: grid;
+  gap: 1rem;
+}
 
 .field,
 .filters label {
@@ -283,7 +303,8 @@ textarea {
   padding-left: 0.875rem;
   border-left: 3px solid var(--line);
 }
-.list-row > .field {
+.list-row > .field,
+.list-row > .form {
   width: 100%;
 }
 .code,
@@ -364,6 +385,29 @@ textarea {
 }
 .empty-drawing .hatch {
   stroke: var(--graphite);
+}
+
+/* What waits for you hangs from a yellow beam, above everything else. */
+.attention {
+  border: 1.5px solid var(--ink);
+  border-top: 9px solid var(--canary);
+  border-radius: 2px;
+  background: var(--sheet);
+  padding: 0.75rem 1rem 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.attention ul {
+  display: grid;
+  gap: 0.75rem;
+}
+.attention a {
+  font-weight: 650;
+}
+.found > summary {
+  cursor: pointer;
+  padding: 0.35rem 0;
+  color: var(--pencil);
 }
 
 /* ---- Lists */
@@ -798,4 +842,8 @@ main.alone {
     animation: none !important;
     transition: none !important;
   }
+}
+
+legend {
+  padding: 0;
 }

@@ -2,12 +2,14 @@ import { env } from 'cloudflare:workers'
 import type { Connector } from '#connector-kit'
 import { connectors } from '#connectors'
 import { prepareDatabase } from '#database'
-import { advance, minuteTick, startRun, type EngineDeps } from '#engine'
-import type { Json, RunStatus, StepDefinition } from '#shared'
-import { createWorkflow, saveWorkflow, switchWorkflow } from '../apps/api/workflows.ts'
+import { advance, makeVault, minuteTick, startRun, type EngineDeps } from '#engine'
+import type { Json, RunStatus, StepDefinition, TriggerDefinition, TriggerStatus } from '#shared'
+import { createWorkflow, getWorkflow, saveWorkflow, switchWorkflow } from '../apps/api/workflows.ts'
 import { getRun } from '../apps/api/history.ts'
 
 export const MINUTE = 60_000
+export const CODE = 'a-test-code-that-is-long-enough-1234'
+const BY_HAND: TriggerDefinition = { connector: 'manual', trigger: 'button', input: {} }
 
 interface Call {
   method: string
@@ -43,29 +45,34 @@ export class World {
         return this.app(call)
       }) as unknown as typeof fetch,
       now: () => this.time,
+      vault: makeVault(CODE),
     }
   }
 
   static async create(extra: Connector[] = []): Promise<World> {
     await prepareDatabase(env.DB)
-    await env.DB.prepare('DELETE FROM workflows').run()
+    await env.DB.batch([env.DB.prepare('DELETE FROM workflows'), env.DB.prepare('DELETE FROM connections')])
     return new World(extra)
   }
 
-  async workflow(steps: StepDefinition[], { on = true } = {}): Promise<string> {
-    const id = await createWorkflow(this.deps, 'owner', {
-      name: 'Test',
-      definition: { trigger: { connector: 'manual', trigger: 'button', input: {} }, steps },
-    })
+  async workflow(steps: StepDefinition[], { on = true, trigger = BY_HAND } = {}): Promise<string> {
+    const id = await createWorkflow(this.deps, 'owner', { name: 'Test', definition: { trigger, steps } })
     if (on) await switchWorkflow(this.deps, 'owner', id, true)
     return id
   }
 
-  async save(id: string, version: number, steps: StepDefinition[]): Promise<void> {
-    await saveWorkflow(this.deps, 'owner', id, version, {
-      name: 'Test',
-      definition: { trigger: { connector: 'manual', trigger: 'button', input: {} }, steps },
-    })
+  async save(id: string, version: number, steps: StepDefinition[], trigger = BY_HAND): Promise<void> {
+    await saveWorkflow(this.deps, 'owner', id, version, { name: 'Test', definition: { trigger, steps } })
+  }
+
+  async trigger(id: string): Promise<TriggerStatus> {
+    return (await getWorkflow(this.deps, 'owner', id, ''))!.status
+  }
+
+  /** What every run of a workflow started with, oldest first. */
+  async started(id: string): Promise<any[]> {
+    const { results } = await env.DB.prepare('SELECT trigger_data, status, created_at FROM runs WHERE workflow_id = ? ORDER BY created_at').bind(id).all<any>()
+    return results.map((row) => ({ ...JSON.parse(row.trigger_data), status: row.status, createdAt: row.created_at }))
   }
 
   async start(workflowId: string, data: Json = { body: {} }, key: string = crypto.randomUUID()): Promise<string> {
@@ -79,12 +86,17 @@ export class World {
     for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift()) await advance(this.deps, next)
   }
 
+  /** One ring of the clock. */
+  async tick(): Promise<void> {
+    await minuteTick(this.deps, { keepHistoryDays: 30 })
+    await this.work()
+  }
+
   /** Lets time pass, with a tick every minute, as Cloudflare does. */
   async pass(minutes: number): Promise<void> {
     for (let i = 0; i < minutes; i++) {
       this.time += MINUTE
-      await minuteTick(this.deps, { keepHistoryDays: 30 })
-      await this.work()
+      await this.tick()
     }
   }
 

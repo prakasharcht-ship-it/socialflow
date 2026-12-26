@@ -21,16 +21,45 @@ export interface StepDefinition {
   key: string
   connector: string
   action: string
+  /** The account to use, for steps that need or allow one. */
+  connection?: string
+  input: JsonObject
+}
+
+export interface TriggerDefinition {
+  connector: string
+  trigger: string
+  connection?: string
+  /** For a timed check: how many minutes between two looks. */
+  every?: number
   input: JsonObject
 }
 
 /** Everything a version freezes: the trigger and its steps. */
 export interface WorkflowDefinition {
-  trigger: { connector: string; trigger: string; input: JsonObject }
+  trigger: TriggerDefinition
   steps: StepDefinition[]
 }
 
-export type FieldType = 'text' | 'longText' | 'url' | 'number' | 'yesNo' | 'dropdown' | 'json' | 'list'
+/** The choices for a timed check, in minutes. */
+export const EVERY = [5, 15, 30, 60, 360, 1440]
+export const USUAL_EVERY = 15
+
+export type FieldType =
+  | 'text'
+  | 'longText'
+  | 'url'
+  | 'number'
+  | 'yesNo'
+  | 'dropdown'
+  | 'json'
+  | 'list'
+  /** A time of day, such as 09:00. */
+  | 'time'
+  /** A name such as Asia/Kolkata. */
+  | 'timeZone'
+  /** Encrypted when saved, and never shown again. Only for connections. */
+  | 'secret'
 
 /** One box to fill in. The screens draw themselves from this. */
 export interface Field {
@@ -54,11 +83,55 @@ export interface ConnectorInfo {
   name: string
   icon: string
   description: string
-  triggers: { key: string; name: string; description: string; kind: TriggerKind; fields: Field[]; sample: Json }[]
-  actions: { key: string; name: string; description: string; fields: Field[]; sample: Json }[]
+  triggers: { key: string; name: string; description: string; kind: TriggerKind; connection: NeedsConnection | null; fields: Field[]; sample: Json }[]
+  actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json }[]
+  signIns: { key: string; name: string; description: string; fields: Field[]; needsApproval: boolean }[]
 }
 
-export type TriggerKind = 'manual' | 'webhook'
+export type TriggerKind = 'manual' | 'webhook' | 'clock' | 'check'
+export type NeedsConnection = 'required' | 'optional'
+
+export type ConnectionState = 'ready' | 'needs approval' | 'needs reconnecting'
+
+export interface ConnectionInfo {
+  id: string
+  name: string
+  connector: string
+  signIn: string
+  state: ConnectionState
+  /** Why it needs you, in plain words. */
+  problem: string | null
+  /** True when a test call proved that the app accepts it. */
+  proven: boolean
+  /** The boxes that are not secret. */
+  details: JsonObject
+  /** Names of the workflows that use it now. */
+  usedBy: string[]
+}
+
+/** Why a run is on hold: nobody knows if a post arrived, too many items came at once, or an account needs you. */
+export type Hold = 'unclear' | 'many' | 'connection'
+
+/** What a workflow is waiting for, and how its last look went. */
+export interface TriggerStatus {
+  nextAt: number | null
+  checkedAt: number | null
+  /** How many items were in the list at the last look. */
+  found: number | null
+  problem: string | null
+  /** Runs that wait because too many items came at once. */
+  held: number
+}
+
+/** The answer to "what would this trigger do?", without starting anything. */
+export type TriggerPreview = { kind: 'times'; times: number[]; timeZone: string } | { kind: 'items'; count: number; items: Json[] }
+
+/** Something that does not go on until the person does something. */
+export interface Attention {
+  title: string
+  detail: string
+  href: string
+}
 
 export interface WorkflowSummary {
   id: string
@@ -66,6 +139,7 @@ export interface WorkflowSummary {
   isOn: boolean
   trigger: { connector: string; trigger: string }
   steps: number
+  nextAt: number | null
   lastRun: { id: string; status: RunStatus; createdAt: number } | null
 }
 
@@ -76,6 +150,7 @@ export interface WorkflowDetail {
   version: number
   definition: WorkflowDefinition
   webhookUrl: string
+  status: TriggerStatus
 }
 
 export interface RunSummary {
@@ -108,8 +183,20 @@ export interface RunDetail extends RunSummary {
   liveVersion: number
   wakeAt: number | null
   replayOf: string | null
+  hold: { why: Hold; connection: { id: string; name: string } | null } | null
   triggerData: Json
   steps: RunStepDetail[]
+}
+
+/** Follows a path such as trigger.body.items[0].name */
+export function lookUp(data: Json, path: string): Json | undefined {
+  let value: Json | undefined = data
+  for (const part of path.replace(/\[(\d+)\]/g, '.$1').split('.').map((p) => p.trim())) {
+    if (value === null || typeof value !== 'object') return undefined
+    if (Array.isArray(value)) value = /^\d+$/.test(part) ? value[Number(part)] : undefined
+    else value = Object.hasOwn(value, part) ? value[part] : undefined
+  }
+  return value
 }
 
 /** Some boxes only appear after a certain choice in another box. */

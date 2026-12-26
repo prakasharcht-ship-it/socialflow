@@ -9,8 +9,8 @@ const NOT_POSSIBLE: ControlResult = { ok: false, why: 'This run has moved on in 
 export async function continueRun(deps: EngineDeps, ownerId: string, runId: string): Promise<ControlResult> {
   const run = await deps.db
     .prepare(
-      `UPDATE runs SET status = 'waiting', tries = 0, crashes = 0, message = NULL, finished_at = NULL, wake_at = ?
-       WHERE id = ? AND owner_id = ? AND lease IS NULL AND status IN ('error', 'stopped', 'retrying') RETURNING id`,
+      `UPDATE runs SET status = 'waiting', hold = NULL, hold_connection = NULL, tries = 0, crashes = 0, message = NULL, finished_at = NULL, wake_at = ?
+       WHERE id = ? AND owner_id = ? AND lease IS NULL AND (status IN ('error', 'stopped', 'retrying') OR hold IN ('many', 'connection')) RETURNING id`,
     )
     .bind(deps.now() + 120_000, runId, ownerId)
     .first()
@@ -40,7 +40,7 @@ export async function repeatWholeRun(deps: EngineDeps, ownerId: string, runId: s
 export async function stopRun(deps: EngineDeps, ownerId: string, runId: string): Promise<ControlResult> {
   const run = await deps.db
     .prepare(
-      `UPDATE runs SET status = 'stopped', message = 'You stopped this run.', lease = NULL, wake_at = NULL, blocked = 0, finished_at = ?
+      `UPDATE runs SET status = 'stopped', message = 'You stopped this run.', hold = NULL, hold_connection = NULL, lease = NULL, wake_at = NULL, blocked = 0, finished_at = ?
        WHERE id = ? AND owner_id = ? AND status IN ('waiting', 'running', 'retrying', 'delayed', 'on hold') RETURNING workflow_id`,
     )
     .bind(deps.now(), runId, ownerId)
@@ -54,7 +54,7 @@ export async function stopRun(deps: EngineDeps, ownerId: string, runId: string):
 export async function settleHold(deps: EngineDeps, ownerId: string, runId: string, answer: 'send again' | 'it worked'): Promise<ControlResult> {
   const { db } = deps
   const now = deps.now()
-  const held = `SELECT id FROM runs WHERE id = ? AND owner_id = ? AND status = 'on hold'`
+  const held = `SELECT id FROM runs WHERE id = ? AND owner_id = ? AND status = 'on hold' AND hold = 'unclear'`
   const [, moved] = await db.batch<{ id: string }>([
     answer === 'it worked'
       ? db
@@ -66,7 +66,7 @@ export async function settleHold(deps: EngineDeps, ownerId: string, runId: strin
       : db.prepare(`UPDATE run_steps SET status = 'retrying' WHERE status = 'on hold' AND run_id IN (${held})`).bind(runId, ownerId),
     db
       .prepare(
-        `UPDATE runs SET status = 'waiting', position = position + ?, tries = 0, crashes = 0, message = NULL, wake_at = ?
+        `UPDATE runs SET status = 'waiting', hold = NULL, position = position + ?, tries = 0, crashes = 0, message = NULL, wake_at = ?
          WHERE id IN (${held}) RETURNING id`,
       )
       .bind(answer === 'it worked' ? 1 : 0, now + 120_000, runId, ownerId),

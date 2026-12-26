@@ -1,8 +1,10 @@
 import { StepError, type Action, type ActionResult, type Connector } from '#connector-kit'
 import type { Json, JsonObject, StepDefinition, WorkflowDefinition } from '#shared'
+import { ConnectionProblem, openConnection, type OpenConnection } from './connections.ts'
 import { fill } from './fill.ts'
 import { findAction } from './find.ts'
 import { request } from './outbound.ts'
+import type { Vault } from './vault.ts'
 
 const MINUTE = 60_000
 
@@ -14,10 +16,10 @@ const LONGEST_WAIT = 24 * 60 * MINUTE
 const LEASE = 2 * MINUTE
 
 /** If the queue loses a message, the minute tick sends it again after this. */
-const SAFETY_NET = 2 * MINUTE
+export const SAFETY_NET = 2 * MINUTE
 
 /** Runs held back by the limit are woken by a finishing run. This is the backup. */
-const BLOCKED_NET = 15 * MINUTE
+export const BLOCKED_NET = 15 * MINUTE
 
 /** Per step, input and output together have to fit in one database row of 2 MB. */
 const MAX_SAVED = 300_000
@@ -29,6 +31,8 @@ export interface EngineDeps {
   enqueue: (runId: string) => Promise<void>
   fetch: typeof fetch
   now: () => number
+  /** Locks keys and passwords before they are saved. */
+  vault: Vault
 }
 
 export interface StartResult {
@@ -89,6 +93,7 @@ export async function enqueue(deps: EngineDeps, runId: string): Promise<void> {
 
 interface RunRow {
   id: string
+  owner_id: string
   workflow_id: string
   version: number
   trigger_data: string
@@ -122,7 +127,7 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
              < (SELECT max_at_once FROM workflows WHERE workflows.id = runs.workflow_id)
          )
        )
-       RETURNING id, workflow_id, version, trigger_data, position, tries`,
+       RETURNING id, owner_id, workflow_id, version, trigger_data, position, tries`,
     )
     .bind(lease, deps.now() + LEASE, runId)
     .first<RunRow>()
@@ -175,16 +180,18 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
       return work.hold(position, 'Lintel stopped in the middle of this step.')
     }
 
-    if (!action.local) await work.markStarted(position, step, shown, notes)
-
+    let account: OpenConnection | undefined
     let result: ActionResult
     try {
+      if (step.connection) account = await openConnection(deps, run.owner_id, step.connection)
+      else if (action.connection === 'required') throw new StepError('badData', 'This step has no account yet. Choose one in the workflow.')
+      if (!action.local) await work.markStarted(position, step, shown, notes)
       result = await action.run(input, {
-        request: (url, init) => request({ fetch: deps.fetch, ownHost }, url, init),
+        request: account?.request ?? ((url, init) => request({ fetch: deps.fetch, ownHost }, url, init)),
         requestKey: `${run.id}-${step.key}`,
       })
     } catch (error) {
-      return work.handleError(position, step, action, input, shown, notes, error, first ? run.tries : 0)
+      return work.handleError(position, step, action, input, shown, notes, error, first ? run.tries : 0, account)
     }
 
     data[step.key] = result.output
@@ -280,12 +287,18 @@ class Work {
     notes: string[],
     thrown: unknown,
     tries: number,
+    account: OpenConnection | undefined,
   ): Promise<void> {
     let error: StepError
     if (thrown instanceof StepError) error = thrown
     else {
       console.error(JSON.stringify({ message: 'A connector broke', runId: this.run.id, step: step.connector, error: String(thrown) }))
       error = new StepError('permanent', 'Something inside Lintel broke while doing this step. This is a bug in Lintel, not in your workflow.')
+    }
+    if (error instanceof ConnectionProblem) return this.waitForAccount(position, step, shown, notes, error)
+    if (error.kind === 'signIn' && account) {
+      const broken = await account.refused(error.message)
+      if (broken) return this.waitForAccount(position, step, shown, notes, broken)
     }
     if (error.kind !== 'temporary') return this.fail(position, step, shown, notes, error)
     if (error.received === 'unknown' && action.repeat(input) === 'ask') return this.hold(position, error.message)
@@ -306,6 +319,20 @@ class Work {
     await this.wakeBlocked()
   }
 
+  /** Nothing is lost: the run goes on from this step when the account works again. */
+  async waitForAccount(position: number, step: StepDefinition, input: JsonObject, notes: string[], problem: ConnectionProblem): Promise<void> {
+    const { db } = this.deps
+    await db.batch([
+      this.saveStep(position, step, 'on hold', { input, notes, error: problem.message }),
+      db
+        .prepare(
+          `UPDATE runs SET status = 'on hold', hold = 'connection', hold_connection = ?, crashes = 0, lease = NULL, wake_at = NULL, message = ? WHERE id = ? AND lease = ?`,
+        )
+        .bind(problem.connectionId, problem.message, this.run.id, this.lease),
+    ])
+    await this.wakeBlocked()
+  }
+
   /** The app may or may not have done the work. Only a person can tell. */
   async hold(position: number, why: string): Promise<void> {
     const message = `${why} It is not clear whether the other app got the request. Check there first, then choose what to do.`
@@ -313,7 +340,7 @@ class Work {
     await db.batch([
       this.endStep(position, 'on hold', null, message),
       db
-        .prepare(`UPDATE runs SET status = 'on hold', lease = NULL, wake_at = NULL, message = ? WHERE id = ? AND lease = ?`)
+        .prepare(`UPDATE runs SET status = 'on hold', hold = 'unclear', lease = NULL, wake_at = NULL, message = ? WHERE id = ? AND lease = ?`)
         .bind(message, this.run.id, this.lease),
     ])
     await this.wakeBlocked()
@@ -365,8 +392,8 @@ class Work {
       .bind(status, message, this.deps.now(), this.run.id, this.lease)
   }
 
-  private wakeBlocked(): Promise<void> {
-    return wakeBlocked(this.deps, this.run.workflow_id)
+  private async wakeBlocked(): Promise<void> {
+    await wakeBlocked(this.deps, this.run.workflow_id)
   }
 }
 
@@ -385,8 +412,14 @@ async function holdBack(deps: EngineDeps, runId: string): Promise<void> {
   if (held?.free === 1) await wakeBlocked(deps, held.workflow_id)
 }
 
+/** Many runs became ready at once. Lets as many go as may run together. */
+export async function wakeSome(deps: EngineDeps, workflowId: string): Promise<void> {
+  const places = await deps.db.prepare('SELECT max_at_once FROM workflows WHERE id = ?').bind(workflowId).first<number>('max_at_once')
+  for (let i = 0; i < (places ?? 0); i++) if (!(await wakeBlocked(deps, workflowId))) return
+}
+
 /** A place came free, so let the oldest held-back run of this workflow go. */
-export async function wakeBlocked(deps: EngineDeps, workflowId: string): Promise<void> {
+export async function wakeBlocked(deps: EngineDeps, workflowId: string): Promise<boolean> {
   const next = await deps.db
     .prepare(
       `UPDATE runs SET blocked = 0, wake_at = ?
@@ -396,9 +429,10 @@ export async function wakeBlocked(deps: EngineDeps, workflowId: string): Promise
     .bind(deps.now() + SAFETY_NET, workflowId)
     .first<{ id: string }>()
   if (next) await enqueue(deps, next.id)
+  return next !== null
 }
 
-async function persist(save: () => Promise<unknown>): Promise<void> {
+export async function persist(save: () => Promise<unknown>): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       await save()

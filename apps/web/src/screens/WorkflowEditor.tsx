@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ConnectorInfo, Json, JsonObject, RunDetail, RunSummary, StepDefinition, WorkflowDefinition, WorkflowDetail } from '#shared'
+import type { ConnectorInfo, Json, RunDetail, RunSummary, StepDefinition, WorkflowDefinition, WorkflowDetail } from '#shared'
 import { Fields, startValues } from '../Fields.tsx'
-import { api, ApiError, go, paths, unsaved, useConnectors, useLoad, type DataGroup } from '../lib.ts'
-import { Beam, Link, Loading, Problem, Structure } from '../parts.tsx'
+import { AccountPicker, useAccounts, type Accounts } from '../ConnectionForm.tsx'
+import { api, ApiError, clock, go, paths, unsaved, upcoming, useConnectors, useLoad, when, type DataGroup } from '../lib.ts'
+import { Beam, CopyBox, Link, Loading, Problem, Problems, Structure } from '../parts.tsx'
+import { TriggerSettings, type TriggerInfo } from '../Trigger.tsx'
 
 const EMPTY: WorkflowDefinition = { trigger: { connector: 'webhook', trigger: 'received', input: {} }, steps: [] }
 
@@ -30,7 +32,7 @@ export function WorkflowEditor({ id }: { id: string | null }) {
 }
 
 function Existing({ id, connectors }: { id: string; connectors: ConnectorInfo[] }) {
-  const { data, error, reload } = useLoad<WorkflowDetail>(`/workflows/${id}`)
+  const { data, error, reload } = useLoad<WorkflowDetail>(`/workflows/${id}`, (workflow) => (workflow.status.nextAt === null ? null : 30_000))
   const [lastRun, setLastRun] = useState<RunDetail | null>(null)
 
   // The newest run shows what the data really looks like.
@@ -61,6 +63,8 @@ function Editor({ connectors, saved, lastRun, reload, ...start }: EditorProps) {
   const [opened, setOpened] = useState<string[]>(saved ? [] : start.definition.steps.map((s) => s.key))
   const [problems, setProblems] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [looked, setLooked] = useState<Json>()
+  const accounts = useAccounts()
   const problemBox = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (problems.length > 0) problemBox.current?.scrollIntoView({ block: 'center' })
@@ -68,6 +72,9 @@ function Editor({ connectors, saved, lastRun, reload, ...start }: EditorProps) {
   const changed = !saved || name !== start.name || JSON.stringify(definition) !== JSON.stringify(start.definition)
   const { trigger, steps } = definition
   const triggerInfo = connectors.find((c) => c.key === trigger.connector)?.triggers.find((t) => t.key === trigger.trigger)
+
+  // Real data is better than an example.
+  const startData = looked ?? (fits(triggerInfo?.sample, lastRun?.triggerData) ? lastRun!.triggerData : (triggerInfo?.sample ?? null))
 
   useEffect(() => {
     unsaved.current = changed && (saved !== null || steps.length > 0)
@@ -78,7 +85,7 @@ function Editor({ connectors, saved, lastRun, reload, ...start }: EditorProps) {
   useEffect(() => () => void (unsaved.current = false), [])
 
   const dataFor = useMemo(() => {
-    const groups: DataGroup[] = [{ label: 'From the start', items: paths('trigger', lastRun?.triggerData ?? triggerInfo?.sample ?? null) }]
+    const groups: DataGroup[] = [{ label: 'From the start', items: paths('trigger', startData) }]
     return steps.map((step) => {
       const upTo = groups.slice()
       const real = lastRun?.steps.find((s) => s.key === step.key && s.status === 'success')?.output
@@ -86,7 +93,7 @@ function Editor({ connectors, saved, lastRun, reload, ...start }: EditorProps) {
       groups.push({ label: `From ${step.key}: ${action?.name ?? ''}`, items: paths(step.key, real ?? action?.actions.find((a) => a.key === step.action)?.sample ?? null) })
       return upTo
     })
-  }, [steps, lastRun, connectors, triggerInfo])
+  }, [steps, lastRun, connectors, startData])
 
   const setSteps = (next: StepDefinition[]) => setDefinition({ ...definition, steps: next })
   const move = (from: number, to: number) => {
@@ -147,8 +154,8 @@ function Editor({ connectors, saved, lastRun, reload, ...start }: EditorProps) {
       {saved && (
         <Controls
           workflow={saved}
-          byHand={triggerInfo?.kind === 'manual'}
-          startData={lastRun?.triggerData ?? triggerInfo?.sample ?? {}}
+          kind={triggerInfo?.kind}
+          startData={startData}
           changed={changed}
           onRun={(data) =>
             act(async () => {
@@ -167,28 +174,20 @@ function Editor({ connectors, saved, lastRun, reload, ...start }: EditorProps) {
       <Structure grounded={steps.length > 0}>
         <Beam>
           <div className="beam-head">
-            <span className="label" id="starts">
-              What starts it
-            </span>
+            <span className="label">What starts it</span>
           </div>
           <div className="beam-body">
-            <select
-              aria-labelledby="starts"
-              value={`${trigger.connector}/${trigger.trigger}`}
-              onChange={(e) => {
-                const [connector = '', key = ''] = e.target.value.split('/')
-                setDefinition({ ...definition, trigger: { connector, trigger: key, input: {} } })
+            <TriggerSettings
+              connectors={connectors}
+              trigger={trigger}
+              accounts={accounts.data}
+              onReloadAccounts={accounts.reload}
+              onChange={(next) => {
+                setLooked(undefined)
+                setDefinition({ ...definition, trigger: next })
               }}
-            >
-              {connectors.flatMap((c) =>
-                c.triggers.map((t) => (
-                  <option key={`${c.key}/${t.key}`} value={`${c.key}/${t.key}`}>
-                    {t.name}
-                  </option>
-                )),
-              )}
-            </select>
-            <p className="help">{triggerInfo?.description}</p>
+              onLooked={setLooked}
+            />
             {triggerInfo?.kind === 'webhook' &&
               (saved?.definition.trigger.connector === trigger.connector ? <Address workflow={saved} onNew={() => act(async () => (await api('POST', `/workflows/${saved.id}/new-address`), reload()))} /> : <p className="help">You get the address when you save.</p>)}
           </div>
@@ -201,7 +200,9 @@ function Editor({ connectors, saved, lastRun, reload, ...start }: EditorProps) {
             data={dataFor[i] ?? []}
             open={opened.includes(step.key)}
             onToggle={(open) => setOpened(open ? [...new Set([...opened, step.key])] : opened.filter((k) => k !== step.key))}
-            onChange={(input) => setSteps(steps.map((old) => (old.key === step.key ? { ...old, input } : old)))}
+            accounts={accounts.data}
+            onReloadAccounts={accounts.reload}
+            onChange={(next) => setSteps(steps.map((old) => (old.key === step.key ? next : old)))}
             onRemove={() => setSteps(steps.filter((old) => old.key !== step.key))}
             onUp={i > 0 ? () => move(i, i - 1) : undefined}
             onDown={i < steps.length - 1 ? () => move(i, i + 1) : undefined}
@@ -223,13 +224,7 @@ function Editor({ connectors, saved, lastRun, reload, ...start }: EditorProps) {
 
       {problems.length > 0 && (
         <div ref={problemBox}>
-          <Problem>
-            <ul>
-              {problems.map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          </Problem>
+          <Problems list={problems} />
         </div>
       )}
 
@@ -267,7 +262,9 @@ function Step(props: {
   data: DataGroup[]
   open: boolean
   onToggle: (open: boolean) => void
-  onChange: (input: JsonObject) => void
+  accounts: Accounts | undefined
+  onReloadAccounts: () => void
+  onChange: (step: StepDefinition) => void
   onRemove: () => void
   onUp: (() => void) | undefined
   onDown: (() => void) | undefined
@@ -286,7 +283,20 @@ function Step(props: {
         </summary>
         <div className="beam-body">
           <p className="help">{action?.description}</p>
-          <Fields fields={action?.fields ?? []} values={step.input} data={props.data} onChange={props.onChange} />
+          {connector && action?.connection && (
+            <AccountPicker
+              connector={connector}
+              needs={action.connection}
+              value={step.connection}
+              accounts={props.accounts}
+              onReload={props.onReloadAccounts}
+              onChange={(connection) => {
+                const { connection: _, ...rest } = step
+                props.onChange(connection === undefined ? rest : { ...rest, connection })
+              }}
+            />
+          )}
+          <Fields fields={action?.fields ?? []} values={step.input} data={props.data} onChange={(input) => props.onChange({ ...step, input })} />
           <div className="buttons">
             {props.onUp && (
               <button className="small" onClick={props.onUp}>
@@ -309,73 +319,96 @@ function Step(props: {
 }
 
 function Address({ workflow, onNew }: { workflow: WorkflowDetail; onNew: () => void }) {
-  const [copied, setCopied] = useState(false)
   return (
-    <div className="field">
-      <span className="label">Your secret address</span>
-      <output className="code">{workflow.webhookUrl}</output>
-      <span className="help">Anyone who has this address can start the workflow, so share it only with the app that should use it.</span>
-      <div className="buttons">
-        <button
-          className="small"
-          onClick={async () => {
-            await navigator.clipboard.writeText(workflow.webhookUrl)
-            setCopied(true)
-          }}
-        >
-          {copied ? 'Copied' : 'Copy address'}
-        </button>
-        <button className="small" onClick={() => confirm('Make a new address? The old one stops working right away.') && onNew()}>
-          Make a new address
-        </button>
-      </div>
-    </div>
+    <CopyBox label="Your secret address" value={workflow.webhookUrl} help="Anyone who has this address can start the workflow, so share it only with the app that should use it.">
+      <button className="small" onClick={() => confirm('Make a new address? The old one stops working right away.') && onNew()}>
+        Make a new address
+      </button>
+    </CopyBox>
   )
+}
+
+/** Data from another kind of start has other names, so it can not help here. */
+function fits(sample: Json | undefined, data: Json | undefined): boolean {
+  const names = (value: Json | undefined) => (value !== null && typeof value === 'object' ? Object.keys(value) : [])
+  return names(sample).some((name) => names(data).includes(name))
 }
 
 function Controls(props: {
   workflow: WorkflowDetail
-  byHand: boolean
+  kind: TriggerInfo['kind'] | undefined
   startData: Json
   changed: boolean
   busy: boolean
-  onRun: (data: Json) => void
+  onRun: (data?: Json) => void
   onAct: (path: string, body: unknown) => void
 }) {
-  const { workflow, byHand } = props
+  const { workflow, kind, busy } = props
+  const { status, isOn } = workflow
   const [open, setOpen] = useState(false)
   const [edited, setEdited] = useState<string | null>(null)
-  const start = props.startData as JsonObject
-  const text = edited ?? JSON.stringify(start['body'] ?? {}, null, 2)
-  let body: Json | undefined
+
+  // Only the body is worth changing when data arrives from outside.
+  const start = props.startData !== null && typeof props.startData === 'object' && !Array.isArray(props.startData) ? props.startData : {}
+  const inBody = kind === 'webhook' || kind === 'manual'
+  const text = edited ?? JSON.stringify(inBody ? (start['body'] ?? {}) : props.startData, null, 2)
+  let data: Json | undefined
   try {
-    body = JSON.parse(text) as Json
+    data = JSON.parse(text) as Json
   } catch {
-    body = undefined
+    data = undefined
   }
 
   return (
     <section className="controls">
-      {!byHand && (
+      {kind !== 'manual' && (
         <div className="switch-row">
-          <button role="switch" aria-checked={workflow.isOn} aria-label="Workflow is on" className="switch" disabled={props.busy || props.changed} onClick={() => props.onAct('switch', { on: !workflow.isOn })}>
+          <button role="switch" aria-checked={isOn} aria-label="Workflow is on" className="switch" disabled={busy || props.changed} onClick={() => props.onAct('switch', { on: !isOn })}>
             <span />
           </button>
           <span>
-            <b>{workflow.isOn ? 'On' : 'Off'}</b>
-            <span className="help">{props.changed ? 'Save your changes first.' : workflow.isOn ? 'It runs when data arrives.' : 'Data that arrives is refused. Run now still works.'}</span>
+            <b>{isOn ? 'On' : 'Off'}</b>
+            <span className="help">{props.changed ? 'Save your changes first.' : inWords(kind, isOn, status)}</span>
           </span>
+        </div>
+      )}
+      {isOn && status.problem && (
+        <Problem>
+          <b>The last look did not work.</b> {status.problem} {status.nextAt !== null && `Lintel looks again ${upcoming(status.nextAt)}.`}
+        </Problem>
+      )}
+      {status.held > 0 && (
+        <div className="verdict tone-you">
+          <h2>{status.held} new items came at once</h2>
+          <p>That can be right, or a mistake in the settings. Lintel waits for you before it starts them.</p>
+          <div className="buttons">
+            <button className="main" disabled={busy} onClick={() => confirm(`Start ${status.held} runs now?`) && props.onAct('held', { start: true })}>
+              Start them all
+            </button>
+            <button disabled={busy} onClick={() => confirm(`Skip ${status.held} items? They will not start later either.`) && props.onAct('held', { start: false })}>
+              Skip them
+            </button>
+          </div>
         </div>
       )}
       {open ? (
         <div className="test">
-          <label className="field">
-            <span className="label">Data to start with</span>
-            <textarea className="code-box" rows={5} value={text} onChange={(e) => setEdited(e.target.value)} spellCheck={false} autoCapitalize="none" />
-            <span className="help">{body === undefined ? 'This is not valid JSON yet. Check the quotes and commas.' : 'The steps run for real with this data.'}</span>
-          </label>
+          {kind === 'clock' ? (
+            <p>The steps run for real, as if the time had come.</p>
+          ) : (
+            <label className="field">
+              <span className="label">Data to start with</span>
+              <textarea className="code-box" rows={inBody ? 5 : 9} value={text} onChange={(e) => setEdited(e.target.value)} spellCheck={false} autoCapitalize="none" />
+              <span className="help">{data === undefined ? 'This is not valid JSON yet. Check the quotes and commas.' : 'The steps run for real with this data.'}</span>
+            </label>
+          )}
           <div className="buttons">
-            <button className="main" disabled={body === undefined || props.busy} onClick={() => props.onRun({ ...start, body: body ?? {} })}>
+            <button
+              className="main"
+              disabled={data === undefined || busy}
+              // A schedule fills in the time itself.
+              onClick={() => (kind === 'clock' ? props.onRun() : props.onRun(inBody ? { ...start, body: data ?? {} } : data))}
+            >
               {props.changed ? 'Save and run' : 'Run now'}
             </button>
             <button onClick={() => setOpen(false)}>Cancel</button>
@@ -389,4 +422,14 @@ function Controls(props: {
       <Link href={`/history?workflow=${workflow.id}`}>See its history</Link>
     </section>
   )
+}
+
+function inWords(kind: TriggerInfo['kind'] | undefined, isOn: boolean, { nextAt, checkedAt, found }: WorkflowDetail['status']): string {
+  if (kind === 'clock') return isOn && nextAt !== null ? `It runs next ${upcoming(nextAt)}.` : 'Nothing starts by itself. Run now still works.'
+  if (kind === 'check') {
+    if (!isOn || nextAt === null) return 'It does not look. When you switch it on, everything that is already there counts as old.'
+    const last = checkedAt === null ? '' : ` The last look was ${when(checkedAt)}${found === null ? '' : `, with ${found} in the list`}.`
+    return `It looks for new items again at ${clock(nextAt)}.${last}`
+  }
+  return isOn ? 'It runs when data arrives.' : 'Data that arrives is refused. Run now still works.'
 }

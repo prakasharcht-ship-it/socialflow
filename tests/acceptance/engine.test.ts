@@ -82,7 +82,7 @@ describe('An app that is down', () => {
 describe('Errors that waiting does not fix', () => {
   it.each([
     [400, 'did not accept'],
-    [401, 'refused access'],
+    [401, 'did not accept the sign-in'],
     [404, 'Nothing was found'],
   ])('status %i is not tried again', async (status, words) => {
     world.app = () => new Response('no', { status })

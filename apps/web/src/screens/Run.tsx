@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ConnectorInfo, Field, Json, JsonObject, RunDetail, RunStatus, RunStepDetail } from '#shared'
 import { api, clock, duration, go, useConnectors, useLoad, when } from '../lib.ts'
-import { Beam, Link, Loading, Problem, Status, statusLabel, Structure, tone } from '../parts.tsx'
+import { Beam, Data, Link, Loading, Problem, Status, statusLabel, Structure, tone } from '../parts.tsx'
 
 const MOVING: RunStatus[] = ['waiting', 'running']
 const LATER: RunStatus[] = ['retrying', 'delayed']
@@ -10,7 +10,7 @@ export function Run({ id }: { id: string }) {
   const connectors = useConnectors()
   const { data: run, error, reload } = useLoad<RunDetail>(`/runs/${id}`, (run) => {
     if (MOVING.includes(run.status)) return Date.now() - run.createdAt < 60_000 ? 1500 : 6000
-    return LATER.includes(run.status) ? 15_000 : null
+    return LATER.includes(run.status) || run.hold?.why === 'connection' ? 15_000 : null
   })
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
@@ -46,7 +46,22 @@ export function Run({ id }: { id: string }) {
         {run.message && <p>{run.message}</p>}
         {run.wakeAt && <p>The next try is at about {clock(run.wakeAt)}.</p>}
         <div className="buttons">
-          {run.status === 'on hold' && (
+          {run.hold?.why === 'connection' && run.hold.connection && (
+            <button className="main" onClick={() => go(`/connections/${run.hold!.connection!.id}`)}>
+              Open “{run.hold.connection.name}”
+            </button>
+          )}
+          {run.hold?.why === 'connection' && (
+            <button disabled={busy} onClick={press('continue')}>
+              Try again now
+            </button>
+          )}
+          {run.hold?.why === 'many' && (
+            <button className="main" disabled={busy} onClick={press('continue')}>
+              Start this run
+            </button>
+          )}
+          {run.hold?.why === 'unclear' && (
             <>
               <button className="main" disabled={busy} onClick={press('it-worked')}>
                 It arrived, go on
@@ -77,6 +92,12 @@ export function Run({ id }: { id: string }) {
             </button>
           )}
         </div>
+        {run.hold?.why === 'connection' && <p className="help">The run goes on by itself as soon as the connection works again.</p>}
+        {run.hold?.why === 'many' && (
+          <p className="help">
+            <Link href={`/workflows/${run.workflowId}`}>Open the workflow</Link> to start or skip all of them together.
+          </p>
+        )}
         {run.status === 'error' && run.version !== run.liveVersion && (
           <p className="help">You changed the workflow after this run started. “From where it stopped” uses the old steps. “Run all of it again” uses the new ones.</p>
         )}
@@ -174,25 +195,4 @@ function inWords(fields: Field[], input: Json): Json {
     words[field?.label ?? key] = rows ?? field?.options?.find((option) => option.value === value)?.label ?? value
   }
   return words
-}
-
-/** Shows data as names and values, without any programming signs. */
-function Data({ value }: { value: Json }) {
-  if (value === null || value === '') return <span className="nothing">empty</span>
-  if (typeof value !== 'object') return <span className="value">{String(value)}</span>
-  const entries = Object.entries(value)
-  if (entries.length === 0) return <span className="nothing">empty</span>
-  return (
-    <dl className="data">
-      {entries.slice(0, 100).map(([key, inner]) => (
-        <div key={key} className={inner !== null && typeof inner === 'object' && Object.keys(inner).length > 0 ? 'nested' : undefined}>
-          <dt>{Array.isArray(value) ? Number(key) + 1 : key}</dt>
-          <dd>
-            <Data value={inner} />
-          </dd>
-        </div>
-      ))}
-      {entries.length > 100 && <span className="nothing">and {entries.length - 100} more</span>}
-    </dl>
-  )
 }

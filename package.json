@@ -1,0 +1,43 @@
+{
+  "name": "lintel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "imports": {
+    "#connector-kit": "./packages/connector-kit/index.ts",
+    "#engine": "./packages/engine/index.ts",
+    "#shared": "./packages/shared/index.ts",
+    "#connectors": "./connectors/registry.generated.ts",
+    "#database": "./database/index.ts"
+  },
+  "scripts": {
+    "connectors": "node scripts/list-connectors.mjs",
+    "types": "wrangler types apps/api/worker-configuration.d.ts",
+    "build": "npm run connectors && vite build",
+    "dev": "npm run build && wrangler dev",
+    "check": "npm run connectors && npm run types && tsc -p tsconfig.json && tsc -p tsconfig.web.json",
+    "test": "npm run connectors && vitest run",
+    "test:crash": "npm run build && node tests/crash/crash.mjs",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource-variable/familjen-grotesk": "^6.0.0",
+    "hono": "^5.0.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

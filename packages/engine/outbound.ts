@@ -1,0 +1,160 @@
+import { StepError, type OutboundInit, type OutboundResponse } from '#connector-kit'
+
+const TIME_LIMIT_MS = 30_000
+const SIZE_LIMIT = 256 * 1024
+const MAX_REDIRECTS = 5
+const DROPPED_ON_NEW_SITE = ['authorization', 'cookie', 'proxy-authorization', 'x-api-key', 'idempotency-key']
+
+export interface OutboundOptions {
+  fetch: typeof fetch
+  /** Lintel's own address. Calling it would let a workflow start itself forever. */
+  ownHost: string | null
+}
+
+/** The only door to the internet. Every connector goes through here. */
+export async function request(
+  { fetch, ownHost }: OutboundOptions,
+  address: string,
+  init: OutboundInit = {},
+): Promise<OutboundResponse> {
+  let url = checkAddress(address, ownHost)
+  let method = (init.method ?? 'GET').toUpperCase()
+  let body = init.body
+  const headers = makeHeaders(init.headers)
+  const signal = AbortSignal.timeout(TIME_LIMIT_MS)
+
+  for (let hop = 0; ; hop++) {
+    let response: Response
+    try {
+      // Redirects are followed by hand, so that each new address is checked too.
+      response = await fetch(url, { method, headers, redirect: 'manual', signal, ...(body === undefined ? {} : { body }) })
+    } catch (error) {
+      throw noAnswer(url, error)
+    }
+
+    const next = response.headers.get('location')
+    if (![301, 302, 303, 307, 308].includes(response.status) || next === null) {
+      try {
+        const { text, cutShort } = await readUpTo(response, SIZE_LIMIT)
+        return { status: response.status, headers: response.headers, text, cutShort }
+      } catch (error) {
+        throw noAnswer(url, error)
+      }
+    }
+
+    await response.body?.cancel()
+    if (hop >= MAX_REDIRECTS) {
+      throw new StepError('permanent', `${url.host} keeps sending Lintel on to another address.`)
+    }
+    const target = checkAddress(new URL(next, url).href, ownHost)
+    if (target.origin !== url.origin) for (const name of DROPPED_ON_NEW_SITE) headers.delete(name)
+    if (response.status === 303 || (method === 'POST' && response.status < 303)) {
+      method = method === 'HEAD' ? 'HEAD' : 'GET'
+      body = undefined
+      headers.delete('content-type')
+    }
+    url = target
+  }
+}
+
+function makeHeaders(values: Record<string, string> = {}): Headers {
+  const headers = new Headers({ 'user-agent': 'Lintel/1.0' })
+  for (const [name, value] of Object.entries(values)) {
+    try {
+      headers.set(name, value)
+    } catch {
+      throw new StepError('badData', `The header “${name.slice(0, 60)}” contains a character that is not allowed.`)
+    }
+  }
+  return headers
+}
+
+function noAnswer(url: URL, error: unknown): StepError {
+  const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+  return new StepError(
+    'temporary',
+    timedOut
+      ? `${url.host} did not answer within ${TIME_LIMIT_MS / 1000} seconds.`
+      : `The connection to ${url.host} failed before it answered.`,
+    { received: 'unknown' },
+  )
+}
+
+async function readUpTo(response: Response, limit: number): Promise<{ text: string; cutShort: boolean }> {
+  if (response.body === null) return { text: '', cutShort: false }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return { text: text + decoder.decode(), cutShort: false }
+    if (size + value.byteLength > limit) {
+      text += decoder.decode(value.subarray(0, limit - size))
+      await reader.cancel()
+      return { text, cutShort: true }
+    }
+    size += value.byteLength
+    text += decoder.decode(value, { stream: true })
+  }
+}
+
+/** Refuses anything that is not a normal public web address. */
+export function checkAddress(address: string, ownHost: string | null): URL {
+  let url: URL
+  try {
+    url = new URL(address)
+  } catch {
+    throw new StepError('badData', `“${address.slice(0, 120)}” is not a complete web address. It must start with https://`)
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new StepError('badData', 'Only web addresses that start with https:// or http:// are allowed.')
+  }
+  if (url.username !== '' || url.password !== '') {
+    throw new StepError('badData', 'The web address contains a user name or password. Remove it.')
+  }
+  if (isPrivate(url.hostname)) {
+    throw new StepError('permanent', `${url.hostname} is a private address. Lintel only calls public web addresses.`)
+  }
+  if (ownHost !== null && url.host === ownHost) {
+    throw new StepError('permanent', 'This is Lintel’s own address. A workflow that calls Lintel could start itself again and never stop.')
+  }
+  return url
+}
+
+const PRIVATE_NAMES = ['localhost', 'local', 'internal', 'intranet', 'lan', 'home', 'corp', 'private', 'test', 'invalid', 'onion', 'home.arpa']
+
+/** `hostname` comes from URL, which already turns 0x7f.1 or 2130706433 into 127.0.0.1. */
+export function isPrivate(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  if (host.startsWith('[')) return isPrivateV6(host.slice(1, -1))
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return isPrivateV4(host.split('.').map(Number))
+  // A public site always has a dot in its name.
+  return !host.includes('.') || PRIVATE_NAMES.some((name) => host === name || host.endsWith(`.${name}`))
+}
+
+function isPrivateV4([a = 0, b = 0, c = 0]: number[]): boolean {
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+    (a === 203 && b === 0 && c === 113)
+  )
+}
+
+function isPrivateV6(address: string): boolean {
+  // Only normal public addresses (2000::/3) are allowed, minus the ranges
+  // inside it that carry an IPv4 address (6to4, Teredo) or are for examples.
+  const [first = '', second = ''] = address.split(':')
+  const start = parseInt(first, 16)
+  if (!(start >= 0x2000 && start <= 0x3fff)) return true
+  if (start === 0x2002) return true
+  return start === 0x2001 && (second === '' || second === '0' || second === 'db8')
+}

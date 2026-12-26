@@ -1,0 +1,108 @@
+import { env } from 'cloudflare:workers'
+import type { Connector } from '#connector-kit'
+import { connectors } from '#connectors'
+import { prepareDatabase } from '#database'
+import { advance, minuteTick, startRun, type EngineDeps } from '#engine'
+import type { Json, RunStatus, StepDefinition } from '#shared'
+import { createWorkflow, saveWorkflow, switchWorkflow } from '../apps/api/workflows.ts'
+import { getRun } from '../apps/api/history.ts'
+
+export const MINUTE = 60_000
+
+interface Call {
+  method: string
+  url: string
+  headers: Headers
+  body: string
+}
+
+/** Lintel with a clock, a queue and an internet that the test controls. */
+export class World {
+  time = Date.parse('2027-01-10T04:00:00Z')
+  queue: string[] = []
+  calls: Call[] = []
+  /** What the other app does. Throw to act as a broken connection. */
+  app: (call: Call) => Response | Promise<Response> = () => Response.json({ ok: true })
+  deps: EngineDeps
+
+  constructor(extra: Connector[] = []) {
+    this.deps = {
+      db: env.DB,
+      connectors: [...connectors, ...extra],
+      enqueue: async (runId) => {
+        this.queue.push(runId)
+      },
+      fetch: (async (url: URL | string, init: RequestInit) => {
+        const call = {
+          method: init.method ?? 'GET',
+          url: String(url),
+          headers: new Headers(init.headers),
+          body: typeof init.body === 'string' ? init.body : '',
+        }
+        this.calls.push(call)
+        return this.app(call)
+      }) as unknown as typeof fetch,
+      now: () => this.time,
+    }
+  }
+
+  static async create(extra: Connector[] = []): Promise<World> {
+    await prepareDatabase(env.DB)
+    await env.DB.prepare('DELETE FROM workflows').run()
+    return new World(extra)
+  }
+
+  async workflow(steps: StepDefinition[], { on = true } = {}): Promise<string> {
+    const id = await createWorkflow(this.deps, 'owner', {
+      name: 'Test',
+      definition: { trigger: { connector: 'manual', trigger: 'button', input: {} }, steps },
+    })
+    if (on) await switchWorkflow(this.deps, 'owner', id, true)
+    return id
+  }
+
+  async save(id: string, version: number, steps: StepDefinition[]): Promise<void> {
+    await saveWorkflow(this.deps, 'owner', id, version, {
+      name: 'Test',
+      definition: { trigger: { connector: 'manual', trigger: 'button', input: {} }, steps },
+    })
+  }
+
+  async start(workflowId: string, data: Json = { body: {} }, key: string = crypto.randomUUID()): Promise<string> {
+    const started = await startRun(this.deps, { workflowId, key, data })
+    if (!started) throw new Error('The run did not start')
+    return started.runId
+  }
+
+  /** Lets the workers empty the queue. */
+  async work(): Promise<void> {
+    for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift()) await advance(this.deps, next)
+  }
+
+  /** Lets time pass, with a tick every minute, as Cloudflare does. */
+  async pass(minutes: number): Promise<void> {
+    for (let i = 0; i < minutes; i++) {
+      this.time += MINUTE
+      await minuteTick(this.deps, { keepHistoryDays: 30 })
+      await this.work()
+    }
+  }
+
+  async run(id: string) {
+    const run = await getRun(this.deps, 'owner', id)
+    if (!run) throw new Error('No such run')
+    return run
+  }
+
+  async status(id: string): Promise<RunStatus> {
+    return (await this.run(id)).status
+  }
+}
+
+export function http(key: string, input: StepDefinition['input'] = {}): StepDefinition {
+  return { key, connector: 'http-request', action: 'send', input: { method: 'GET', url: `https://app.example.com/${key}`, ...input } }
+}
+
+export function filter(key: string, value: string, test: string, compare = ''): StepDefinition {
+  return { key, connector: 'filter', action: 'onlyIf', input: { match: 'all', rules: [{ value, test, compare }] } }
+}

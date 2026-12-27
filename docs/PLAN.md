@@ -212,7 +212,7 @@ its setup asks for payment details (it does not charge them), so it is optional.
    drops before the answer arrives, Lintel does not know. Plan: mark the step as
    started before sending, look in Buffer before trying again, and if it is still
    unclear, hold the run and ask.
-2. **Outside apps change or expire.** Instagram sign-ins last 60 days and must be
+2. **Outside apps change or expire.** Some sign-ins last hours or weeks and must be
    renewed before that, or you have to connect again. APIs and free plans change too.
    Plan: renew weekly, warn early, keep each app in its own folder.
 3. **The size of the project.** The brief describes a very large product. The danger
@@ -266,7 +266,7 @@ Phase 3.
   [pricing](https://buffer.com/pricing.md),
   [hosting media](https://developers.buffer.com/guides/hosting-media.html)
 - Meta: [Instagram Platform overview](https://developers.facebook.com/documentation/instagram-platform/overview),
-  [token renewal](https://developers.facebook.com/documentation/instagram-platform/reference/refresh_access_token),
+  [signing in](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login),
   [webhook examples](https://developers.facebook.com/documentation/instagram-platform/webhooks/examples)
 - LinkedIn: [token renewal](https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens)
 - Google: [OAuth 2.0](https://developers.google.com/identity/protocols/oauth2)

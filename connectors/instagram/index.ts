@@ -1,13 +1,12 @@
 import { answerToError, defineConnector, readAnswer, StepError, text, type Item, type Request } from '#connector-kit'
 import type { Field, Json, JsonObject, Picture } from '#shared'
 
-// Instagram API with Instagram Login. Official documentation:
-// https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login
-const SITE = 'graph.instagram.com'
+// Instagram API with Unified Login. Official documentation:
+// https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login
+const SITE = 'graph.facebook.com'
 const API = `https://${SITE}/v27.0`
 const POST_FIELDS = 'id,caption,media_type,media_url,permalink,timestamp,alt_text,children{id,media_type,media_url,alt_text}'
 const NEWEST = 25
-const DAY = 86_400
 const HOUR_MS = 60 * 60_000
 
 const token: Field = {
@@ -15,7 +14,7 @@ const token: Field = {
   label: 'Access token',
   type: 'secret',
   required: true,
-  help: 'The long text that Meta shows after “Generate token”. It works for 60 days, and Lintel renews it every week by itself.',
+  help: 'The long text that Meta shows after “Generate token”. Meta shows it only once.',
 }
 
 const sample = {
@@ -40,8 +39,8 @@ export default defineConnector({
   description: 'Reads the posts of your own Instagram account.',
   facts: {
     cost: 'Free.',
-    approval: 'A professional account that is public, and a free Meta app of your own. Meta does not have to check it, because it reads only your own account.',
-    limits: 'The access token ends after 60 days. Lintel renews it every week.',
+    approval: 'A professional account that is public, and a free Meta app of your own that belongs to your business portfolio. Meta does not have to check it, because it reads only your own account.',
+    limits: 'The access token works until you take it back, unless you chose an end for it in your Meta app.',
   },
   signIns: {
     token: {
@@ -49,34 +48,24 @@ export default defineConnector({
       description: 'An access token from your own free Meta app.',
       how: [
         'In the Instagram app, switch your account to a professional account. It is free. The account has to be public.',
-        'Open https://developers.facebook.com/apps and press “Create app”. Choose “Other”, then “Business”, and give it any name.',
-        'On the page of your new app, find “Instagram” and press “Set up”.',
-        'Under “Generate access tokens”, add your Instagram account and log in to Instagram.',
-        'Press “Generate token”, copy the long text, and paste it below.',
+        'Open https://developers.facebook.com/apps and press “Create app”. Choose only “Manage messaging & content on Instagram”, and then your business portfolio.',
+        'On the page of your new app, open “Customize”, and then “API setup with Unified login”.',
+        'Under “Configure your app”, press “Create new configuration”, and then “Use this configuration”. If Meta asks for a redirect URL, enter the address of your Lintel.',
+        'Under “Generate access tokens”, press “Add account” and invite your Instagram account. Accept it on instagram.com, under Settings, Website permissions, Apps and websites, Tester invites.',
+        'Press “Generate token” and choose only this Instagram account. Copy the long text, and paste it below.',
       ],
       fields: [token],
       sites: () => [SITE],
       attach: (values, { url }) => url.searchParams.set('access_token', text(values, 'token').trim()),
-      problems: (values) =>
-        /^[0-9a-f]{32}$/i.test(text(values, 'token').trim()) ? ['This looks like the app secret. Lintel needs the access token, which is much longer. Meta shows it after “Generate token”.'] : [],
-      test: async (_values, request) => {
-        await read(request, `${API}/me?fields=user_id,username`)
-        return true
+      problems: (values) => {
+        const given = text(values, 'token').trim()
+        if (/^[0-9a-f]{32}$/i.test(given)) return ['This looks like the app secret. Lintel needs the access token, which is much longer. Meta shows it after “Generate token”.']
+        if (/^IG/.test(given)) return ['This token is from “API setup with Instagram login”. Lintel needs one from “API setup with Unified login”, on the same page of your Meta app.']
+        return []
       },
-      byHand: { lastsSeconds: 60 * DAY, renewAfterSeconds: 25 * 60 * 60 },
-      renew: async (values, request) => {
-        const address = `https://${SITE}/refresh_access_token?${new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: text(values, 'token').trim() })}`
-        let answer: JsonObject
-        try {
-          answer = await read(request, address)
-        } catch (error) {
-          // The old one can still work for weeks. Only a token that Instagram no longer knows is lost.
-          if (error instanceof StepError && error.kind !== 'signIn') throw new StepError('temporary', error.message)
-          throw error
-        }
-        const fresh = answer['access_token']
-        if (typeof fresh !== 'string' || fresh === '') throw new StepError('temporary', 'Instagram did not send a new token.')
-        return { secrets: { token: fresh }, lastsSeconds: Number(answer['expires_in']) || 60 * DAY }
+      test: async (_values, request) => {
+        await findAccount(request)
+        return true
       },
     },
   },
@@ -91,7 +80,7 @@ export default defineConnector({
       tells: ['caption'],
       fades: FADES,
       look: async (_input, request) => {
-        const answer = await read(request, `${API}/me/media?${new URLSearchParams({ fields: POST_FIELDS, limit: String(NEWEST) })}`)
+        const answer = await read(request, `${API}/${await findAccount(request)}/media?${new URLSearchParams({ fields: POST_FIELDS, limit: String(NEWEST) })}`)
         const list = Array.isArray(answer['data']) ? (answer['data'] as JsonObject[]) : []
         return list
           .map(readPost)
@@ -148,6 +137,16 @@ function readPost(post: JsonObject): Post {
   }
 }
 
+/** The token belongs to a business and not to an Instagram account, so Meta has to say which account it opens. */
+async function findAccount(request: Request): Promise<string> {
+  const answer = await read(request, `${API}/me/assigned_instagram_accounts?fields=id,username`)
+  const found = Array.isArray(answer['data']) ? (answer['data'] as JsonObject[]) : []
+  if (found.length === 1) return encodeURIComponent(text(found[0]!, 'id'))
+  if (found.length === 0) throw new StepError('signIn', 'This access token opens no Instagram account. Make a new one in your Meta app, and choose your Instagram account when Meta asks.')
+  const names = found.map((account) => text(account, 'username')).join(', ')
+  throw new StepError('signIn', `This access token opens ${found.length} Instagram accounts: ${names}. Make a new one in your Meta app, and choose only the account whose posts Lintel should read.`)
+}
+
 async function read(request: Request, address: string): Promise<JsonObject> {
   const response = await request(address)
   const answer = readAnswer(response.text, response.cutShort)
@@ -163,7 +162,7 @@ function explain(error: JsonObject): StepError {
   const code = Number(error['code'])
   const said = text(error, 'message').slice(0, 300)
   if (code === 190 || code === 102) return new StepError('signIn', `Instagram no longer accepts the access token. Make a new one in your Meta app and enter it here. Instagram said: ${said}`)
-  if ([4, 17, 32, 613].includes(code)) return new StepError('temporary', 'Instagram says Lintel asked too often. Lintel waits an hour.', { retryAfterMs: HOUR_MS })
+  if ([4, 17, 32, 613, 80002].includes(code)) return new StepError('temporary', 'Instagram says Lintel asked too often. Lintel waits an hour.', { retryAfterMs: HOUR_MS })
   if (code === 1 || code === 2 || error['is_transient'] === true) return new StepError('temporary', `Instagram has a problem of its own right now. It said: ${said}`)
   if (code === 10 || (code >= 200 && code < 300)) return new StepError('permanent', `The access token is not allowed to read this. Make a new one in your Meta app for your own account. Instagram said: ${said}`)
   if (code === 100 && Number(error['error_subcode']) === 33) return new StepError('permanent', 'This post is no longer on Instagram, or it belongs to another account.')

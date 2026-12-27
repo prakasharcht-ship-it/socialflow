@@ -271,11 +271,10 @@ export async function sealed(deps: EngineDeps, id: string, signIn: SignIn, value
  * A sign-in of hours is renewed when it is needed. One of days or weeks is
  * renewed every week even if nothing uses it, so it never runs out.
  */
-export function lifetime(now: number, lastsSeconds: number | null, firstRenewalSeconds?: number): { expiresAt: number | null; renewAt: number | null } {
+export function lifetime(now: number, lastsSeconds: number | null): { expiresAt: number | null; renewAt: number | null } {
   if (lastsSeconds === null) return { expiresAt: null, renewAt: null }
   const lasts = lastsSeconds * 1000
-  const renewIn = firstRenewalSeconds === undefined ? Math.min(lasts / 2, 7 * DAY) : firstRenewalSeconds * 1000
-  return { expiresAt: now + lasts, renewAt: lasts > DAY ? now + renewIn : null }
+  return { expiresAt: now + lasts, renewAt: lasts > DAY ? now + Math.min(lasts / 2, 7 * DAY) : null }
 }
 
 /** For the minute tick. Renews what lasts long, before it ends. */

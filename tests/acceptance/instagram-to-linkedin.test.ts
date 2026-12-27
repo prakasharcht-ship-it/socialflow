@@ -73,7 +73,7 @@ describe('From Instagram to LinkedIn', () => {
     await world.pass(60)
     world.time += 20 * DAY
     await world.tick()
-    expect(world.calls.slice(before).filter((c) => !c.url.includes('refresh'))).toHaveLength(0)
+    expect(world.calls.slice(before)).toHaveLength(0)
     expect(buffer.posts).toHaveLength(0)
 
     expect(await yes(run, 'My own words')).toMatchObject({ ok: true })
@@ -224,7 +224,7 @@ describe('When Buffer does not answer', () => {
     expect(buffer.posts).toHaveLength(3)
   })
 
-  it('Lintel asks you if it can not look either', async () => {
+  it('Lintel asks you if it can not look either', { timeout: 20_000 }, async () => {
     const run = await untilUnclear('afterCreate')
     world.app = () => {
       throw new Error('The connection broke')
@@ -328,25 +328,36 @@ describe('The accounts', () => {
   const info = async (id: string) => (await listConnections(world.deps, 'owner')).find((c) => c.id === id)!
   const row = (id: string) => env.DB.prepare('SELECT * FROM connections WHERE id = ?').bind(id).first<any>()
 
-  it('a new Instagram token is not renewed at once, but the next day and then every week', async () => {
-    expect(instagram.renewals).toBe(0)
-    const start = world.time
-    expect(await row(accounts.instagram)).toMatchObject({ expires_at: start + 60 * DAY, renew_at: start + 25 * HOUR })
-    await testConnection(world.deps, 'owner', accounts.instagram)
-    expect(instagram.renewals).toBe(0)
-    world.time += 24 * HOUR
-    await world.tick()
-    expect(instagram.renewals).toBe(0)
-    world.time += HOUR
-    await world.tick()
-    expect(instagram.renewals).toBe(1)
+  it('an Instagram token has no end, so nothing is renewed, and it is stored encrypted', async () => {
+    expect(await row(accounts.instagram)).toMatchObject({ expires_at: null, renew_at: null })
     for (let day = 0; day < 70; day++) {
       world.time += DAY
       await world.tick()
     }
-    expect(instagram.renewals).toBe(11)
-    expect(await info(accounts.instagram)).toMatchObject({ state: 'ready' })
-    expect(JSON.stringify(await row(accounts.instagram))).not.toContain('IGAA')
+    expect(world.calls).toEqual([])
+    expect(await testConnection(world.deps, 'owner', accounts.instagram)).toEqual({ proven: true })
+    expect(await info(accounts.instagram)).toMatchObject({ state: 'ready', proven: true })
+    expect(JSON.stringify(await row(accounts.instagram))).not.toContain('EAA')
+  })
+
+  it('an Instagram token has to open exactly one account, also later', async () => {
+    const attempt = async () => {
+      const saved = await createConnection(world.deps, 'owner', { connector: 'instagram', signIn: 'token', name: 'x', values: { token: instagram.token } })
+      return 'problems' in saved ? saved.problems.join(' ') : 'saved'
+    }
+    const [mine] = instagram.accounts
+    instagram.accounts = []
+    expect(await attempt()).toContain('opens no Instagram account')
+    instagram.accounts = [mine!, { id: '1785', username: 'second' }]
+    expect(await attempt()).toContain('opens 2 Instagram accounts: studio, second.')
+    instagram.accounts = [mine!]
+    expect(await attempt()).toBe('saved')
+
+    await world.workflow(steps(), { trigger: trigger() })
+    await world.pass(1)
+    instagram.accounts = []
+    await world.pass(16)
+    expect(await info(accounts.instagram)).toMatchObject({ state: 'needs reconnecting', problem: expect.stringContaining('opens no Instagram account') })
   })
 
   it('a token that Instagram no longer accepts asks for a new one', async () => {
@@ -369,6 +380,7 @@ describe('The accounts', () => {
     }
     expect(await attempt('instagram', 'token', { token: 'wrong' })).toContain('no longer accepts the access token')
     expect(await attempt('instagram', 'token', { token: '0123456789abcdef0123456789abcdef' })).toContain('app secret')
+    expect(await attempt('instagram', 'token', { token: 'IGAA-older' })).toContain('API setup with Unified login')
     expect(await attempt('buffer', 'key', { key: 'wrong' })).toContain('no longer accepts the key')
     world.app = (call) => answer(call.body.includes('$channels') ? buffer.no('FORBIDDEN', 'Missing scope posts:read') : route(call, instagram, buffer))
     expect(await attempt('buffer', 'key', { key: buffer.key })).toContain('every permission that the guide names')

@@ -15,10 +15,11 @@ export interface Answer {
 const PICTURE = 'https://scontent.example.net/v'
 
 export class PretendInstagram {
-  token = 'IGAA-first-token'
+  token = 'EAA-first-token'
+  /** What you chose to share on the page of Meta. */
+  accounts = [{ id: '1784', username: 'studio' }]
   /** Goes up each time, because Instagram gives new links again and again. */
   round = 0
-  renewals = 0
   posts: { id: string; caption?: string; media: ('IMAGE' | 'VIDEO')[]; time: string; alt?: string; noLink?: boolean }[] = []
   /** Set to let Instagram answer with a problem. */
   problem: Answer | null = null
@@ -29,15 +30,12 @@ export class PretendInstagram {
     if (url.searchParams.get('access_token') !== this.token) {
       return { status: 400, body: { error: { message: 'Error validating access token: Session has expired', type: 'OAuthException', code: 190, fbtrace_id: 'x' } } }
     }
-    if (url.pathname === '/refresh_access_token') {
-      this.token = `IGAA-token-${++this.renewals + 1}`
-      return { body: { access_token: this.token, token_type: 'bearer', expires_in: 5_183_944 } }
-    }
     const [, version, id, edge] = url.pathname.split('/')
     if (version !== 'v27.0') return { status: 400, body: { error: { message: 'Unknown version', type: 'OAuthException', code: 2635 } } }
-    if (id === 'me' && edge === undefined) return { body: { data: [{ user_id: '1784', username: 'studio' }] } }
+    if (id === 'me' && edge === 'assigned_instagram_accounts') return { body: { data: this.accounts, paging: {} } }
+    if (id === 'me') return { status: 400, body: { error: { message: 'Tried accessing nonexisting field (media)', type: 'OAuthException', code: 100 } } }
     this.round++
-    if (id === 'me') return { body: { data: [...this.posts].reverse().map((post) => this.show(post)), paging: {} } }
+    if (edge === 'media' && this.accounts.some((account) => account.id === id)) return { body: { data: [...this.posts].reverse().map((post) => this.show(post)), paging: {} } }
     const post = this.posts.find((p) => p.id === id)
     if (post) return { body: this.show(post) }
     return { status: 400, body: { error: { message: `Unsupported get request. Object with ID '${id}' does not exist`, type: 'GraphMethodException', code: 100, error_subcode: 33 } } }
@@ -145,7 +143,7 @@ export class PretendBuffer {
 /** Lets each address reach its own pretend app. */
 export function route(call: Call, instagram: PretendInstagram, buffer: PretendBuffer): Answer {
   const { host } = new URL(call.url)
-  if (host === 'graph.instagram.com') return instagram.answer(call)
+  if (host === 'graph.facebook.com') return instagram.answer(call)
   if (host === 'api.buffer.com' || host === 'uploads.buffer.com') return buffer.answer(call)
   throw new Error(`Nobody lives at ${host}`)
 }

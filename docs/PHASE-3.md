@@ -24,7 +24,7 @@ Read from the official pages in December 2026.
 
 | App | Cost | Permission you need | Limits that matter |
 | --- | --- | --- | --- |
-| Instagram | 0 | A professional account that is public, and your own Meta app. No review by Meta, because you only read your own account | The access token ends after 60 days. Lintel renews it every week |
+| Instagram | 0 | A professional account that is public, and your own Meta app that belongs to your business portfolio. No review by Meta, because you only read your own account | The access token works until you take it back, unless you chose an end for it |
 | AI of Cloudflare | 0 | None | 10,000 "neurons" a day, enough for about 100 captions. It starts anew at 5:30 in the morning in India |
 | Buffer, free plan | 0 | An API key. The free plan allows one | 3 channels, 10 posts waiting per channel, 600 requests a day. One post with 10 pictures takes about 12 |
 | LinkedIn | 0 | You have to be an admin of the page | 3,000 characters and 20 pictures per post |
@@ -60,32 +60,50 @@ Skip this if it already is. It is free, and you can go back later.
 
 This "app" is only a permission slip. Nobody else sees it.
 
-1. Open [developers.facebook.com/apps](https://developers.facebook.com/apps) and log
-   in with Facebook. The first time, Meta asks you to register as a developer. That is
-   free.
-2. Choose **Create App**.
-3. If Meta asks you to connect a business, choose that you do not want to do that yet.
-4. As use case, choose **Other**, then **Next**.
-5. As type, choose **Business**, then **Next**.
-6. Give it a name, such as `My Lintel`, check the email address, and go on.
-7. On the page of your new app, scroll to **Instagram** and choose **Set up**.
+1. Open [facebook.com](https://www.facebook.com) and log in. If you skip this, the next
+   page only says "the link you followed may be broken".
+2. The first time, [register as a developer](https://developers.facebook.com/async/registration).
+   That is free.
+3. Open [developers.facebook.com/apps](https://developers.facebook.com/apps) and choose
+   **Create App**.
+4. Give it a name, such as `My Lintel`, check the email address, and choose **Next**.
+5. As use case, tick only **Manage messaging & content on Instagram**, then **Next**.
+6. As business, choose your own **business portfolio**. If you have none, Meta lets you
+   make one here. It does not have to be verified.
+7. Choose **Next** until the app is made.
 
-**Check:** on the left there is **Instagram > API setup with Instagram login**.
+**Check:** open **Customize the Manage messaging & content on Instagram use case**. On the
+left there is **API setup with Unified login**. If it is missing, the app does not belong
+to a business portfolio yet. You can connect one under **App settings > Basic**.
 
-### 3. Get the access token
+Older guides name "API setup with Instagram login". New apps no longer have that one.
 
-1. On that page, find **Generate access tokens**.
-2. Choose **Add account**, and log in to your Instagram account.
-3. Choose **Generate token** next to your account, and agree.
-4. Copy the long text. Meta shows it only once. Keep the page open until Lintel has
+### 3. Say what the app may ask for
+
+1. Choose **API setup with Unified login**, and open **Configure your app**.
+2. Choose **Create new configuration**.
+3. Lintel only needs to read your posts. With **Edit permissions** you can remove the
+   ones for publishing, comments and ads. Two always stay: `instagram_basic`, which is the
+   one Lintel uses, and `instagram_manage_messages`.
+4. If the preview shows when the access token ends, "never" saves you work later.
+5. Choose **Use this configuration**.
+6. If Meta asks for a **Redirect URL**, enter the address of your Lintel, and save.
+
+### 4. Get the access token
+
+1. On the same page, open **Generate access tokens**.
+2. Choose **Add account**, and invite your Instagram account as **Instagram Tester**.
+3. Open [instagram.com](https://www.instagram.com) in the browser with that account. Go to
+   **Settings > Website permissions > Apps and websites > Tester Invites**, and accept.
+4. Go back to Meta and reload the page. Your account is in the list now. Choose
+   **Generate token** next to it.
+5. Log in, and choose your business portfolio and **only this one Instagram account**. If
+   Meta offers an ad account, skip it. Then agree.
+6. Copy the long text. Meta shows it only once. Keep the page open until Lintel has
    accepted it.
 
-You can ignore the other parts of that page: webhooks, business login and app review.
-
-**If Meta says that the account has no role, or asks you to invite it:** the account has
-to be a tester of your app. Invite it as **Instagram Tester**. Then open Instagram in the
-browser, go to **Settings > Website permissions > Apps and websites > Tester Invites**,
-accept, and do step 3 again.
+You can ignore the other parts of that page: webhooks, the login URL and app review. The
+app can stay unpublished.
 
 ## Part C. Get the key of Buffer
 
@@ -183,7 +201,9 @@ Lintel, **History** shows every step.
 | Lintel says | Do this |
 | --- | --- |
 | This looks like the app secret | You copied the short code. Copy the long text that appears after **Generate token** |
-| Instagram no longer accepts the access token | Make a new one (Part B, step 3). Open the connection in Lintel, paste it, and save. Runs that waited go on by themselves |
+| This token is from "API setup with Instagram login" | Lintel needs the token from **API setup with Unified login** (Part B, step 4) |
+| This access token opens no Instagram account, or opens 2 of them | Make a new one (Part B, step 4). When Meta asks, choose exactly one Instagram account |
+| Instagram no longer accepts the access token | Make a new one (Part B, step 4). Open the connection in Lintel, paste it, and save. Runs that waited go on by themselves |
 | The key is not allowed to do this | The key of Buffer misses a permission. Make a new one with all of them (Part C, step 4), and enter it in the connection |
 | Your Buffer account has no LinkedIn page yet | Connect the page in Buffer, then choose **Load the list again** |
 | Your Buffer queue is full | The free plan holds 10 waiting posts per channel. When one is posted, open the run and choose **Try again from where it stopped** |
@@ -209,8 +229,9 @@ and E are the first real test.
 
 1. **A real app answers differently from its documentation.** Then a step fails with a
    message. Send me that message. It never contains your keys.
-2. **Meta's pages change.** Meta is moving to a new way of logging in. If your screen
-   looks different from Part B, stop and send me what you see, without the token.
+2. **Meta's pages change.** Meta has a new way of logging in, and Lintel now uses it. If
+   your screen looks different from Part B, stop and send me what you see, without the
+   token.
 3. **The AI gets something wrong.** It is told not to make things up, but that is no
    guarantee. That is why the run waits for you.
 4. **You can miss that something waits for you.** Switch on the alerts of
@@ -227,8 +248,8 @@ and E are the first real test.
 ## Sources
 
 - Meta: [create the app](https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app),
-  [get the token](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/get-started),
-  [renew it](https://developers.facebook.com/documentation/instagram-platform/reference/refresh_access_token)
+  [get the token](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started),
+  [how long it works](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/authentication)
 - Buffer: [the key and its permissions](https://support.buffer.com/article/984-how-to-create-your-buffer-api-key),
   [LinkedIn in Buffer](https://support.buffer.com/article/560-using-linkedin-with-buffer),
   [limits](https://developers.buffer.com/guides/api-limits.md)

@@ -184,11 +184,6 @@ export interface SignIn {
   renew?: (values: JsonObject, request: Request) => Promise<Fresh>
   /** How to get what the boxes ask for, one short sentence per step. */
   how?: string[]
-  /**
-   * For a key that you copy by hand and that ends one day: how long it lasts, and
-   * when it may be renewed for the first time.
-   */
-  byHand?: { lastsSeconds: number; renewAfterSeconds: number }
   /** For apps where you approve on the app's own page (OAuth 2). */
   approval?: {
     /** Boxes that can change without approving again. */

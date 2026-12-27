@@ -141,7 +141,6 @@ interface Tried {
 async function tryOut(deps: EngineDeps, name: string, signIn: SignIn, values: JsonObject): Promise<Tried | { problems: string[] }> {
   if (signIn.approval) return { values, state: 'needs approval', proven: false, expiresAt: null, renewAt: null }
   try {
-    if (signIn.byHand) return await prove(deps, name, signIn, values)
     return await prove(deps, name, signIn, values, await signIn.renew?.(values, secretRequest(deps, await readOwnHost(deps.db))))
   } catch (error) {
     if (error instanceof StepError) return { problems: [error.message] }
@@ -159,9 +158,7 @@ async function prove(deps: EngineDeps, name: string, signIn: SignIn, values: Jso
   } catch (error) {
     if (!onlySignIn || !(error instanceof StepError) || error.kind === 'signIn') throw error
   }
-  // Something you just copied can be too new to be renewed.
-  const lasts = signIn.byHand && !fresh ? lifetime(deps.now(), signIn.byHand.lastsSeconds, signIn.byHand.renewAfterSeconds) : lifetime(deps.now(), fresh?.lastsSeconds ?? null)
-  return { values: all, state: 'ready', proven, ...lasts }
+  return { values: all, state: 'ready', proven, ...lifetime(deps.now(), fresh?.lastsSeconds ?? null) }
 }
 
 async function store(deps: EngineDeps, row: ConnectionRow, signIn: SignIn, tried: Tried, name = row.name): Promise<void> {

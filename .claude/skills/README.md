@@ -15,7 +15,7 @@ All of them were copied from public GitHub repositories on 27 December 2026, at 
 | Design thinking | `design-sprint` `design-everyday-things` `ux-heuristics` `jobs-to-be-done` | wondelai/skills | 4.2k | MIT | `5702729f` |
 | Building design | `architectural-concept-design` | Mhrnqaruni/ai-agent-skill-architectural-concept-design | 154 | MIT | `93c3d79e` |
 | Building design, Rhino | `environmental-analysis` `site-history` `mobility-analysis` `rhino-setup` `rhino-model` `rhino-axon` `rhino-thinline` `rhino-bom` `rhino-batch-image-export` | AlpacaLabsLLC/skills-for-architects | 515 | MIT | `5f6cc2fe` |
-| SketchUp, Rhino, Revit | `sketchup` `rhino-modeling` `rhino-api` `grasshopper` `rhino-inside-revit` `revit-modeling` `revit-families` `revit-documentation` `revit-model-health` `revit-api` `cad-interop` | chuongmep/bim-skills | 100 | MIT | `812aa405` |
+| SketchUp, Rhino, Revit, AutoCAD, rendering | `sketchup` `rhino-modeling` `rhino-api` `grasshopper` `rhino-inside-revit` `revit-modeling` `revit-families` `revit-documentation` `revit-model-health` `revit-api` `cad-interop` `autocad` `render-engines` `ai-render` | chuongmep/bim-skills | 100 | MIT | `812aa405` |
 | Blender | `blender-core` `blender-hardsurface-modeling` `blender-pbr-materials` `blender-lighting-lookdev` `blender-camera-framing` `blender-rendering` `blender-asset-qa` | EL4CTEO/blender-skills | 7.7k | MIT | `d26a1324` |
 | Automation | `n8n-workflow-patterns` `n8n-mcp-tools-expert` `n8n-agents` `n8n-error-handling` `n8n-expression-syntax` `n8n-node-configuration` | czlonkowski/n8n-skills | 6.9k | MIT | `f370a6c7` |
 | Engineering | `grilling` `codebase-design` `improve-codebase-architecture` `domain-modeling` `prototype` `diagnosing-bugs` `tdd` | mattpocock/skills | 358k | MIT | `688f28b1` |
@@ -28,7 +28,7 @@ All of them were copied from public GitHub repositories on 27 December 2026, at 
 ## Programs some skills need
 
 - The six `rhino-*` skills from AlpacaLabsLLC work on a live model in Rhino 9.
-- The `revit-*`, `sketchup`, `grasshopper` and `blender-*` skills give guidance anywhere, but building or changing a model needs that program installed.
+- The `revit-*`, `sketchup`, `grasshopper`, `autocad`, `render-engines` and `blender-*` skills give guidance anywhere, but building or changing a model needs that program installed.
 - `n8n-mcp-tools-expert` needs an n8n account or server connected through n8n-mcp.
 
 ## What was changed from the originals

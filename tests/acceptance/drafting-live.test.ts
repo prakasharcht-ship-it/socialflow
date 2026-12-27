@@ -41,9 +41,8 @@ beforeEach(async () => {
 
 /** The AI plans, fills in, and later writes the text. */
 function thinks(plan: JsonObject, boxes: JsonObject): void {
-  world.brain = ({ response_format: { json_schema: schema } }) => {
-    const { properties } = schema
-    return { response: 'start' in properties ? plan : 'trigger' in properties || 'step1' in properties ? boxes : { text: 'A calm new library.' }, usage: { prompt_tokens: 100, completion_tokens: 50 } }
+  world.brain = ({ response_format: form }) => {
+    return { response: !form ? 'A calm new library.' : 'start' in form.json_schema.properties ? plan : boxes, usage: { prompt_tokens: 100, completion_tokens: 50 } }
   }
 }
 const step = (number: number, action: string) => ({ number, what: '', do: action, inside: 0, branch: '' })

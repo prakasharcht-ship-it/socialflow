@@ -29,7 +29,7 @@ export class World {
   /** What the other app does. Throw to act as a broken connection. */
   app: (call: Call) => Response | Promise<Response> = () => Response.json({ ok: true })
   /** What the AI says. Throw to act as the AI of Cloudflare with a problem. */
-  brain: (input: any) => unknown = () => ({ response: { text: 'From the AI' }, usage: { prompt_tokens: 100, completion_tokens: 50 } })
+  brain: (input: any) => unknown = () => ({ response: 'From the AI', usage: { prompt_tokens: 100, completion_tokens: 50 } })
   asked: any[] = []
   deps: EngineDeps
 

@@ -384,6 +384,9 @@ describe('Help for the forms', () => {
     expect(problems.every((p: string) => p.includes('no longer exists')), problems.join()).toBe(true)
     expect(problems).toHaveLength(3)
     expect(JSON.stringify(definition)).toContain('We build houses.')
+    const task = (tone: string) => String(instagramToLinkedIn({ instagram: 'x', buffer: 'y', channel: 'z', tone, about: '', when: 'next' }).steps[0]!.input['task'])
+    expect(new Set(['warm', 'factual', 'story'].map(task)).size).toBe(3)
+    for (const tone of ['warm', 'factual', 'story']) expect(task(tone)).toMatch(/Every fact, name, number and reason stays[^]*Add nothing[^]*empty line between two paragraphs/)
   })
 
   it('choices and pictures say calmly what is wrong', async () => {

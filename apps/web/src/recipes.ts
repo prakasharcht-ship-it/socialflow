@@ -4,10 +4,16 @@ import { ownTimeZone } from './times.ts'
 /** The address of the setup form. */
 export const SETUP = '/setup/instagram-to-linkedin'
 
+/** Each tone with how to go about it. A caption is already written with care, so most of it can stay. */
 export const TONES = [
-  { value: 'warm', label: 'Warm and professional', words: 'Warm and professional, as someone who loves their work and explains it simply.' },
-  { value: 'factual', label: 'Short and factual', words: 'Short and factual. Say what it is, what is special about it, and nothing more.' },
-  { value: 'story', label: 'Like a short story', words: 'Like a short story: begin with the problem or the idea, then tell how it was solved.' },
+  {
+    value: 'warm',
+    label: 'Warm and professional',
+    words: 'Warm and professional, as someone who loves their work and explains it simply.',
+    how: 'Edit it, do not retell it: keep its sentences and their order, and change only what these points ask for.',
+  },
+  { value: 'factual', label: 'Short and factual', words: 'Short and factual.', how: 'Say in short, plain sentences what it is and what is special about it. Cut decoration, never information.' },
+  { value: 'story', label: 'Like a short story', words: 'Like a short story.', how: 'Begin with the problem or the idea, then tell how it was solved. Use its own sentences wherever they fit.' },
 ]
 
 export interface Answers {
@@ -23,13 +29,18 @@ const MOST_CHARACTERS = 3000
 
 /** Builds the whole workflow from the few answers of the setup form. */
 export function instagramToLinkedIn({ instagram, buffer, channel, tone, about, when }: Answers): WorkflowDefinition {
+  const { words, how } = TONES.find((t) => t.value === tone) ?? TONES[0]!
   const task = [
-    'Rewrite this Instagram caption as a post for the LinkedIn page of a company.',
-    `Tone: ${TONES.find((t) => t.value === tone)?.words ?? tone}`,
-    'Keep every fact, name and number. Write in the same language as the caption.',
-    'Use short paragraphs with an empty line between them, and at most 1,300 characters. Write plain text without Markdown.',
-    'Leave out what only makes sense on Instagram, such as “link in bio” or “swipe”. Put at most three fitting hashtags at the end.',
-    ...(about.trim() === '' ? [] : [`About the company: ${about.trim()}`]),
+    `Turn this Instagram caption into a post for the LinkedIn page of a company. ${how}`,
+    `- Tone: ${words}`,
+    '- Every fact, name, number and reason stays, with the same meaning. If the caption says who made the pictures, that stays too.',
+    '- Add nothing: no new facts, names, praise, feelings or questions, and no phrases such as “we are pleased to announce”. A caption of a few words stays a post of a few words.',
+    '- Take out emojis and what only makes sense on Instagram, such as “link in bio”, “more in our stories”, “swipe”, “tag someone” or “tell us below”. A real question to the readers stays.',
+    '- Correct slang and spelling mistakes.',
+    '- Short paragraphs, each with one thought in one to three sentences. Always leave an empty line between two paragraphs.',
+    '- End with at most three hashtags in a paragraph of their own. Take them from the caption if it has some.',
+    '- At most 1,300 characters. Plain text without Markdown.',
+    ...(about.trim() === '' ? [] : [`About the company, only to understand the caption better: ${about.trim()}`]),
   ].join('\n')
   return {
     trigger: { connector: 'instagram', trigger: 'newPost', connection: instagram, every: 15, input: {} },

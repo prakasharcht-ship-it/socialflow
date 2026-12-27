@@ -232,6 +232,16 @@ export interface Settings {
   mailChoices: Choice[]
 }
 
+/** Something that you changed, or a sign-in. */
+export interface LogEntry {
+  id: number
+  /** Such as "switched on". */
+  what: string
+  /** The name of the workflow it was done to. */
+  workflow: string | null
+  createdAt: number
+}
+
 export interface DeviceInfo {
   /** A fingerprint of its address, so a browser can find itself in the list. */
   id: string

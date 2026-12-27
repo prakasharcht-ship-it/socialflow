@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { RunSummary, WorkflowSummary } from '#shared'
-import { api, go, useLoad, when } from '../lib.ts'
+import { api, go, useLoad, useTitle, when } from '../lib.ts'
 import { Link, Loading, Problem, RUN_STATUSES, Status, statusLabel } from '../parts.tsx'
 
 interface Page {
@@ -9,6 +9,7 @@ interface Page {
 }
 
 export function History({ search }: { search: string }) {
+  useTitle('History')
   const filter = new URLSearchParams(search)
   const active = (page: Page) => (page.runs.some((run) => run.status === 'running' || run.status === 'waiting') ? 3000 : 20_000)
   const { data, error, reload } = useLoad<Page>(`/runs?${filter}`, active)

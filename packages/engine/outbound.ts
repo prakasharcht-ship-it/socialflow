@@ -3,7 +3,8 @@ import { StepError, type OutboundInit, type OutboundResponse } from '#connector-
 const TIME_LIMIT_MS = 30_000
 const SIZE_LIMIT = 256 * 1024
 const MAX_REDIRECTS = 5
-const DROPPED_ON_NEW_SITE = ['authorization', 'cookie', 'proxy-authorization', 'x-api-key', 'idempotency-key']
+/** A key can be in a header with any name, so only these go along to another site. */
+const KEPT_ON_NEW_SITE = ['accept', 'accept-language', 'content-type', 'user-agent']
 
 export interface OutboundOptions {
   fetch: typeof fetch
@@ -71,7 +72,7 @@ async function open({ fetch, ownHost, sign, staysOnSite }: OutboundOptions, addr
     if (staysOnSite && target.origin !== url.origin) {
       throw new StepError('badData', `${url.host} wants to send Lintel on to ${target.host}. Lintel does not take your sign-in there. Check the address.`)
     }
-    if (target.origin !== url.origin) for (const name of DROPPED_ON_NEW_SITE) headers.delete(name)
+    if (target.origin !== url.origin) for (const name of [...headers.keys()]) if (!KEPT_ON_NEW_SITE.includes(name)) headers.delete(name)
     if (response.status === 303 || (method === 'POST' && response.status < 303)) {
       method = method === 'HEAD' ? 'HEAD' : 'GET'
       body = undefined

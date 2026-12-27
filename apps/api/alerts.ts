@@ -34,14 +34,17 @@ export interface Alert {
 /** For the minute tick: finds out what is new, and tells each person about it once. */
 export async function sendAlerts(deps: EngineDeps): Promise<void> {
   const { results } = await deps.db.prepare('SELECT id FROM users').all<{ id: string }>()
+  const problems: unknown[] = []
   for (const { id } of results) {
     try {
       await notice(deps, id)
       await tell(deps, id)
     } catch (error) {
-      console.error(JSON.stringify({ message: 'Alerts could not be sent', error: String(error) }))
+      // The others still get theirs. The minute tick notes that something is wrong.
+      problems.push(error)
     }
   }
+  if (problems.length > 0) throw problems[0]
 }
 
 async function notice(deps: EngineDeps, ownerId: string): Promise<void> {

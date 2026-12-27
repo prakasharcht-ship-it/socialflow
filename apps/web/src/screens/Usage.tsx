@@ -1,12 +1,13 @@
 import { useEffect, useId, useState } from 'react'
 import type { FreeUse, Usage as Values } from '#shared'
-import { api, reasons, upcoming, useLoad } from '../lib.ts'
+import { api, reasons, upcoming, useLoad, useTitle } from '../lib.ts'
 import { Link, Loading, Problem, Problems, Question } from '../parts.tsx'
 
 /** From here on, Lintel also sends an alert. */
 const NEARLY = 0.8
 
 export function Usage() {
+  useTitle('Usage')
   const { data, error, reload } = useLoad<Values>('/usage')
   if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
   if (!data) return <Loading what="Counting" />

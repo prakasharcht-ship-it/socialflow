@@ -1,10 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import type { Settings as Values } from '#shared'
-import { readAlertState, switchAlertsOff, switchAlertsOn, type AlertState } from '../alerts.ts'
-import { api, reasons, useLoad, when } from '../lib.ts'
+import type { LogEntry, Settings as Values } from '#shared'
+import { readAlertState, stopHere, switchAlertsOff, switchAlertsOn, type AlertState } from '../alerts.ts'
+import { api, reasons, useLoad, useTitle, when } from '../lib.ts'
 import { Link, Loading, Problem, Problems, Question } from '../parts.tsx'
 
-export function Settings({ onSignOut }: { onSignOut: () => void }) {
+export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; onSignedOut: () => void }) {
+  useTitle('Settings')
   const { data, error, reload } = useLoad<Values>('/settings')
   if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
   if (!data) return <Loading what="Loading your settings" />
@@ -18,13 +19,67 @@ export function Settings({ onSignOut }: { onSignOut: () => void }) {
         <Question title="History" detail="Finished runs are deleted after some time, with all their data. What still runs or waits stays.">
           <KeepDays days={data.keepDays} reload={reload} />
         </Question>
+        <Question title="Sign-ins and changes" detail="The newest first. Lintel keeps this list for a year.">
+          <Log />
+        </Question>
         <Question title="Sign out" detail="Your workflows keep running. Alerts on this device stop.">
           <button className="fit" onClick={onSignOut}>
             Sign out on this device
           </button>
+          <SignOutEverywhere onDone={onSignedOut} />
         </Question>
       </div>
     </>
+  )
+}
+
+function SignOutEverywhere({ onDone }: { onDone: () => void }) {
+  const { act, busy, outcome } = useAct(onDone)
+  const press = () => {
+    if (!confirm('Sign out on every phone and computer, also here? You need your sign-in code to come back.')) return
+    void act(async () => {
+      await api('POST', '/sign-out-everywhere')
+      await stopHere().catch(() => {})
+    })
+  }
+  return (
+    <div className="field">
+      <button className="danger fit" disabled={busy} onClick={press}>
+        Sign out on every device
+      </button>
+      <span className="help">
+        For a lost phone, or a sign-in in the list above that was not you. Every device needs your sign-in code again, and gets no alerts until you switch them on there. Your workflows and connections stay as they are.
+      </span>
+      {outcome}
+    </div>
+  )
+}
+
+const FIRST = 5
+
+/** What was changed, and from where somebody signed in. */
+function Log() {
+  const { data, error, reload } = useLoad<LogEntry[]>('/log')
+  const [all, setAll] = useState(false)
+  if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
+  if (!data) return <Loading what="Loading the list" />
+  if (data.length === 0) return <p className="help">Nothing yet. From now on, you find it here.</p>
+  return (
+    <div className="field">
+      <ul className="rows log">
+        {data.slice(0, all ? undefined : FIRST).map(({ id, what, workflow, createdAt }) => (
+          <li key={id}>
+            <span>{workflow === null ? what.charAt(0).toUpperCase() + what.slice(1) : `${workflow}: ${what}`}</span>
+            <span className="row-detail">{when(createdAt)}</span>
+          </li>
+        ))}
+      </ul>
+      {data.length > FIRST && !all && (
+        <button className="small fit" onClick={() => setAll(true)}>
+          Show older ones
+        </button>
+      )}
+    </div>
   )
 }
 

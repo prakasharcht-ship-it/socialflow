@@ -39,13 +39,13 @@ describe('Private addresses', () => {
   })
 
   it('a redirect to another site does not take keys along', async () => {
-    const seen: (string | null)[] = []
+    const seen: string[][] = []
     const fake = (async (url: URL, init: RequestInit) => {
-      seen.push(new Headers(init.headers).get('authorization'))
+      seen.push([...new Headers(init.headers).keys()])
       return url.host === 'a.example.com' ? new Response(null, { status: 307, headers: { location: 'https://b.example.com/' } }) : new Response('ok')
     }) as unknown as typeof fetch
-    await request({ fetch: fake, ownHost: null }, 'https://a.example.com/', { headers: { authorization: 'x' } })
-    expect(seen).toEqual(['x', null])
+    await request({ fetch: fake, ownHost: null }, 'https://a.example.com/', { headers: { authorization: 'x', 'x-shop-token': 'x', apikey: 'x', accept: 'text/plain' } })
+    expect(seen).toEqual([['accept', 'apikey', 'authorization', 'user-agent', 'x-shop-token'], ['accept', 'user-agent']])
   })
 
   it('a very long answer is cut short instead of filling the memory', async () => {

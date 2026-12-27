@@ -38,7 +38,12 @@ export async function switchAlertsOn(pushKey: string): Promise<void> {
 
 export async function switchAlertsOff(id: string): Promise<void> {
   await api('DELETE', `/devices/${id}`)
-  await (await subscription())?.unsubscribe()
+  await stopHere()
+}
+
+/** Only in this browser. For when the server has forgotten this device already. */
+export async function stopHere(): Promise<void> {
+  if ('serviceWorker' in navigator) await (await subscription())?.unsubscribe()
 }
 
 /** After you signed out, this device should show nothing about your workflows any more. */

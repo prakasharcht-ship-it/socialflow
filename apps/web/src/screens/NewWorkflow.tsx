@@ -3,11 +3,12 @@ import type { ConnectionInfo, ConnectorInfo, WorkflowDefinition } from '#shared'
 import { useAccounts } from '../ConnectionForm.tsx'
 import { Describe } from '../Describe.tsx'
 import { appsOf } from '../editor/Panels.tsx'
-import { api, go, reasons, useConnectors } from '../lib.ts'
+import { api, go, reasons, useConnectors, useTitle } from '../lib.ts'
 import { Link, Loading, Problems, SmallBeam } from '../parts.tsx'
 import { EMPTY, SETUP, TEMPLATES } from '../recipes.ts'
 
 export function NewWorkflow() {
+  useTitle('New workflow')
   return (
     <>
       <Link href="/" className="back">

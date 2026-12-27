@@ -1,5 +1,6 @@
 const NAME = 'lintel_session'
 const DAYS = 30
+const LASTS = DAYS * 86_400_000
 const MIN_CODE_LENGTH = 32
 
 export type CodeState = 'ready' | 'missing' | 'too short'
@@ -18,9 +19,9 @@ export async function isRightCode(given: string, code: string): Promise<boolean>
   return crypto.subtle.timingSafeEqual(a, b)
 }
 
-/** The cookie proves who you are without a database lookup. Changing the sign-in code ends every session. */
+/** The cookie proves who you are and when you signed in. Changing the sign-in code ends every session. */
 export async function sessionCookie(userId: string, code: string, now: number): Promise<string> {
-  const ends = now + DAYS * 86_400_000
+  const ends = now + LASTS
   const claim = `${userId}.${ends}`
   const proof = toHex(await crypto.subtle.sign('HMAC', await signingKey(code), encode(claim)))
   return `${NAME}=${claim}.${proof}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${DAYS * 86_400}`
@@ -28,7 +29,13 @@ export async function sessionCookie(userId: string, code: string, now: number): 
 
 export const clearedCookie = `${NAME}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
 
-export async function readSession(cookies: string | null | undefined, code: string, now: number): Promise<string | null> {
+export interface Session {
+  userId: string
+  /** When this person signed in. */
+  began: number
+}
+
+export async function readSession(cookies: string | null | undefined, code: string, now: number): Promise<Session | null> {
   const value = (cookies ?? '')
     .split(';')
     .map((part) => part.trim())
@@ -37,7 +44,13 @@ export async function readSession(cookies: string | null | undefined, code: stri
   const [userId, ends, proof, ...rest] = (value ?? '').split('.')
   if (!userId || !ends || !proof || rest.length > 0 || !/^[0-9a-f]{64}$/.test(proof)) return null
   const good = await crypto.subtle.verify('HMAC', await signingKey(code), fromHex(proof), encode(`${userId}.${ends}`))
-  return good && Number(ends) > now ? userId : null
+  return good && Number(ends) > now ? { userId, began: Number(ends) - LASTS } : null
+}
+
+/** False for a session that was ended from another device, for example because a phone was lost. */
+export async function stillCounts(db: D1Database, { userId, began }: Session): Promise<boolean> {
+  const from = await db.prepare('SELECT sessions_from FROM users WHERE id = ?').bind(userId).first<number>('sessions_from')
+  return from !== null && began >= from
 }
 
 async function signingKey(code: string): Promise<CryptoKey> {

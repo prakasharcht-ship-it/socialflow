@@ -1,10 +1,11 @@
 import type { ConnectorInfo } from '#shared'
 import { useAccounts } from '../ConnectionForm.tsx'
-import { go, useConnectors } from '../lib.ts'
+import { go, useConnectors, useTitle } from '../lib.ts'
 import { Link, Loading, Problem } from '../parts.tsx'
 
 /** Everything that a workflow can be made of. */
 export function Apps() {
+  useTitle('Apps')
   const connectors = useConnectors()
   const accounts = useAccounts()
   if (accounts.error && !accounts.data) return <Problem action={<button onClick={accounts.reload}>Try again</button>}>{accounts.error.message}</Problem>

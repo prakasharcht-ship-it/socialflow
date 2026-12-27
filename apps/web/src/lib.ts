@@ -31,7 +31,12 @@ export async function api<T>(method: string, path: string, body?: unknown, { kee
   return answer as T
 }
 
-/** Loads something, and keeps it fresh while `every` returns a number of milliseconds. */
+const TRY_AGAIN = 15_000
+
+/**
+ * Loads something, and keeps it fresh while `every` returns a number of milliseconds.
+ * Without internet it goes on trying, so a screen never stays old without a word.
+ */
 export function useLoad<T>(path: string, every?: (data: T) => number | null) {
   const [state, setState] = useState<{ path: string; data?: T; error?: ApiError }>({ path })
   const everyRef = useRef(every)
@@ -50,7 +55,10 @@ export function useLoad<T>(path: string, every?: (data: T) => number | null) {
         const wait = everyRef.current?.(data) ?? null
         if (wait !== null) timer = setTimeout(later, wait)
       } catch (error) {
-        if (live) setState((old) => ({ ...(old.path === path ? old : { path }), error: error as ApiError }))
+        if (!live) return
+        setState((old) => ({ ...(old.path === path ? old : { path }), error: error as ApiError }))
+        const { status } = error as ApiError
+        if (status === 0 || status >= 500) timer = setTimeout(later, TRY_AGAIN)
       }
     }
     // Nobody is looking at a hidden tab, so it does not use up the free allowance.
@@ -70,8 +78,23 @@ let connectors: Promise<ConnectorInfo[]> | undefined
 export function useConnectors(): ConnectorInfo[] | undefined {
   const [list, setList] = useState<ConnectorInfo[]>()
   useEffect(() => {
-    connectors ??= api<ConnectorInfo[]>('GET', '/connectors')
-    connectors.then(setList, () => (connectors = undefined))
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const load = () => {
+      connectors ??= api<ConnectorInfo[]>('GET', '/connectors')
+      connectors.then(
+        (all) => live && setList(all),
+        () => {
+          connectors = undefined
+          if (live) timer = setTimeout(load, 3000)
+        },
+      )
+    }
+    load()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
   }, [])
   return list
 }
@@ -82,7 +105,27 @@ export function reasons(error: unknown): string[] {
   return problems?.length > 0 ? problems : [message]
 }
 
+/**
+ * Gives one random word for one wish. If the answer got lost on the way and you
+ * tap again, the server sees the same word and does not do it twice.
+ */
+export function useOnce(): (wish?: unknown) => string {
+  const last = useRef<{ wish: string; word: string }>(undefined)
+  return (wish) => {
+    const text = JSON.stringify(wish) ?? ''
+    if (last.current?.wish !== text) last.current = { wish: text, word: crypto.randomUUID() }
+    return last.current.word
+  }
+}
+
 // ---- Moving between screens
+
+/** The name of the browser tab, so that several tabs and the history of the browser can be told apart. */
+export function useTitle(title: string | undefined): void {
+  useEffect(() => {
+    document.title = title ? `${title} – Lintel` : 'Lintel'
+  }, [title])
+}
 
 /** Set by the editor while there are changes that are not saved. */
 export const unsaved = { current: false }

@@ -29,6 +29,17 @@ export interface StartResult {
   duplicate: boolean
 }
 
+export interface StartOptions {
+  workflowId: string
+  key: string
+  data: Json
+  evenIfOff?: boolean
+  replayOf?: string
+  caller?: Caller
+  /** Saves the run without starting it, with this reason. The person decides about it. */
+  tooMany?: string | undefined
+}
+
 /** Who asked for a run, if that was a step of another run. */
 export interface Caller {
   runId: string
@@ -43,17 +54,14 @@ export interface Caller {
  * A run for a caller is not queued here, because the caller first has to save
  * that it waits.
  */
-export async function startRun(
-  deps: EngineDeps,
-  options: { workflowId: string; key: string; data: Json; evenIfOff?: boolean; replayOf?: string; caller?: Caller },
-): Promise<StartResult | null> {
+export async function startRun(deps: EngineDeps, options: StartOptions): Promise<StartResult | null> {
   const id = crypto.randomUUID()
   const now = deps.now()
-  const { caller } = options
+  const { caller, tooMany } = options
   const created = await deps.db
     .prepare(
-      `INSERT INTO runs (id, owner_id, workflow_id, version, trigger_key, trigger_data, status, wake_at, replay_of, called_by, depth, created_at)
-       SELECT ?, owner_id, id, live_version, ?, ?, 'waiting', ?, ?, ?, ?, ? FROM workflows
+      `INSERT INTO runs (id, owner_id, workflow_id, version, trigger_key, trigger_data, status, hold, message, wake_at, replay_of, called_by, depth, created_at)
+       SELECT ?, owner_id, id, live_version, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM workflows
        WHERE id = ? AND live_version > 0 AND (is_on = 1 OR ? = 1) AND owner_id = COALESCE(?, owner_id)
        ON CONFLICT (workflow_id, trigger_key) DO NOTHING
        RETURNING id`,
@@ -62,7 +70,10 @@ export async function startRun(
       id,
       options.key,
       JSON.stringify(options.data),
-      now + SAFETY_NET,
+      tooMany === undefined ? 'waiting' : 'on hold',
+      tooMany === undefined ? null : 'many',
+      tooMany ?? null,
+      tooMany === undefined ? now + SAFETY_NET : null,
       options.replayOf ?? null,
       caller?.runId ?? null,
       caller?.depth ?? 0,
@@ -80,7 +91,7 @@ export async function startRun(
       .first<{ id: string }>()
     return before ? { runId: before.id, duplicate: true } : null
   }
-  if (!caller) await enqueue(deps, id)
+  if (!caller && tooMany === undefined) await enqueue(deps, id)
   return { runId: id, duplicate: false }
 }
 

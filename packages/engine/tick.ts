@@ -12,25 +12,52 @@ const MAX_CRASHES = 5
 const FAILING = { days: 7, moreRunsThan: 20, share: 0.95 }
 /** For the numbers of each day. Those of each month stay. */
 const KEEP_DAY_COUNTS = 60 * DAY
+/** For the list of what you changed. */
+const KEEP_LOG = 365 * DAY
 
-/** Runs every minute. One part that breaks never keeps the others from working. */
-export async function minuteTick(deps: EngineDeps): Promise<void> {
-  const parts = {
-    'letting go what waited for the limit': () => releaseLimited(deps),
-    'waking runs': () => wakeRuns(deps),
-    'waking callers': () => wakeCallers(deps),
-    triggers: () => runDueTriggers(deps),
+/** How the last ring of the clock went, so that somebody notices when it stops. */
+export interface Clock {
+  /** When it last got to its end. */
+  at: number
+  /** The parts that fail, and since when. */
+  broken: Record<string, number>
+}
+
+export async function readClock({ db }: EngineDeps): Promise<Clock | null> {
+  const saved = await db.prepare(`SELECT value FROM settings WHERE key = 'clock'`).first<string>('value')
+  return saved === null ? null : (JSON.parse(saved) as Clock)
+}
+
+/**
+ * Runs every minute. One part that breaks never keeps the others from working.
+ * `more` is work that does not belong to the engine.
+ */
+export async function minuteTick(deps: EngineDeps, more: Record<string, () => Promise<void>> = {}): Promise<void> {
+  const before = await readClock(deps).catch(() => null)
+  const broken: Clock['broken'] = {}
+  const parts: Record<string, () => Promise<void>> = {
+    'the monthly limit': () => releaseLimited(deps),
+    'runs that wait': () => wakeRuns(deps),
+    'workflows that wait for each other': () => wakeCallers(deps),
+    'schedules and timed checks': () => runDueTriggers(deps),
     'renewing sign-ins': () => renewDue(deps),
     'switching off what keeps failing': () => switchOffFailing(deps),
     'deleting old history': () => deleteOld(deps),
+    ...more,
   }
   for (const [part, work] of Object.entries(parts)) {
     try {
       await work()
     } catch (error) {
+      broken[part] = before?.broken[part] ?? deps.now()
       console.error(JSON.stringify({ message: `The minute tick failed at ${part}`, error: String(error) }))
     }
   }
+  const clock: Clock = { at: deps.now(), broken }
+  await deps.db
+    .prepare(`INSERT INTO settings (key, value) VALUES ('clock', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
+    .bind(JSON.stringify(clock))
+    .run()
 }
 
 /**
@@ -97,11 +124,12 @@ async function deleteOld({ db, now }: EngineDeps): Promise<void> {
   if (Math.floor(now() / MINUTE) % 60 !== 7) return
   const { results: owners } = await db.prepare('SELECT id, keep_days FROM users').all<{ id: string; keep_days: number }>()
   await db.batch([
-    ...owners.map(({ id, keep_days }) =>
+    ...owners.flatMap(({ id, keep_days }) => [
       db
         .prepare('DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE owner_id = ?1 AND created_at < ?2 AND finished_at < ?2 ORDER BY created_at LIMIT 200)')
         .bind(id, now() - keep_days * DAY),
-    ),
+      db.prepare('DELETE FROM audit_log WHERE owner_id = ? AND created_at < ?').bind(id, now() - KEEP_LOG),
+    ]),
     ...['ai_use', 'queue_use'].map((table) => db.prepare(`DELETE FROM ${table} WHERE day < ?`).bind(dayOf(now() - KEEP_DAY_COUNTS))),
   ])
 }

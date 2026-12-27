@@ -26,16 +26,16 @@ import {
   type EngineDeps,
 } from '#engine'
 import type { ConnectorInfo, Json, JsonObject } from '#shared'
-import { audit } from './audit.ts'
-import { listAttention } from './attention.ts'
+import { audit, readLog } from './audit.ts'
+import { listAttention, watchClock } from './attention.ts'
 import { changeConnection, checkAccounts, createConnection, deleteConnection, finishApproval, listConnections, returnAddress, startApproval, testConnection } from './connections.ts'
 import { makeDeps } from './deps.ts'
 import { describeDraft } from './drafts.ts'
 import { createFolder, deleteFolder, listFolders, renameFolder } from './folders.ts'
 import { getRound, getRun, listRuns } from './history.ts'
-import { addDevice, changeSettings, readSettings, readUsage, removeDevice, testAlerts } from './settings.ts'
+import { addDevice, changeSettings, readSettings, readUsage, removeDevice, signOutEverywhere, testAlerts } from './settings.ts'
 import { forget, listRemembered } from './storage.ts'
-import { clearedCookie, codeState, isRightCode, readSession, sessionCookie } from './session.ts'
+import { clearedCookie, codeState, isRightCode, readSession, sessionCookie, stillCounts } from './session.ts'
 import {
   checkDefinition,
   checkTrigger,
@@ -87,8 +87,10 @@ api.use(async (c, next) => {
 api.use(bodyLimit({ maxSize: 300 * 1024, onError: (c) => c.json({ message: 'This is too big to save.' }, 413) }))
 
 api.onError((error, c) => {
-  console.error(JSON.stringify({ message: 'Request failed', path: c.req.path, error: String(error) }))
-  return c.json({ message: 'Something inside Lintel broke. Try again in a moment.' }, 500)
+  // The person sees only the code. With it, the reason can be found in the logs.
+  const code = crypto.randomUUID().slice(0, 8)
+  console.error(JSON.stringify({ message: 'Request failed', code, method: c.req.method, path: c.req.path, error: String(error) }))
+  return c.json({ message: `Something inside Lintel broke. Try again in a moment. If it happens again, note this code, because the reason can be found with it: ${code}` }, 500)
 })
 
 api.notFound((c) => c.json(NOT_FOUND, 404))
@@ -97,23 +99,23 @@ api.notFound((c) => c.json(NOT_FOUND, 404))
 
 api.get('/session', async (c) => {
   const state = codeState(c.env.SIGN_IN_CODE)
-  const userId = state === 'ready' ? await readSession(c.req.header('cookie'), c.env.SIGN_IN_CODE!, Date.now()) : null
-  return c.json({ signInCode: state, signedIn: userId !== null })
+  const session = state === 'ready' ? await readSession(c.req.header('cookie'), c.env.SIGN_IN_CODE!, Date.now()) : null
+  return c.json({ signInCode: state, signedIn: session !== null && (await stillCounts((await makeDeps(c.env)).db, session)) })
 })
 
 api.post('/sign-in', async (c) => {
   const code = c.env.SIGN_IN_CODE
   if (codeState(code) !== 'ready') return c.json({ message: 'Lintel has no sign-in code yet.' }, 503)
-  const given = (await readJson(c.req.raw))?.['code']
+  const body = await readJson(c.req.raw)
+  const given = body?.['code']
   if (typeof given !== 'string' || !(await isRightCode(given, code!))) {
     return c.json({ message: 'That is not the right code. Copy it again and make sure nothing is missing at the end.' }, 401)
   }
   const deps = await makeDeps(c.env)
   // The engine needs to know its own address, to refuse calling itself.
-  await deps.db
-    .prepare(`INSERT INTO settings (key, value) VALUES ('host', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
-    .bind(new URL(c.req.url).host)
-    .run()
+  const host = deps.db.prepare(`INSERT INTO settings (key, value) VALUES ('host', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).bind(new URL(c.req.url).host)
+  const device = typeof body?.['device'] === 'string' ? body['device'].trim().slice(0, 60) : ''
+  await deps.db.batch([host, audit(deps.db, OWNER, device === '' ? 'signed in' : `signed in on “${device}”`, null, deps.now())])
   c.header('set-cookie', await sessionCookie(OWNER, code!, Date.now()))
   return c.json({ ok: true })
 })
@@ -127,10 +129,12 @@ api.post('/sign-out', (c) => {
 
 api.use(async (c, next) => {
   const code = c.env.SIGN_IN_CODE
-  const userId = codeState(code) === 'ready' ? await readSession(c.req.header('cookie'), code!, Date.now()) : null
-  if (userId === null) return c.json({ message: 'Sign in first.' }, 401)
-  c.set('userId', userId)
-  c.set('deps', await makeDeps(c.env))
+  const session = codeState(code) === 'ready' ? await readSession(c.req.header('cookie'), code!, Date.now()) : null
+  if (session === null) return c.json({ message: 'Sign in first.' }, 401)
+  const deps = await makeDeps(c.env)
+  if (!(await stillCounts(deps.db, session))) return c.json({ message: 'Sign in first.' }, 401)
+  c.set('userId', session.userId)
+  c.set('deps', deps)
   return next()
 })
 
@@ -256,10 +260,10 @@ api.post('/workflows/:id/test', async (c) => {
   const definition = (workflow.draft ?? workflow.live)!
   const missing = workflow.problems.filter((problem) => problem.at === key && !problem.isAround)
   if (missing.length > 0) return refuse(c, missing.map((problem) => problem.text))
-  const yes = typeof body?.['yes'] === 'string' && /^[\w-]{16,64}$/.test(body['yes']) ? body['yes'] : null
+  const yes = readOnce(body?.['yes']) ?? null
   const work = (async () => {
     const answer = await testStep(deps, userId, workflow.id, definition, key, yes)
-    if (yes !== null) await audit(deps.db, userId, `tested ${key} for real`, workflow.id, deps.now()).run()
+    if (yes !== null) await audit(deps.db, userId, 'tested a step for real', workflow.id, deps.now()).run()
     return answer
   })()
   // If the phone goes to sleep now, the test is still done to the end.
@@ -371,7 +375,7 @@ api.post('/workflows/:id/run', async (c) => {
   const body = (await readJson(c.req.raw)) ?? {}
   const started = await startRun(deps, {
     workflowId: workflow.id,
-    key: `manual:${crypto.randomUUID()}`,
+    key: `manual:${readOnce(body['once']) ?? crypto.randomUUID()}`,
     data: (body['data'] ?? dataForNow(deps, workflow.live.trigger) ?? { body: {} }) as Json,
     evenIfOff: true,
   })
@@ -380,7 +384,7 @@ api.post('/workflows/:id/run', async (c) => {
 
 // ---- Connections
 
-api.get('/attention', async (c) => c.json(await listAttention(c.var.deps, c.var.userId)))
+api.get('/attention', async (c) => c.json([...(await watchClock(c.var.deps)), ...(await listAttention(c.var.deps, c.var.userId))]))
 
 api.get('/connections', async (c) => c.json({ connections: await listConnections(c.var.deps, c.var.userId), returnAddress: returnAddress(new URL(c.req.url).origin) }))
 
@@ -413,6 +417,14 @@ api.get('/settings', async (c) => c.json(await readSettings(c.var.deps, c.var.us
 api.patch('/settings', async (c) => {
   const problems = await changeSettings(c.var.deps, c.var.userId, await readJson(c.req.raw))
   return problems.length > 0 ? refuse(c, problems) : c.json({ ok: true })
+})
+
+api.get('/log', async (c) => c.json(await readLog(c.var.deps.db, c.var.userId)))
+
+api.post('/sign-out-everywhere', async (c) => {
+  await signOutEverywhere(c.var.deps, c.var.userId)
+  c.header('set-cookie', clearedCookie)
+  return c.json({ ok: true })
 })
 
 api.post('/devices', async (c) => {
@@ -454,7 +466,7 @@ api.get('/runs/:id/round', async (c) => {
 
 const controls: Record<string, (deps: EngineDeps, userId: string, runId: string, body: Record<string, unknown> | null) => Promise<ControlResult>> = {
   continue: continueRun,
-  repeat: repeatWholeRun,
+  repeat: (deps, userId, runId, body) => repeatWholeRun(deps, userId, runId, readOnce(body?.['once'])),
   stop: stopRun,
   'go-on-now': goOnNow,
   skip: skipRound,
@@ -482,6 +494,11 @@ function refuse(c: Here, problems: string[]) {
 function answerFor(c: Here, result: object | { problems: string[] } | null) {
   if (result === null) return c.json(NOT_FOUND, 404)
   return 'problems' in result ? refuse(c, result.problems) : c.json(result)
+}
+
+/** A random word from the screen that names one tap. The same word twice is the same tap, sent again. */
+function readOnce(word: unknown): string | undefined {
+  return typeof word === 'string' && /^[\w-]{16,64}$/.test(word) ? word : undefined
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {

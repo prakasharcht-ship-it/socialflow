@@ -62,7 +62,8 @@ export function ReviewSheet({ review, busy, onApprove, onRefuse }: Props) {
 
 function Pictures({ list }: { list: Picture[] }) {
   return (
-    <ul className={`pictures${list.length === 1 ? ' single' : ''}`} aria-label={list.length === 1 ? '1 picture' : `${list.length} pictures`}>
+    // It scrolls sideways, so the arrow keys have to reach it too.
+    <ul tabIndex={list.length > 1 ? 0 : undefined} className={`pictures${list.length === 1 ? ' single' : ''}`} aria-label={list.length === 1 ? '1 picture' : `${list.length} pictures`}>
       {list.map((picture, i) => (
         <li key={i}>
           <Preview picture={picture} number={i + 1} />

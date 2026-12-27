@@ -1,9 +1,9 @@
 import '@fontsource-variable/familjen-grotesk'
 import './style.css'
-import { StrictMode, useEffect } from 'react'
+import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, go, useLoad, usePath } from './lib.ts'
-import { Link, Loading, Logo, Problem } from './parts.tsx'
+import { Gone, Link, Loading, Logo, Problem } from './parts.tsx'
 import { forgetThisDevice } from './alerts.ts'
 import { Apps } from './screens/Apps.tsx'
 import { BackFromApp, Connection, Connections, NewConnection } from './screens/Connections.tsx'
@@ -34,6 +34,16 @@ function App() {
     return () => navigator.serviceWorker?.removeEventListener('message', open)
   }, [])
 
+  // On a new screen, the keyboard and a screen reader start at its top too.
+  const place = path.split('?')[0]!
+  const main = useRef<HTMLElement>(null)
+  const first = useRef(place)
+  useEffect(() => {
+    if (place === first.current) return
+    first.current = place
+    if (main.current && !main.current.contains(document.activeElement)) main.current.focus({ preventScroll: true })
+  }, [place])
+
   if (!session.data) {
     return (
       <main className="alone">
@@ -48,7 +58,7 @@ function App() {
   if (session.data.signInCode !== 'ready') return <Setup state={session.data.signInCode} onCheck={session.reload} />
   if (!session.data.signedIn) return <SignIn onDone={session.reload} />
 
-  const [, section = '', id] = path.split('?')[0]!.split('/')
+  const [, section = '', id] = place.split('/')
   const tab = section === 'apps' || section.startsWith('connect') ? 'connections' : ['history', 'usage', 'settings'].includes(section) ? section : 'workflows'
   const signOut = async () => {
     await forgetThisDevice().catch(() => {})
@@ -80,7 +90,7 @@ function App() {
           Settings
         </Link>
       </header>
-      <main>
+      <main ref={main} tabIndex={-1}>
         {section === 'history' && id ? (
           <Run key={id} id={id} />
         ) : section === 'history' ? (
@@ -102,9 +112,11 @@ function App() {
         ) : section === 'usage' ? (
           <Usage />
         ) : section === 'settings' ? (
-          <Settings onSignOut={() => void signOut()} />
-        ) : (
+          <Settings onSignOut={() => void signOut()} onSignedOut={session.reload} />
+        ) : section === '' || section === 'workflows' ? (
           <Workflows />
+        ) : (
+          <Gone what="There is no such page" why="The address is not complete, or it is from an older version of Lintel." href="/" back="All workflows" />
         )}
       </main>
     </>

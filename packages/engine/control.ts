@@ -57,8 +57,12 @@ export async function skipRound(deps: EngineDeps, ownerId: string, runId: string
   return goOn(deps, runId, moved!)
 }
 
-/** Starts a new run with the same trigger data, on the version that is live now. */
-export async function repeatWholeRun(deps: EngineDeps, ownerId: string, runId: string): Promise<ControlResult> {
+/**
+ * Starts a new run with the same trigger data, on the version that is live now.
+ * `once` names this wish. The same wish twice, because the answer got lost on the
+ * way, is still one run.
+ */
+export async function repeatWholeRun(deps: EngineDeps, ownerId: string, runId: string, once: string = crypto.randomUUID()): Promise<ControlResult> {
   const run = await deps.db
     .prepare('SELECT workflow_id, trigger_data FROM runs WHERE id = ? AND owner_id = ?')
     .bind(runId, ownerId)
@@ -66,7 +70,7 @@ export async function repeatWholeRun(deps: EngineDeps, ownerId: string, runId: s
   if (run === null) return { ok: false, why: 'This run no longer exists.' }
   const started = await startRun(deps, {
     workflowId: run.workflow_id,
-    key: `replay:${crypto.randomUUID()}`,
+    key: `replay:${once}`,
     data: JSON.parse(run.trigger_data) as Json,
     evenIfOff: true,
     replayOf: runId,

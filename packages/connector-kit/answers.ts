@@ -16,8 +16,8 @@ export function readAnswer(text: string, cutShort = false): Json {
 
 /** Turns an answer that is not a success into an error in plain words. */
 export function answerToError(status: number, answer: Json, headers: Headers): StepError {
-  const said = typeof answer === 'string' ? answer : JSON.stringify(answer)
-  const detail = said.trim() === '' ? '' : ` It said: ${said.trim().slice(0, 300)}`
+  const said = wordsIn(answer)
+  const detail = said === '' ? '' : ` It said: ${said.slice(0, 300)}`
 
   if (NOT_HANDLED.includes(status)) {
     const why = status === 429 ? 'The app says you are sending too much' : 'The app is not available right now'
@@ -37,6 +37,30 @@ export function answerToError(status: number, answer: Json, headers: Headers): S
     return new StepError('permanent', `Nothing was found at this web address (${status}). Check the address.${detail}`)
   }
   return new StepError('badData', `The app did not accept the request (${status}). Check what you are sending.${detail}`)
+}
+
+/** Where apps put the sentence that says what is wrong, the most telling first. */
+const SENTENCES = ['error_description', 'message', 'error_message', 'detail', 'description', 'title', 'reason', 'error', 'errors']
+
+/** The sentence in an answer that was made for programs. Without one, all of the answer. */
+export function wordsIn(answer: Json): string {
+  if (typeof answer === 'string') {
+    if (!answer.trimStart().startsWith('<')) return answer.trim()
+    // A whole web page. Its title says it best.
+    return (/<title[^>]*>([^<]*)/i.exec(answer)?.[1] ?? '').replace(/\s+/g, ' ').trim()
+  }
+  return sentence(answer, 0) ?? JSON.stringify(answer)
+}
+
+function sentence(value: Json | undefined, depth: number): string | undefined {
+  if (typeof value === 'string') return value.trim() === '' ? undefined : value.trim()
+  if (typeof value !== 'object' || value === null || depth > 3) return undefined
+  if (Array.isArray(value)) return sentence(value[0], depth + 1)
+  for (const key of SENTENCES) {
+    const found = sentence(value[key], depth + 1)
+    if (found !== undefined) return found
+  }
+  return undefined
 }
 
 function retryAfter(headers: Headers): number | undefined {

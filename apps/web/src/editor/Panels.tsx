@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ConnectorInfo, Example, Folder, Json, Remembered, RunSummary, VersionInfo, WorkflowDetail } from '#shared'
-import { api, go, reasons, unsaved, useLoad, when } from '../lib.ts'
+import { api, go, reasons, unsaved, useLoad, useOnce, when } from '../lib.ts'
 import { Data, Link, Loading, Problems, statusLabel, tone } from '../parts.tsx'
 import { Items, TypedStart, type TriggerInfo } from './StartPart.tsx'
 
@@ -9,11 +9,12 @@ export function RunNow({ workflow, info, example, changed }: { workflow: Workflo
   const [item, setItem] = useState<Json>(example.from === 'made up' ? null : example.data)
   const [problems, setProblems] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const once = useOnce()
   const run = async (data?: Json) => {
     setBusy(true)
     setProblems([])
     try {
-      const { runId } = await api<{ runId: string }>('POST', `/workflows/${workflow.id}/run`, { data })
+      const { runId } = await api<{ runId: string }>('POST', `/workflows/${workflow.id}/run`, { data, once: once(data) })
       go(`/history/${runId}`)
     } catch (error) {
       setProblems(reasons(error))

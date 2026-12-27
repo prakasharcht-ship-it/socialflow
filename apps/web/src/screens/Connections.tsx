@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { ConnectionInfo, ConnectorInfo } from '#shared'
 import { Approve, ConnectionForm, useAccounts } from '../ConnectionForm.tsx'
-import { api, go, useConnectors } from '../lib.ts'
-import { Link, Loading, Problem, Problems } from '../parts.tsx'
+import { api, go, useConnectors, useTitle } from '../lib.ts'
+import { Gone, Link, Loading, Problem, Problems } from '../parts.tsx'
 
 export function Connections() {
+  useTitle('Connections')
   const { data, error, reload } = useAccounts()
   const connectors = useConnectors()
   if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
@@ -59,6 +60,7 @@ export function Connections() {
 }
 
 export function NewConnection({ app: given }: { app: string }) {
+  useTitle('New connection')
   const { data } = useAccounts()
   const able = useConnectors()?.filter((c) => c.signIns.length > 0)
   const [app, setApp] = useState(given)
@@ -93,12 +95,15 @@ export function Connection({ id }: { id: string }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const [round, setRound] = useState(0)
+  const connection = data?.connections.find((c) => c.id === id)
+  useTitle(connection?.name)
 
   if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
   if (!data || !connectors) return <Loading what="Opening the connection" />
-  const connection = data.connections.find((c) => c.id === id)
   const connector = connectors.find((c) => c.key === connection?.connector)
-  if (!connection || !connector) return <Problem action={<Link href="/connections">All connections</Link>}>This connection no longer exists.</Problem>
+  if (!connection || !connector) {
+    return <Gone what="This connection is gone" why="It was deleted, or the address is not complete." href="/connections" back="All connections" />
+  }
   const signIn = connector.signIns.find((s) => s.key === connection.signIn)
   const { label, tone, words } = state(connection)
 
@@ -178,6 +183,7 @@ export function Connection({ id }: { id: string }) {
 /** The app sent you back after its approval page. */
 let finishing: Promise<{ name: string }> | undefined
 export function BackFromApp() {
+  useTitle('Connecting')
   const [name, setName] = useState('')
   const [problem, setProblem] = useState('')
   useEffect(() => {

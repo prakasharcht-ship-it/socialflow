@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { api } from '../lib.ts'
+import { deviceName } from '../alerts.ts'
+import { api, useTitle } from '../lib.ts'
 import { Logo, Problem } from '../parts.tsx'
 
 export function SignIn({ onDone }: { onDone: () => void }) {
+  useTitle('Sign in')
   const [code, setCode] = useState('')
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
@@ -12,7 +14,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     setBusy(true)
     setProblem('')
     try {
-      await api('POST', '/sign-in', { code })
+      await api('POST', '/sign-in', { code, device: deviceName(navigator.userAgent) })
       onDone()
     } catch (error) {
       setProblem((error as Error).message)

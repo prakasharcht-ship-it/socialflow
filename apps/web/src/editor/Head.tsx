@@ -68,16 +68,17 @@ export function Head({ workflow, kind, busy, open, onFlip, onOpen, onRenamed }: 
 }
 
 export function Held({ count, busy, onAnswer }: { count: number; busy: boolean; onAnswer: (start: boolean) => void }) {
+  const one = count === 1
   return (
     <div className="verdict tone-you">
-      <h2>{count} new items came at once</h2>
-      <p>That can be right, or a mistake in the settings. Lintel waits for you before it starts them.</p>
+      <h2>{one ? 'One new item waits for you' : `${count} new items came at once`}</h2>
+      <p>{one && 'Very much came at once. '}That can be right, or a mistake in the settings. Lintel waits for you before it starts {one ? 'it' : 'them'}.</p>
       <div className="buttons">
-        <button className="main" disabled={busy} onClick={() => confirm(`Start ${count} runs now?`) && onAnswer(true)}>
-          Start them all
+        <button className="main" disabled={busy} onClick={() => confirm(`Start ${one ? 'one run' : `${count} runs`} now?`) && onAnswer(true)}>
+          {one ? 'Start it' : 'Start them all'}
         </button>
-        <button disabled={busy} onClick={() => confirm(`Skip ${count} items? They will not start later either.`) && onAnswer(false)}>
-          Skip them
+        <button disabled={busy} onClick={() => confirm(`Skip ${one ? 'one item' : `${count} items`}? Skipped items do not start later either.`) && onAnswer(false)}>
+          {one ? 'Skip it' : 'Skip them'}
         </button>
       </div>
     </div>

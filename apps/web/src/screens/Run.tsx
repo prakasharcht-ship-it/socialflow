@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { EACH, sameGroup, type Field, type Inside, type Json, type JsonObject, type RoundInfo, type RunDetail, type RunStatus, type RunStepDetail } from '#shared'
 import { lineName } from '../editor/places.ts'
-import { api, clock, duration, go, upcoming, useConnectors, useLoad, when } from '../lib.ts'
-import { Beam, Data, Link, Loading, Problem, Status, statusLabel, Structure, tone } from '../parts.tsx'
+import { api, clock, duration, go, upcoming, useConnectors, useLoad, useOnce, useTitle, when } from '../lib.ts'
+import { Beam, Data, Link, Loading, NotLoaded, Problem, Status, statusLabel, Structure, tone } from '../parts.tsx'
 import { ReviewSheet } from '../ReviewSheet.tsx'
 
 const MOVING: RunStatus[] = ['waiting', 'running']
@@ -16,8 +16,12 @@ export function Run({ id }: { id: string }) {
   })
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
+  const once = useOnce()
+  useTitle(run && `Run of ${run.workflowName}`)
 
-  if (error && !run) return <Problem action={<Link href="/history">All runs</Link>}>{error.message}</Problem>
+  if (error && !run) {
+    return <NotLoaded error={error} what="This run is gone" why="Finished runs are deleted after as many days as you choose in Settings." href="/history" back="All runs" onAgain={reload} />
+  }
   if (!run || !connectors) return <Loading what="Opening the run" />
 
   const press = (control: string, body?: unknown) => async () => {
@@ -102,7 +106,7 @@ export function Run({ id }: { id: string }) {
               </button>
             )}
             {!MOVING.includes(run.status) && run.hold?.why !== 'limit' && (
-              <button disabled={busy} onClick={press('repeat')}>
+              <button disabled={busy} onClick={press('repeat', { once: once() })}>
                 Run all of it again
               </button>
             )}

@@ -21,7 +21,6 @@ export default {
 
   async scheduled(_event, env) {
     const deps = await makeDeps(env)
-    await minuteTick(deps)
-    await sendAlerts(deps)
+    await minuteTick(deps, { 'sending alerts': () => sendAlerts(deps) })
   },
 } satisfies ExportedHandler<Env, { runId: string }>

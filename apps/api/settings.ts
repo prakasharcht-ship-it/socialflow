@@ -82,6 +82,16 @@ export async function removeDevice({ db, now }: EngineDeps, ownerId: string, id:
   return gone !== null
 }
 
+/** For a lost phone. Every device has to sign in again, and none of them gets alerts until then. */
+export async function signOutEverywhere({ db, now }: EngineDeps, ownerId: string): Promise<void> {
+  await db.batch([
+    // One more, so that a session of this very moment is over too.
+    db.prepare('UPDATE users SET sessions_from = ? WHERE id = ?').bind(now() + 1, ownerId),
+    db.prepare('DELETE FROM devices WHERE owner_id = ?').bind(ownerId),
+    audit(db, ownerId, 'signed out on every device', null, now()),
+  ])
+}
+
 /** The "Send me a test" button. */
 export async function testAlerts(deps: EngineDeps, ownerId: string): Promise<{ sent: number } | { problems: string[] }> {
   const { sent, failed, mailProblem } = await sendTo(deps, ownerId, [{ key: 'test', title: 'This is a test', detail: 'Alerts from Lintel arrive here.', href: '/settings' }])

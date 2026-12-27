@@ -45,7 +45,7 @@ beforeEach(async () => {
 
 describe('Signing in', () => {
   it('everything is closed without it', async () => {
-    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention'], ['POST', '/api/runs/x/approve'], ['POST', '/api/runs/x/refuse'], ['POST', '/api/choices'], ['GET', '/api/picture?url=https://example.com/a.jpg'], ['GET', '/api/usage'], ['GET', '/api/settings'], ['PATCH', '/api/settings'], ['POST', '/api/devices'], ['DELETE', '/api/devices/x'], ['POST', '/api/alerts/test'], ['PATCH', '/api/workflows/x'], ['PUT', '/api/workflows/x/draft'], ['POST', '/api/workflows/x/drop-draft'], ['POST', '/api/workflows/x/publish'], ['GET', '/api/workflows/x/versions'], ['POST', '/api/workflows/x/versions/1/open'], ['GET', '/api/workflows/x/examples'], ['PUT', '/api/workflows/x/example'], ['POST', '/api/workflows/x/listen'], ['POST', '/api/workflows/x/test'], ['POST', '/api/drafts'], ['DELETE', '/api/workflows/x/described'], ['GET', '/api/folders'], ['POST', '/api/folders'], ['PATCH', '/api/folders/x'], ['DELETE', '/api/folders/x']] as const) {
+    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['GET', '/api/connectors'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention'], ['POST', '/api/runs/x/approve'], ['POST', '/api/runs/x/refuse'], ['POST', '/api/choices'], ['GET', '/api/picture?url=https://example.com/a.jpg'], ['GET', '/api/usage'], ['GET', '/api/settings'], ['PATCH', '/api/settings'], ['POST', '/api/devices'], ['DELETE', '/api/devices/x'], ['POST', '/api/alerts/test'], ['GET', '/api/log'], ['POST', '/api/sign-out-everywhere'], ['PATCH', '/api/workflows/x'], ['PUT', '/api/workflows/x/draft'], ['POST', '/api/workflows/x/drop-draft'], ['POST', '/api/workflows/x/publish'], ['GET', '/api/workflows/x/versions'], ['POST', '/api/workflows/x/versions/1/open'], ['GET', '/api/workflows/x/examples'], ['PUT', '/api/workflows/x/example'], ['POST', '/api/workflows/x/listen'], ['POST', '/api/workflows/x/test'], ['POST', '/api/drafts'], ['DELETE', '/api/workflows/x/described'], ['GET', '/api/folders'], ['POST', '/api/folders'], ['PATCH', '/api/folders/x'], ['DELETE', '/api/folders/x']] as const) {
       expect((await call(method, path)).status, path).toBe(401)
     }
   })
@@ -67,11 +67,34 @@ describe('Signing in', () => {
   it('a changed, expired or foreign cookie is worthless', async () => {
     const now = Date.now()
     const good = (await sessionCookie('owner', CODE, now)).split(';')[0]!
-    expect(await readSession(good, CODE, now)).toBe('owner')
+    expect(await readSession(good, CODE, now)).toEqual({ userId: 'owner', began: now })
     expect(await readSession(good.replace('owner', 'other'), CODE, now)).toBeNull()
     expect(await readSession(good, CODE, now + 31 * 86_400_000)).toBeNull()
     expect(await readSession(good, `${CODE}-new`, now)).toBeNull()
     expect(await readSession('lintel_session=owner.99999999999999.', CODE, now)).toBeNull()
+  })
+
+  it('signing out everywhere ends every session and every alert, but keeps the connections', async () => {
+    await signIn()
+    const phone = cookie
+    await call('POST', '/api/sign-in', { code: CODE, device: 'Lost phone, Chrome' })
+    await signIn()
+    expect((await call('POST', '/api/connections', { connector: 'http-request', signIn: 'key', name: 'Shop', values: { site: 'api.example.com', key: 'the-secret-key', place: 'bearer' } })).status).toBe(201)
+    await env.DB.prepare(`INSERT INTO devices (id, owner_id, name, secrets, created_at) VALUES ('d', 'owner', 'Lost phone', 'x', 0)`).run()
+
+    const answer = await call('POST', '/api/sign-out-everywhere')
+    expect(answer.headers.get('set-cookie')).toContain('Max-Age=0')
+    for (const old of [cookie, phone]) {
+      expect((await call('GET', '/api/workflows', undefined, { cookie: old })).status).toBe(401)
+      expect((await call('GET', '/api/session', undefined, { cookie: old })).body).toEqual({ signInCode: 'ready', signedIn: false })
+    }
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM devices').first<{ n: number }>())!.n).toBe(0)
+
+    await new Promise((done) => setTimeout(done, 5))
+    await signIn()
+    expect((await call('GET', '/api/connections')).body.connections).toMatchObject([{ name: 'Shop', state: 'ready' }])
+    const log = (await call('GET', '/api/log')).body.map((entry: { what: string }) => entry.what)
+    expect(log.slice(0, 5)).toEqual(['signed in', 'signed out on every device', 'added the connection “Shop”', 'signed in', 'signed in on “Lost phone, Chrome”'])
   })
 
   it('a button on another website does nothing', async () => {
@@ -248,6 +271,34 @@ describe('The webhook', () => {
     expect(bodies).toEqual(expect.arrayContaining([{ go: 'yes', n: '1' }, 'just text']))
   })
 
+  it('two apps that answer each other forever are stopped, and nothing is lost', async () => {
+    await turnOn()
+    const add = (count: number, name: string, hold: string | null, at = Date.now()) =>
+      env.DB.batch(Array.from({ length: count }, (_, i) =>
+        env.DB.prepare(`INSERT INTO runs (id, owner_id, workflow_id, version, trigger_key, trigger_data, status, hold, created_at) VALUES (?, 'owner', ?, 1, ?, '{}', ?, ?, ?)`).bind(`${name}-${i}`, workflow.id, `${name}-${i}`, hold ? 'on hold' : 'success', hold, at)))
+    // Yesterday does not count.
+    await add(150, 'old', null, Date.now() - 86_400_000)
+    await add(99, 'loop', null)
+    expect(await (await send()).json()).toMatchObject({ message: 'Received. A run has started.' })
+    const late = await send({ body: '{"go":"later"}', headers: { 'webhook-id': 'late' } })
+    expect([late.status, await late.json()]).toEqual([200, { ok: true, message: 'Received. It waits, because very much came at once.' }])
+    expect(await (await send({ headers: { 'webhook-id': 'late' } })).json()).toMatchObject({ message: 'Received before. Nothing new was started.' })
+    expect((await call('GET', `/api/workflows/${workflow.id}`)).body.status.held).toBe(1)
+    expect((await call('GET', '/api/attention')).body).toMatchObject([{ title: 'Hook: one new item waits', href: `/workflows/${workflow.id}` }])
+    const held = (await call('GET', '/api/runs?status=on%20hold')).body.runs[0].id
+    expect((await call('GET', `/api/runs/${held}`)).body).toMatchObject({ hold: { why: 'many' }, message: 'More than 100 came within 5 minutes. Lintel waits for you before it starts the rest.' })
+
+    await call('POST', `/api/workflows/${workflow.id}/held`, { start: true })
+    expect(await finished(held)).toMatchObject({ status: 'filtered', triggerData: { body: { go: 'later' } } })
+
+    await add(500, 'flood', 'many')
+    const full = await send()
+    expect([full.status, full.headers.get('retry-after')]).toEqual([429, '60'])
+    // Even without looking into the database again.
+    await env.DB.prepare(`DELETE FROM runs WHERE id LIKE 'flood%'`).run()
+    expect((await send()).status).toBe(429)
+  })
+
   it('an old address stops working when you make a new one', async () => {
     await turnOn()
     await call('POST', `/api/workflows/${workflow.id}/new-address`)
@@ -271,6 +322,27 @@ describe('Run now and history', () => {
     const second = (await call('GET', `/api/runs?before=${last.createdAt}_${last.id}`)).body
     expect(new Set([...first.runs, ...second.runs].map((r: { id: string }) => r.id)).size).toBe(36)
     expect((await call('GET', '/api/runs?status=filtered')).body.runs).toHaveLength(1)
+  })
+})
+
+describe('A tap that is sent twice, because the answer got lost', () => {
+  beforeEach(signIn)
+  it('starts one run', async () => {
+    const { body } = await call('POST', '/api/workflows', { name: 'Manual', definition: definition(undefined, 'manual', 'button') })
+    const once = crypto.randomUUID()
+    const tap = async (path: string, word?: unknown) => (await call('POST', path, { data: { body: { go: 'yes' } }, once: word })).body.runId as string
+    const run = `/api/workflows/${body.id}/run`
+    const first = await tap(run, once)
+    expect(await tap(run, once)).toBe(first)
+    expect(await tap(run, crypto.randomUUID())).not.toBe(first)
+    // Without a proper word, each tap counts.
+    for (const word of [undefined, 'short', 7, 'x'.repeat(300)]) expect(await tap(run, word)).not.toBe(await tap(run, word))
+
+    await finished(first)
+    const again = `/api/runs/${first}/repeat`
+    const second = await tap(again, once)
+    expect(second).not.toBe(first)
+    expect(await tap(again, once)).toBe(second)
   })
 })
 

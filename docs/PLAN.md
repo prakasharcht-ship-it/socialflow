@@ -127,7 +127,7 @@ added in the phase that needs them. Lintel creates and updates them by itself.
 
 | Table | Holds | Change from the brief |
 | --- | --- | --- |
-| `users` | Who can sign in | |
+| `users` | Who can sign in, and since when a sign-in counts | The second part signs out every device at once |
 | `connections` | Linked accounts, encrypted keys, when to renew them, state | Adds "needs approval" and "needs reconnecting" |
 | `folders` | Groups of workflows | New |
 | `workflows` | Name, folder, on/off, draft, which version is live | |
@@ -146,8 +146,8 @@ added in the phase that needs them. Lintel creates and updates them by itself.
 | `storage` | Small values remembered between runs | |
 | `rate_limits` | How much of each app's allowance is used | New |
 | `usage` | Successful actions per workflow and month | |
-| `audit_log` | Who changed what, and when | |
-| `settings` | A few values about Lintel itself, such as its own address | New. Used to refuse calling itself |
+| `audit_log` | Who signed in and changed what, and when. Kept for a year | |
+| `settings` | A few values about Lintel itself, such as its own address and when its clock last rang | New. Used to refuse calling itself, and to notice a stopped clock |
 
 **The duplicate check.** The item's key and its run are saved as one database
 batch. D1 undoes the whole batch if any part fails, so there is never a key without

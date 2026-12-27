@@ -13,15 +13,18 @@ import { StartExample, StartSettings } from '../editor/StartPart.tsx'
 import { StepSettings, TryStep, type ActionInfo } from '../editor/StepPart.tsx'
 import { useDraft } from '../editor/useDraft.ts'
 import { startValues } from '../Fields.tsx'
-import { api, go, look, reasons, upcoming, useConnectors, useLoad, usePath, useWide } from '../lib.ts'
-import { Link, Loading, Problem, Problems } from '../parts.tsx'
+import { api, go, look, reasons, upcoming, useConnectors, useLoad, usePath, useTitle, useWide } from '../lib.ts'
+import { Link, Loading, NotLoaded, Problem, Problems } from '../parts.tsx'
 
 export function WorkflowEditor({ id }: { id: string }) {
   const connectors = useConnectors()
   const accounts = useAccounts()
   const workflow = useLoad<WorkflowDetail>(`/workflows/${id}`, (w) => (w.isOn ? 30_000 : null))
   const { data, error, reload } = workflow
-  if (error && !data) return <Problem action={<Link href="/">All workflows</Link>}>{error.message}</Problem>
+  useTitle(data?.name)
+  if (error && !data) {
+    return <NotLoaded error={error} what="This workflow is gone" why="It was deleted, or the address is not complete." href="/" back="All workflows" onAgain={reload} />
+  }
   if (!data || !connectors) return <Loading what="Opening the workflow" />
   return <Editor workflow={data} connectors={connectors} accounts={accounts.data} onReloadAccounts={accounts.reload} reload={reload} />
 }

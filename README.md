@@ -10,6 +10,7 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 - [Branches, waits and loops](docs/PHASE-5.md), what Phase 5 adds
 - [Alerts, more apps and your limits](docs/PHASE-6.md), what Phase 6 adds
 - [Describe it in your own words](docs/PHASE-7.md), what Phase 7 adds
+- [The check after Phase 7](docs/CHECK.md), what was found and repaired
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
 
 All 7 phases are built: Run now, Webhook, Schedule, timed checks that never

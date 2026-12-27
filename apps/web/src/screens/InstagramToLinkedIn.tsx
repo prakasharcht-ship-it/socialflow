@@ -2,12 +2,13 @@ import { useEffect, useId, useState } from 'react'
 import type { ConnectorInfo, TriggerPreview, WorkflowDefinition } from '#shared'
 import { AccountPicker, useAccounts, type Accounts } from '../ConnectionForm.tsx'
 import { Fields } from '../Fields.tsx'
-import { api, go, reasons, unsaved, useConnectors } from '../lib.ts'
+import { api, go, reasons, unsaved, useConnectors, useOnce, useTitle } from '../lib.ts'
 import { Link, Loading, Problems, Question } from '../parts.tsx'
 import { instagramToLinkedIn, TONES } from '../recipes.ts'
 
 /** A few questions instead of an editor. The result is a normal workflow that can be opened and changed. */
 export function InstagramToLinkedIn() {
+  useTitle('From Instagram to your LinkedIn page')
   const connectors = useConnectors()
   const accounts = useAccounts()
   const [made, setMade] = useState<{ id: string; definition: WorkflowDefinition; problems: string[] }>()
@@ -138,6 +139,7 @@ function Questions({ connectors, accounts, onReload, onMade }: QuestionsProps) {
 function Made({ id, definition, problems }: { id: string; definition: WorkflowDefinition; problems: string[] }) {
   const [trouble, setTrouble] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const once = useOnce()
 
   const tryIt = async () => {
     setBusy(true)
@@ -146,7 +148,7 @@ function Made({ id, definition, problems }: { id: string; definition: WorkflowDe
       const found = await api<TriggerPreview>('POST', '/triggers/preview', { trigger: definition.trigger })
       const newest = found.kind === 'items' ? found.items[0] : undefined
       if (newest === undefined) return setTrouble(['There is no post with pictures on this Instagram account yet.'])
-      const { runId } = await api<{ runId: string }>('POST', `/workflows/${id}/run`, { data: newest })
+      const { runId } = await api<{ runId: string }>('POST', `/workflows/${id}/run`, { data: newest, once: once(newest) })
       go(`/history/${runId}`)
     } catch (error) {
       setTrouble(reasons(error))

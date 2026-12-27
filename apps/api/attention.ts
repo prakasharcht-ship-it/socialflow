@@ -1,5 +1,23 @@
-import { CUT_OFF, CUT_OFF_AFTER, readLimit, type EngineDeps } from '#engine'
+import { CUT_OFF, CUT_OFF_AFTER, readClock, readLimit, type EngineDeps } from '#engine'
 import type { Attention } from '#shared'
+
+const MINUTE = 60_000
+/** Cloudflare may skip a minute now and then. */
+const TOO_QUIET = 10 * MINUTE
+const TRY_THIS = 'Often something free of Cloudflare is used up for today, and it goes on by itself tomorrow. If not, open lintel in Cloudflare and look at its logs.'
+
+/** Whether the clock that starts everything still rings. Only the screens can tell, because without it there are no alerts. */
+export async function watchClock(deps: EngineDeps): Promise<Attention[]> {
+  const clock = await readClock(deps)
+  const silent = clock === null ? 0 : deps.now() - clock.at
+  if (silent < TOO_QUIET) return []
+  return [{ key: 'clock', title: `Nothing started by itself for ${lasting(silent)}`, detail: `Schedules, timed checks and waiting runs stand still. ${TRY_THIS}`, href: '/usage' }]
+}
+
+function lasting(ms: number): string {
+  const minutes = Math.round(ms / MINUTE)
+  return minutes < 120 ? `${minutes} minutes` : minutes < 2880 ? `${Math.round(minutes / 60)} hours` : `${Math.round(minutes / 1440)} days`
+}
 
 /** Everything that does not go on by itself. Shown on the first page, and sent as an alert. */
 export async function listAttention(deps: EngineDeps, ownerId: string): Promise<Attention[]> {
@@ -30,7 +48,14 @@ export async function listAttention(deps: EngineDeps, ownerId: string): Promise<
     readLimit(deps, ownerId),
   ])
   const held = Number(limited!.results[0]!['held'])
+  const broken = Object.entries((await readClock(deps))?.broken ?? {}).filter(([, since]) => now() - since >= TOO_QUIET)
   return [
+    ...broken.map(([part, since]) => ({
+      key: `broken:${part}`,
+      title: `Lintel has trouble with ${part}`,
+      detail: `Every try failed for ${lasting(now() - since)}. Lintel goes on trying. ${TRY_THIS}`,
+      href: '/usage',
+    })),
     ...approvals!.results.map((r) => ({
       key: `decision:${r['id']}:${r['position']}`,
       title: `${r['name']}: waiting for your OK`,
@@ -41,8 +66,8 @@ export async function listAttention(deps: EngineDeps, ownerId: string): Promise<
     ...off!.results.map((w) => ({ key: `off:${w['id']}`, title: `${w['name']}: switched off`, detail: String(w['why']), href: `/workflows/${w['id']}` })),
     ...many!.results.map((w) => ({
       key: `many:${w['id']}`,
-      title: `${w['name']}: ${w['held']} new items at once`,
-      detail: 'Choose whether to start them or skip them.',
+      title: `${w['name']}: ${w['held'] === 1 ? 'one new item waits' : `${w['held']} new items at once`}`,
+      detail: `Very much came at once. Choose whether to start or skip ${w['held'] === 1 ? 'it' : 'them'}.`,
       href: `/workflows/${w['id']}`,
     })),
     ...unclear!.results.map((r) => ({

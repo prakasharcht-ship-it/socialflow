@@ -1,6 +1,6 @@
 import { useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 import type { Json, RunStatus, RunStepDetail } from '#shared'
-import { go } from './lib.ts'
+import { go, useTitle, type ApiError } from './lib.ts'
 
 export function Link({ href, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   return (
@@ -61,6 +61,33 @@ export function Problem({ children, action }: { children: ReactNode; action?: Re
       <div>{children}</div>
       {action}
     </div>
+  )
+}
+
+/** Instead of a screen that could not be loaded. */
+export function NotLoaded({ error, what, why, href, back, onAgain }: { error: ApiError; what: string; why: string; href: string; back: string; onAgain: () => void }) {
+  return error.status === 404 ? (
+    <Gone what={what} why={why} href={href} back={back} />
+  ) : (
+    <Problem action={<button onClick={onAgain}>Try again</button>}>{error.message}</Problem>
+  )
+}
+
+/** For an address that leads nowhere any more: a beam that lost its posts. */
+export function Gone({ what, why, href, back }: { what: string; why: string; href: string; back: string }) {
+  useTitle(what)
+  return (
+    <section className="empty">
+      <svg className="empty-drawing" viewBox="0 0 320 96" aria-hidden="true">
+        <path d="M20 88h280" />
+        <path className="ghost" d="M44 22h232v12H44zM56 34h12v54H56zM252 34h12v54h-12z" />
+      </svg>
+      <h1>{what}</h1>
+      <p>{why}</p>
+      <Link className="button main" href={href}>
+        {back}
+      </Link>
+    </section>
   )
 }
 

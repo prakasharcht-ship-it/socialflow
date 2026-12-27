@@ -62,7 +62,7 @@ export class World {
 
   static async create(extra: Connector[] = []): Promise<World> {
     await prepareDatabase(env.DB)
-    const all = ['workflows', 'connections', 'ai_use', 'usage', 'queue_use', 'devices', 'alerts', 'settings']
+    const all = ['workflows', 'connections', 'ai_use', 'usage', 'queue_use', 'devices', 'alerts', 'settings', 'audit_log']
     await env.DB.batch([...all.map((table) => env.DB.prepare(`DELETE FROM ${table}`)), env.DB.prepare('UPDATE users SET keep_days = 30, month_limit = NULL')])
     return new World(extra)
   }
@@ -114,8 +114,7 @@ export class World {
 
   /** One ring of the clock. */
   async tick(): Promise<void> {
-    await minuteTick(this.deps)
-    await sendAlerts(this.deps)
+    await minuteTick(this.deps, { 'sending alerts': () => sendAlerts(this.deps) })
     await this.work()
   }
 

@@ -413,8 +413,8 @@ export async function deleteWorkflow({ db, now }: EngineDeps, ownerId: string, i
     .bind(ownerId, id, id)
     .all<{ name: string }>()
   if (results.length > 0) return { problems: [`Still used as a step in ${results.map(({ name }) => `“${name}”`).join(', ')}. Take it out there first.`] }
-  const gone = await db.prepare('DELETE FROM workflows WHERE id = ? AND owner_id = ? RETURNING id').bind(id, ownerId).first()
-  if (gone !== null) await audit(db, ownerId, 'deleted', id, now()).run()
+  const gone = await db.prepare('DELETE FROM workflows WHERE id = ? AND owner_id = ? RETURNING name').bind(id, ownerId).first<string>('name')
+  if (gone !== null) await audit(db, ownerId, `deleted the workflow “${gone}”`, null, now()).run()
   return gone !== null
 }
 

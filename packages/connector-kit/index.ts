@@ -284,7 +284,7 @@ export interface Connector {
 }
 
 export { oauth2, type OAuthSettings } from './oauth2.ts'
-export { answerToError, readAnswer } from './answers.ts'
+export { answerToError, readAnswer, wordsIn } from './answers.ts'
 export { checkRules, describeRule, firstThatFails, ruleFields } from './rules.ts'
 export { isTimeZone, localTime, momentOf, nextTime, readDate, spokenTime, WEEKDAYS, type LocalTime, type Rule } from './times.ts'
 

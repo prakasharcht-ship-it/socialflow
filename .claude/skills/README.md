@@ -10,14 +10,14 @@ All of them were copied from public GitHub repositories on 27 December 2026, at 
 | Web design | `emil-design-eng` `choreograph` `gestures` `apple-design` `improve-animations` `pick-ui-library` | emilkowalski/skills | 68k | MIT | `3ee2f065` |
 | Web design | `gsap-core` `gsap-timeline` `gsap-scrolltrigger` | greensock/gsap-skills | 20.5k | MIT | `aed9cfd3` |
 | Web components | `shadcn` | shadcn-ui/ui | 131k | MIT | `7d685c2b` |
-| Page templates, 3D on the web | `pricing-page` `landing-page` `product-proof-saas` `3d-floorplan-intro` `3d-virtual-tour` `3d-modular-buildings` `3d-construction-sequence` `interactive-topography` | MengTo/Skills | 14k | MIT | `e822e1e0` |
+| Page templates, 3D on the web | `pricing-page` `landing-page` `product-proof-saas` `editorial-portfolio-chapters` `3d-floorplan-intro` `3d-virtual-tour` `3d-modular-buildings` `3d-construction-sequence` `interactive-topography` | MengTo/Skills | 14k | MIT | `e822e1e0` |
 | Art, themes, MCP, automation | `canvas-design` `algorithmic-art` `theme-factory` `mcp-builder` `webapp-testing` | anthropics/skills | 212k | Apache-2.0 | `719bc4d7` |
 | Diagrams | `diagram-design` | cathrynlavery/diagram-design | 84k | MIT | `987b5265` |
 | Design thinking, interviews, typography, brand message | `design-sprint` `design-everyday-things` `ux-heuristics` `jobs-to-be-done` `mom-test` `web-typography` `storybrand-messaging` | wondelai/skills | 4.2k | MIT | `5702729f` |
 | Branding | `logo-design` | kaankiziltug/logo-design-skill | 10k | MIT | `9e92d677` |
 | Building design | `architectural-concept-design` | Mhrnqaruni/ai-agent-skill-architectural-concept-design | 154 | MIT | `93c3d79e` |
-| Building design, Rhino | `environmental-analysis` `site-history` `mobility-analysis` `demographics-analysis` `workplace-programmer` `rhino-setup` `rhino-model` `rhino-axon` `rhino-thinline` `rhino-bom` `rhino-batch-image-export` | AlpacaLabsLLC/skills-for-architects | 515 | MIT | `5f6cc2fe` |
-| SketchUp, Rhino, Revit, AutoCAD, rendering, codes, daylight | `sketchup` `rhino-modeling` `rhino-api` `grasshopper` `rhino-inside-revit` `revit-modeling` `revit-families` `revit-documentation` `revit-model-health` `revit-api` `cad-interop` `autocad` `render-engines` `ai-render` `building-codes` `daylight-solar` | chuongmep/bim-skills | 100 | MIT | `812aa405` |
+| Building design, interiors, specs, Rhino | `environmental-analysis` `site-history` `mobility-analysis` `demographics-analysis` `workplace-programmer` `product-research` `spec-writer` `rhino-setup` `rhino-model` `rhino-axon` `rhino-thinline` `rhino-bom` `rhino-batch-image-export` | AlpacaLabsLLC/skills-for-architects | 515 | MIT | `5f6cc2fe` |
+| SketchUp, Rhino, Revit, AutoCAD, rendering, codes, daylight, cost, boards, case studies | `sketchup` `rhino-modeling` `rhino-api` `grasshopper` `rhino-inside-revit` `revit-modeling` `revit-families` `revit-documentation` `revit-model-health` `revit-api` `cad-interop` `autocad` `render-engines` `ai-render` `building-codes` `daylight-solar` `cost-estimation` `quantity-takeoff` `indesign` `photoshop` `content-marketing` | chuongmep/bim-skills | 100 | MIT | `812aa405` |
 | Blender | `blender-core` `blender-hardsurface-modeling` `blender-pbr-materials` `blender-lighting-lookdev` `blender-camera-framing` `blender-rendering` `blender-asset-qa` | EL4CTEO/blender-skills | 7.7k | MIT | `d26a1324` |
 | Automation | `n8n-workflow-patterns` `n8n-mcp-tools-expert` `n8n-agents` `n8n-error-handling` `n8n-expression-syntax` `n8n-node-configuration` | czlonkowski/n8n-skills | 6.9k | MIT | `f370a6c7` |
 | Engineering | `grilling` `codebase-design` `improve-codebase-architecture` `domain-modeling` `prototype` `diagnosing-bugs` `tdd` | mattpocock/skills | 358k | MIT | `688f28b1` |
@@ -36,7 +36,7 @@ All of them were copied from public GitHub repositories on 27 December 2026, at 
 ## Programs some skills need
 
 - The six `rhino-*` skills from AlpacaLabsLLC work on a live model in Rhino 9.
-- The `revit-*`, `sketchup`, `grasshopper`, `autocad`, `render-engines` and `blender-*` skills give guidance anywhere, but building or changing a model needs that program installed.
+- The `revit-*`, `sketchup`, `grasshopper`, `autocad`, `render-engines`, `indesign`, `photoshop` and `blender-*` skills give guidance anywhere, but building or changing a model needs that program installed.
 - `stripe-integration`, `supabase` and `eas-app-stores` need your own Stripe, Supabase and Expo accounts. App stores also need Apple and Google developer accounts.
 - `n8n-mcp-tools-expert` needs an n8n account or server connected through n8n-mcp.
 
@@ -46,6 +46,6 @@ All of them were copied from public GitHub repositories on 27 December 2026, at 
 - In the AlpacaLabsLLC skills, links to shared documents now point to `_architects-shared/`. `rhino-agent-team` is not included, so its links and index row were removed. `as-rhino-lessons.md`, `as-rhino-lessons.py` and `as-rhino-index.md` are shared by the Rhino skills. Their saved-lessons feature stays off unless you give it a folder.
 - One broken link in `n8n-workflow-patterns` was fixed.
 - `shadcn` no longer runs a download each time it loads, and no longer pre-approves its own commands.
-- The five site and programme skills from AlpacaLabsLLC no longer pre-approve running commands or writing files, so Claude Code asks as usual.
+- The site, programme, product and spec skills from AlpacaLabsLLC no longer pre-approve running commands or writing files, so Claude Code asks as usual.
 - `logo-design` comes without its library of other companies' logo drawings, which are their trademarks.
 - Links to skills that are not here were removed from `accessibility-engineering` and `pricing`.

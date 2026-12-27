@@ -7,11 +7,11 @@ export async function listFolders({ db }: EngineDeps, ownerId: string): Promise<
   return results
 }
 
-export async function createFolder({ db, now }: EngineDeps, ownerId: string, name: string): Promise<string> {
+export async function createFolder({ db, now, by }: EngineDeps, ownerId: string, name: string): Promise<string> {
   const id = crypto.randomUUID()
   await db.batch([
     db.prepare('INSERT INTO folders (id, owner_id, name, created_at) VALUES (?, ?, ?, ?)').bind(id, ownerId, name, now()),
-    audit(db, ownerId, `made the folder “${name}”`, null, now()),
+    audit({ db, by }, ownerId, `made the folder “${name}”`, null, now()),
   ])
   return id
 }
@@ -21,8 +21,8 @@ export async function renameFolder({ db }: EngineDeps, ownerId: string, id: stri
 }
 
 /** The workflows in it stay, and are then in no folder. */
-export async function deleteFolder({ db, now }: EngineDeps, ownerId: string, id: string): Promise<boolean> {
+export async function deleteFolder({ db, now, by }: EngineDeps, ownerId: string, id: string): Promise<boolean> {
   const gone = await db.prepare('DELETE FROM folders WHERE id = ? AND owner_id = ? RETURNING name').bind(id, ownerId).first<string>('name')
-  if (gone !== null) await audit(db, ownerId, `deleted the folder “${gone}”`, null, now()).run()
+  if (gone !== null) await audit({ db, by }, ownerId, `deleted the folder “${gone}”`, null, now()).run()
   return gone !== null
 }

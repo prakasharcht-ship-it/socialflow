@@ -1,8 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import type { LogEntry, Settings as Values } from '#shared'
+import type { HelperInfo, LogEntry, Settings as Values } from '#shared'
 import { readAlertState, stopHere, switchAlertsOff, switchAlertsOn, type AlertState } from '../alerts.ts'
 import { api, reasons, useLoad, useTitle, when } from '../lib.ts'
-import { Link, Loading, Problem, Problems, Question } from '../parts.tsx'
+import { CopyBox, Link, Loading, Problem, Problems, Question } from '../parts.tsx'
 
 export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; onSignedOut: () => void }) {
   useTitle('Settings')
@@ -15,6 +15,9 @@ export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; on
       <div className="questions">
         <Question title="Alerts" detail="Lintel tells you when something waits for your OK, when a run fails, when an account needs you, and before something free is used up.">
           <Alerts settings={data} reload={reload} />
+        </Question>
+        <Question title="Claude" detail="Tell Claude in a chat what you want, and it builds, tests and runs your workflows here for you.">
+          <Helpers />
         </Question>
         <Question title="History" detail="Finished runs are deleted after some time, with all their data. What still runs or waits stays.">
           <KeepDays days={data.keepDays} reload={reload} />
@@ -29,6 +32,79 @@ export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; on
           <SignOutEverywhere onDone={onSignedOut} />
         </Question>
       </div>
+    </>
+  )
+}
+
+/** The apps that you let in, and how to bring in Claude. */
+function Helpers() {
+  const { data, error, reload } = useLoad<{ helpers: HelperInfo[]; address: string }>('/helpers')
+  const { act, busy, outcome } = useAct(reload)
+  if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
+  if (!data) return <Loading what="Loading who may come in" />
+  const { helpers, address } = data
+  const remove = ({ id, name }: HelperInfo) => {
+    if (!confirm(`Remove ${name}? It can not get into Lintel any more. Your workflows stay as they are.`)) return
+    void act(async () => (await api('DELETE', `/helpers/${id}`), `Removed. To let ${name} in again, connect Lintel there once more.`))
+  }
+  const steps = (
+    <>
+      <CopyBox label="Address of Lintel for Claude" value={address} help="It is no secret. Whoever uses it still needs your OK here." />
+      <ol className="how">
+        <li>Copy the address above.</li>
+        <li>
+          Open{' '}
+          <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">
+            the connectors of Claude
+          </a>{' '}
+          in your browser. Choose “Add”, then “Add custom connector”.
+        </li>
+        <li>Paste the address, go on to the end, and connect it.</li>
+        <li>Lintel opens and asks you. Choose “Allow”.</li>
+      </ol>
+    </>
+  )
+  return (
+    <>
+      {helpers.length > 0 && (
+        <ul className="rows">
+          {helpers.map((helper) => (
+            <li key={helper.id} className="version">
+              <span className="row-main">
+                <b>{helper.name}</b>
+                <span className="row-detail">{helper.usedAt === null ? `Let in ${when(helper.createdAt)}, not used yet` : `Last here ${when(helper.usedAt)}`}</span>
+              </span>
+              <span className="buttons">
+                <select
+                  className="small"
+                  aria-label={`What ${helper.name} may do`}
+                  value={helper.mayChange ? 'all' : 'look'}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const mayChange = e.target.value === 'all'
+                    void act(async () => (await api('PATCH', `/helpers/${helper.id}`, { mayChange }), mayChange ? `${helper.name} may do everything now.` : `${helper.name} may only look now.`))
+                  }}
+                >
+                  <option value="all">May do everything</option>
+                  <option value="look">May only look</option>
+                </select>
+                <button className="small" disabled={busy} onClick={() => remove(helper)}>
+                  Remove
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {outcome}
+      {helpers.length === 0 ? (
+        steps
+      ) : (
+        <details className="found">
+          <summary>Connect Claude on another account</summary>
+          <div className="form">{steps}</div>
+        </details>
+      )}
     </>
   )
 }
@@ -48,7 +124,7 @@ function SignOutEverywhere({ onDone }: { onDone: () => void }) {
         Sign out on every device
       </button>
       <span className="help">
-        For a lost phone, or a sign-in in the list above that was not you. Every device needs your sign-in code again, and gets no alerts until you switch them on there. Your workflows and connections stay as they are.
+        For a lost phone, or a sign-in in the list above that was not you. Every device needs your sign-in code again, and gets no alerts until you switch them on there. Claude has to ask you again too. Your workflows and connections stay as they are.
       </span>
       {outcome}
     </div>

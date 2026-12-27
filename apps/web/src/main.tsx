@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { api, go, useLoad, usePath } from './lib.ts'
 import { Gone, Link, Loading, Logo, Problem } from './parts.tsx'
 import { forgetThisDevice } from './alerts.ts'
+import { Allow } from './screens/Allow.tsx'
 import { Apps } from './screens/Apps.tsx'
 import { BackFromApp, Connection, Connections, NewConnection } from './screens/Connections.tsx'
 import { History } from './screens/History.tsx'
@@ -56,9 +57,12 @@ function App() {
     )
   }
   if (session.data.signInCode !== 'ready') return <Setup state={session.data.signInCode} onCheck={session.reload} />
-  if (!session.data.signedIn) return <SignIn onDone={session.reload} />
-
   const [, section = '', id] = place.split('/')
+  // An app sent you here, so there is nothing around its question that leads away from it.
+  const isAsked = section === 'allow'
+  if (!session.data.signedIn) return <SignIn onDone={session.reload} why={isAsked ? 'An app wants to work in Lintel. Sign in first, then you decide.' : ''} />
+  if (isAsked) return <Allow />
+
   const tab = section === 'apps' || section.startsWith('connect') ? 'connections' : ['history', 'usage', 'settings'].includes(section) ? section : 'workflows'
   const signOut = async () => {
     await forgetThisDevice().catch(() => {})

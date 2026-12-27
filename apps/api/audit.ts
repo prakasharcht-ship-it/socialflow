@@ -1,10 +1,11 @@
+import type { EngineDeps } from '#engine'
 import type { LogEntry } from '#shared'
 
 const SHOWN = 50
 
-/** Notes what the owner changed, and when. */
-export function audit(db: D1Database, ownerId: string, what: string, workflowId: string | null, at: number): D1PreparedStatement {
-  return db.prepare('INSERT INTO audit_log (owner_id, what, workflow_id, created_at) VALUES (?, ?, ?, ?)').bind(ownerId, what, workflowId, at)
+/** Notes what was changed, when, and through which app if the owner did not do it in person. */
+export function audit({ db, by }: Pick<EngineDeps, 'db' | 'by'>, ownerId: string, what: string, workflowId: string | null, at: number): D1PreparedStatement {
+  return db.prepare('INSERT INTO audit_log (owner_id, what, workflow_id, created_at) VALUES (?, ?, ?, ?)').bind(ownerId, by === undefined ? what : `${what}, through ${by}`, workflowId, at)
 }
 
 /** The newest first. */

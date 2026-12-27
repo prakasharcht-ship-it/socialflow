@@ -76,7 +76,7 @@ export async function createConnection(deps: EngineDeps, ownerId: string, body: 
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
       )
       .bind(id, ownerId, name, connector, way, details, secrets, tried.state, tried.proven ? 1 : 0, tried.expiresAt, tried.renewAt, at, at),
-    audit(deps.db, ownerId, `added the connection “${name}”`, null, at),
+    audit(deps, ownerId, `added the connection “${name}”`, null, at),
   ])
   return { id, state: tried.state }
 }
@@ -260,7 +260,7 @@ export async function deleteConnection(deps: EngineDeps, ownerId: string, id: st
       .bind(gone, id),
     db.prepare(`UPDATE runs SET status = 'error', hold = NULL, hold_connection = NULL, message = ?, finished_at = ? WHERE hold_connection = ? AND status = 'on hold'`).bind(gone, now(), id),
     db.prepare('DELETE FROM connections WHERE id = ? AND owner_id = ?').bind(id, ownerId),
-    audit(db, ownerId, `deleted the connection “${connection.name}”`, null, now()),
+    audit(deps, ownerId, `deleted the connection “${connection.name}”`, null, now()),
   ])
   return { ok: true }
 }

@@ -242,6 +242,28 @@ export interface LogEntry {
   createdAt: number
 }
 
+/** An app outside of Lintel that may work in it for you, such as Claude. */
+export interface HelperInfo {
+  id: string
+  name: string
+  /** The web site that proved who it is. */
+  site: string
+  /** False if it may only look. */
+  mayChange: boolean
+  createdAt: number
+  usedAt: number | null
+}
+
+/** An app that asks to be let in. */
+export interface HelperWish {
+  name: string
+  site: string
+  /** Where you go after your answer. */
+  back: string
+  /** It is a program on the computer in front of you, so anybody could call themselves that. */
+  isLocal: boolean
+}
+
 export interface DeviceInfo {
   /** A fingerprint of its address, so a browser can find itself in the list. */
   id: string

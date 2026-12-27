@@ -21,6 +21,8 @@ export interface EngineDeps {
   /** Locks keys and passwords before they are saved. */
   vault: Vault
   ai: RunModel
+  /** The app that does this for the owner, such as Claude. Missing if it is the owner in person. */
+  by?: string
 }
 
 export interface StartResult {

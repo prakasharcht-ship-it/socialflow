@@ -10,6 +10,7 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 - [Branches, waits and loops](docs/PHASE-5.md), what Phase 5 adds
 - [Alerts, more apps and your limits](docs/PHASE-6.md), what Phase 6 adds
 - [Describe it in your own words](docs/PHASE-7.md), what Phase 7 adds
+- [Let Claude work in Lintel](docs/WORK-WITH-CLAUDE.md), from a chat, in your own words
 - [The check after Phase 7](docs/CHECK.md), what was found and repaired
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
 
@@ -19,7 +20,8 @@ each other, HTTP Request, Instagram, News and blogs, Google Sheets, Gmail, AI te
 Approval, Buffer, encrypted connections (API key, login, OAuth 2), automatic retries, a
 history that you can search, sign-in, alerts on phones and by email, a monthly limit,
 ready-made workflows, an editor with drafts, versions, folders, data to tap on and tests
-of one step, and drafts from a description in your own words.
+of one step, drafts from a description in your own words, and a connector for Claude, so
+that you can build and run everything from a chat.
 
 ## For whoever works on the code
 
@@ -47,6 +49,14 @@ answers with what to do: go into a branch, repeat, wait, remember, or start anot
 workflow. `connectors/paths`, `loop`, `delay`, `storage` and `another-workflow` are only
 that, so the engine does not know any of them by name either. An action that asks nobody
 outside has `local: true`. Up to ten of those are done in one piece of work.
+
+`apps/api/helpers` lets Claude in. `/mcp` speaks the Model Context Protocol, and
+`sign-in.ts` is its OAuth 2.1 server, on top of `@cloudflare/workers-oauth-provider`. Only
+apps that prove with a file on claude.ai or claude.com who they are can ask. The tools in
+`helpers/tools` do nothing of their own: they call the same functions as the screens, for
+the same owner, and take their texts about apps from the connectors. So a new connector can
+be used by Claude without any change there. A tool says with `does` whether it looks,
+changes something in Lintel, or acts outside of it.
 
 `packages/drafting` turns a description into a draft. It asks the AI two questions, which
 steps and what goes into their boxes, and then checks every part of the answer with code.

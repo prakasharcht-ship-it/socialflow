@@ -2,36 +2,17 @@ import { Hono, type Context as ContextOf } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { StepError } from '#connector-kit'
 import { connectors } from '#connectors'
-import {
-  continueRun,
-  dataForNow,
-  decide,
-  decideHeld,
-  findTrigger,
-  goOnNow,
-  getPicture,
-  keepExample,
-  listen,
-  loadChoices,
-  previewTrigger,
-  readExamples,
-  readOwnHost,
-  repeatWholeRun,
-  settleHold,
-  skipRound,
-  startRun,
-  stopRun,
-  testStep,
-  type ControlResult,
-  type EngineDeps,
-} from '#engine'
+import { decideHeld, findTrigger, getPicture, keepExample, listen, loadChoices, previewTrigger, readExamples, readOwnHost, type EngineDeps } from '#engine'
 import type { ConnectorInfo, Json, JsonObject } from '#shared'
+import { controls, readOnce, runNow, tryStep } from './acts.ts'
 import { audit, readLog } from './audit.ts'
 import { listAttention, watchClock } from './attention.ts'
 import { changeConnection, checkAccounts, createConnection, deleteConnection, finishApproval, listConnections, returnAddress, startApproval, testConnection } from './connections.ts'
 import { makeDeps } from './deps.ts'
 import { describeDraft } from './drafts.ts'
 import { createFolder, deleteFolder, listFolders, renameFolder } from './folders.ts'
+import { changeHelper, listHelpers, removeHelper } from './helpers/list.ts'
+import { allow, askAbout, DOOR, sayNo } from './helpers/sign-in.ts'
 import { getRound, getRun, listRuns } from './history.ts'
 import { addDevice, changeSettings, readSettings, readUsage, removeDevice, signOutEverywhere, testAlerts } from './settings.ts'
 import { forget, listRemembered } from './storage.ts'
@@ -115,7 +96,7 @@ api.post('/sign-in', async (c) => {
   // The engine needs to know its own address, to refuse calling itself.
   const host = deps.db.prepare(`INSERT INTO settings (key, value) VALUES ('host', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).bind(new URL(c.req.url).host)
   const device = typeof body?.['device'] === 'string' ? body['device'].trim().slice(0, 60) : ''
-  await deps.db.batch([host, audit(deps.db, OWNER, device === '' ? 'signed in' : `signed in on “${device}”`, null, deps.now())])
+  await deps.db.batch([host, audit(deps, OWNER, device === '' ? 'signed in' : `signed in on “${device}”`, null, deps.now())])
   c.header('set-cookie', await sessionCookie(OWNER, code!, Date.now()))
   return c.json({ ok: true })
 })
@@ -256,20 +237,10 @@ api.post('/workflows/:id/test', async (c) => {
   if (!workflow) return c.json(NOT_FOUND, 404)
   // What you said yes to has to be exactly what is tested.
   if (workflow.revision !== Number(body?.['revision'])) return c.json(CHANGED, 409)
-  const key = String(body?.['step'])
-  const definition = (workflow.draft ?? workflow.live)!
-  const missing = workflow.problems.filter((problem) => problem.at === key && !problem.isAround)
-  if (missing.length > 0) return refuse(c, missing.map((problem) => problem.text))
-  const yes = readOnce(body?.['yes']) ?? null
-  const work = (async () => {
-    const answer = await testStep(deps, userId, workflow.id, definition, key, yes)
-    if (yes !== null) await audit(deps.db, userId, 'tested a step for real', workflow.id, deps.now()).run()
-    return answer
-  })()
+  const work = tryStep(deps, userId, workflow, String(body?.['step']), readOnce(body?.['yes']) ?? null)
   // If the phone goes to sleep now, the test is still done to the end.
   c.executionCtx.waitUntil(work.catch(() => {}))
-  const answer = await work
-  return answer ? c.json(answer) : c.json(NOT_FOUND, 404)
+  return answerFor(c, await work)
 })
 
 // ---- What a workflow remembers
@@ -373,13 +344,8 @@ api.post('/workflows/:id/run', async (c) => {
   if (!workflow) return c.json(NOT_FOUND, 404)
   if (workflow.live === null) return refuse(c, ['Publish the workflow first.'])
   const body = (await readJson(c.req.raw)) ?? {}
-  const started = await startRun(deps, {
-    workflowId: workflow.id,
-    key: `manual:${readOnce(body['once']) ?? crypto.randomUUID()}`,
-    data: (body['data'] ?? dataForNow(deps, workflow.live.trigger) ?? { body: {} }) as Json,
-    evenIfOff: true,
-  })
-  return started ? c.json({ runId: started.runId }) : c.json(NOT_FOUND, 404)
+  const runId = await runNow(deps, workflow, (body['data'] ?? undefined) as Json | undefined, readOnce(body['once']))
+  return runId ? c.json({ runId }) : c.json(NOT_FOUND, 404)
 })
 
 // ---- Connections
@@ -407,6 +373,27 @@ api.post('/connections/:id/test', async (c) => answerFor(c, await testConnection
 api.post('/connections/:id/approve', async (c) => answerFor(c, await startApproval(c.var.deps, c.var.userId, c.req.param('id'), new URL(c.req.url).origin)))
 
 api.delete('/connections/:id', async (c) => answerFor(c, await deleteConnection(c.var.deps, c.var.userId, c.req.param('id'))))
+
+// ---- Apps that work in Lintel for you, such as Claude
+
+api.get('/helpers', async (c) => c.json({ helpers: await listHelpers(c.var.deps, c.var.userId), address: new URL(c.req.url).origin + DOOR }))
+
+/** Who asks to be let in. `search` is what stands in the address of the page after the question mark. */
+api.post('/helpers/ask', async (c) => answerFor(c, await askAbout(c.env, new URL(c.req.url).origin, (await readJson(c.req.raw))?.['search'])))
+
+api.post('/helpers/allow', async (c) => {
+  const body = await readJson(c.req.raw)
+  return answerFor(c, await allow(c.env, new URL(c.req.url).origin, c.var.userId, body?.['search'], body?.['mayChange'] === true))
+})
+
+api.post('/helpers/refuse', async (c) => answerFor(c, await sayNo(c.env, new URL(c.req.url).origin, (await readJson(c.req.raw))?.['search'])))
+
+api.patch('/helpers/:id', async (c) => {
+  const mayChange = (await readJson(c.req.raw))?.['mayChange'] === true
+  return (await changeHelper(c.var.deps, c.var.userId, c.req.param('id'), mayChange)) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)
+})
+
+api.delete('/helpers/:id', async (c) => ((await removeHelper(c.var.deps, c.var.userId, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)))
 
 // ---- Settings and usage
 
@@ -464,19 +451,6 @@ api.get('/runs/:id/round', async (c) => {
   return steps ? c.json(steps) : c.json(NOT_FOUND, 404)
 })
 
-const controls: Record<string, (deps: EngineDeps, userId: string, runId: string, body: Record<string, unknown> | null) => Promise<ControlResult>> = {
-  continue: continueRun,
-  repeat: (deps, userId, runId, body) => repeatWholeRun(deps, userId, runId, readOnce(body?.['once'])),
-  stop: stopRun,
-  'go-on-now': goOnNow,
-  skip: skipRound,
-  'send-again': (deps, userId, runId) => settleHold(deps, userId, runId, 'send again'),
-  'it-worked': (deps, userId, runId) => settleHold(deps, userId, runId, 'it worked'),
-  approve: async (deps, userId, runId, body) =>
-    typeof body?.['text'] === 'string' ? decide(deps, userId, runId, { text: body['text'] }) : { ok: false, why: 'The text did not arrive. Reload the page and try again.' },
-  refuse: (deps, userId, runId) => decide(deps, userId, runId, 'no'),
-}
-
 api.post('/runs/:id/:control', async (c) => {
   const name = c.req.param('control')
   const control = Object.hasOwn(controls, name) ? controls[name] : undefined
@@ -494,11 +468,6 @@ function refuse(c: Here, problems: string[]) {
 function answerFor(c: Here, result: object | { problems: string[] } | null) {
   if (result === null) return c.json(NOT_FOUND, 404)
   return 'problems' in result ? refuse(c, result.problems) : c.json(result)
-}
-
-/** A random word from the screen that names one tap. The same word twice is the same tap, sent again. */
-function readOnce(word: unknown): string | undefined {
-  return typeof word === 'string' && /^[\w-]{16,64}$/.test(word) ? word : undefined
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {

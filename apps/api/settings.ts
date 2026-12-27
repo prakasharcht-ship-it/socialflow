@@ -31,10 +31,10 @@ export async function readSettings(deps: EngineDeps, ownerId: string): Promise<S
 }
 
 /** Changes only what is in the request. Returns what is wrong with it, or nothing. */
-export async function changeSettings({ db, now }: EngineDeps, ownerId: string, body: Body): Promise<string[]> {
+export async function changeSettings({ db, now, by }: EngineDeps, ownerId: string, body: Body): Promise<string[]> {
   const changes: D1PreparedStatement[] = []
   const change = (column: string, value: string | number | null, what: string) =>
-    changes.push(db.prepare(`UPDATE users SET ${column} = ? WHERE id = ?`).bind(value, ownerId), audit(db, ownerId, what, null, now()))
+    changes.push(db.prepare(`UPDATE users SET ${column} = ? WHERE id = ?`).bind(value, ownerId), audit({ db, by }, ownerId, what, null, now()))
 
   if (body?.['keepDays'] !== undefined) {
     const days = Number(body['keepDays'])
@@ -72,23 +72,24 @@ export async function addDevice(deps: EngineDeps, ownerId: string, body: Body): 
     .bind(id, ownerId, name, await vault.seal(id, { ...device }), now())
     .first()
   if (saved === null) return { problems: [`Alerts can go to ${MOST_DEVICES} devices at most. Remove one first.`] }
-  await audit(db, ownerId, `sends alerts to “${name}”`, null, now()).run()
+  await audit(deps, ownerId, `sends alerts to “${name}”`, null, now()).run()
   return { id }
 }
 
-export async function removeDevice({ db, now }: EngineDeps, ownerId: string, id: string): Promise<boolean> {
+export async function removeDevice({ db, now, by }: EngineDeps, ownerId: string, id: string): Promise<boolean> {
   const gone = await db.prepare('DELETE FROM devices WHERE id = ? AND owner_id = ? RETURNING name').bind(id, ownerId).first<string>('name')
-  if (gone !== null) await audit(db, ownerId, `stopped alerts to “${gone}”`, null, now()).run()
+  if (gone !== null) await audit({ db, by }, ownerId, `stopped alerts to “${gone}”`, null, now()).run()
   return gone !== null
 }
 
 /** For a lost phone. Every device has to sign in again, and none of them gets alerts until then. */
-export async function signOutEverywhere({ db, now }: EngineDeps, ownerId: string): Promise<void> {
+export async function signOutEverywhere({ db, now, by }: EngineDeps, ownerId: string): Promise<void> {
   await db.batch([
     // One more, so that a session of this very moment is over too.
     db.prepare('UPDATE users SET sessions_from = ? WHERE id = ?').bind(now() + 1, ownerId),
     db.prepare('DELETE FROM devices WHERE owner_id = ?').bind(ownerId),
-    audit(db, ownerId, 'signed out on every device', null, now()),
+    db.prepare('DELETE FROM helpers WHERE owner_id = ?').bind(ownerId),
+    audit({ db, by }, ownerId, 'signed out on every device', null, now()),
   ])
 }
 

@@ -299,7 +299,7 @@ a.button {
   max-width: 56ch;
   text-wrap: pretty;
 }
-input:not([type='checkbox']),
+input:not([type='checkbox'], [type='radio']),
 textarea,
 select {
   width: 100%;
@@ -997,6 +997,56 @@ legend:has(+ .list-row) {
 .outcome:empty {
   display: none;
 }
+/* The settings of an app that you let in. */
+select.small {
+  width: auto;
+  font-size: 0.9375rem;
+  padding: 0.35rem 0.5rem;
+}
+
+/* ---- An app at the door */
+
+.answers {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.answers legend {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.answer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1.5px solid var(--line);
+  border-left-width: 6px;
+  cursor: pointer;
+}
+.answer + .answer {
+  border-top: 0;
+}
+.answer:has(:checked) {
+  background: var(--sheet);
+  border-left-color: var(--canary);
+}
+.answer:has(:focus-visible) {
+  outline: 3px solid var(--pencil);
+  outline-offset: 2px;
+}
+.answer input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--ink);
+}
+.answer > span {
+  display: grid;
+  gap: 0.1rem;
+}
+
 .short-form {
   display: flex;
   flex-wrap: wrap;

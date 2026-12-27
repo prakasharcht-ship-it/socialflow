@@ -3,7 +3,7 @@ import { deviceName } from '../alerts.ts'
 import { api, useTitle } from '../lib.ts'
 import { Logo, Problem } from '../parts.tsx'
 
-export function SignIn({ onDone }: { onDone: () => void }) {
+export function SignIn({ onDone, why }: { onDone: () => void; why: string }) {
   useTitle('Sign in')
   const [code, setCode] = useState('')
   const [problem, setProblem] = useState('')
@@ -27,6 +27,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     <main className="alone">
       <div className="doorway">
         <Logo />
+        {why && <p>{why}</p>}
         <form onSubmit={submit}>
           {/* Lets your browser save the code like a password. */}
           <input type="text" name="username" autoComplete="username" value="Lintel" readOnly hidden />

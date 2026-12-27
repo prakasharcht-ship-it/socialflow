@@ -164,7 +164,7 @@ export function readName(given: unknown): string {
 
 /** Published from the start, or only a draft that nothing can start yet. */
 export async function createWorkflow(
-  { db, now }: EngineDeps,
+  { db, now, by }: EngineDeps,
   ownerId: string,
   name: string,
   definition: WorkflowDefinition,
@@ -179,7 +179,7 @@ export async function createWorkflow(
       .bind(id, ownerId, name, publish ? 1 : 0, publish ? null : text, publish ? null : at, described && JSON.stringify(described), at, at),
     ...(publish ? [db.prepare('INSERT INTO workflow_versions (workflow_id, version, definition, created_at) VALUES (?, 1, ?, ?)').bind(id, text, at)] : []),
     db.prepare('INSERT INTO trigger_state (workflow_id, webhook_token) VALUES (?, ?)').bind(id, newToken()),
-    audit(db, ownerId, publish ? 'created' : 'created as a draft', id, at),
+    audit({ db, by }, ownerId, publish ? 'created' : 'created as a draft', id, at),
   ])
   return id
 }
@@ -246,7 +246,7 @@ export async function publish(deps: EngineDeps, ownerId: string, id: string, rev
   ])
   const version = results.at(-1)!.results[0]?.live_version
   if (version === undefined) return null
-  await audit(db, ownerId, `published version ${version}`, id, at).run()
+  await audit(deps, ownerId, `published version ${version}`, id, at).run()
   return { version }
 }
 
@@ -390,21 +390,21 @@ export async function getWorkflow(deps: EngineDeps, ownerId: string, id: string,
 /** Throws a StepError if a timed check can not look, and then it stays off. */
 export async function switchWorkflow(deps: EngineDeps, ownerId: string, id: string, on: boolean): Promise<boolean> {
   const done = await (on ? switchOn : switchOff)(deps, ownerId, id)
-  if (done) await audit(deps.db, ownerId, on ? 'switched on' : 'switched off', id, deps.now()).run()
+  if (done) await audit(deps, ownerId, on ? 'switched on' : 'switched off', id, deps.now()).run()
   return done
 }
 
-export async function newWebhookAddress({ db, now }: EngineDeps, ownerId: string, id: string): Promise<boolean> {
+export async function newWebhookAddress({ db, now, by }: EngineDeps, ownerId: string, id: string): Promise<boolean> {
   const changed = await db
     .prepare('UPDATE trigger_state SET webhook_token = ? WHERE workflow_id = (SELECT id FROM workflows WHERE id = ? AND owner_id = ?) RETURNING workflow_id')
     .bind(newToken(), id, ownerId)
     .first()
-  if (changed !== null) await audit(db, ownerId, 'made a new webhook address', id, now()).run()
+  if (changed !== null) await audit({ db, by }, ownerId, 'made a new webhook address', id, now()).run()
   return changed !== null
 }
 
 /** Also deletes its versions, runs and history. Refuses while another workflow uses it as a step. */
-export async function deleteWorkflow({ db, now }: EngineDeps, ownerId: string, id: string): Promise<boolean | { problems: string[] }> {
+export async function deleteWorkflow({ db, now, by }: EngineDeps, ownerId: string, id: string): Promise<boolean | { problems: string[] }> {
   const { results } = await db
     .prepare(
       `SELECT w.name FROM workflows w JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
@@ -414,7 +414,7 @@ export async function deleteWorkflow({ db, now }: EngineDeps, ownerId: string, i
     .all<{ name: string }>()
   if (results.length > 0) return { problems: [`Still used as a step in ${results.map(({ name }) => `“${name}”`).join(', ')}. Take it out there first.`] }
   const gone = await db.prepare('DELETE FROM workflows WHERE id = ? AND owner_id = ? RETURNING name').bind(id, ownerId).first<string>('name')
-  if (gone !== null) await audit(db, ownerId, `deleted the workflow “${gone}”`, null, now()).run()
+  if (gone !== null) await audit({ db, by }, ownerId, `deleted the workflow “${gone}”`, null, now()).run()
   return gone !== null
 }
 

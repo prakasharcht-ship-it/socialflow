@@ -55,14 +55,14 @@ describe('The list of changes', () => {
   it('shows the newest first with the name of the workflow, only your own, and for a year', async () => {
     const id = await world.workflow([http('step1')])
     await env.DB.prepare(`INSERT OR IGNORE INTO users (id, name, created_at) VALUES ('other', 'Other', 0)`).run()
-    await audit(env.DB, 'other', 'did something', id, world.time).run()
+    await audit(world.deps, 'other', 'did something', id, world.time).run()
     expect(await readLog(env.DB, 'owner')).toMatchObject([{ what: 'switched on', workflow: 'Test' }, { what: 'created', workflow: 'Test' }])
     world.time += MINUTE
     await deleteWorkflow(world.deps, 'owner', id)
     expect(await readLog(env.DB, 'owner')).toMatchObject([{ what: 'deleted the workflow “Test”', workflow: null }, { workflow: 'A deleted workflow' }, {}])
 
     world.time = Date.parse('2028-01-20T04:07:00Z')
-    await audit(env.DB, 'owner', 'signed in', null, world.time).run()
+    await audit(world.deps, 'owner', 'signed in', null, world.time).run()
     await world.tick()
     expect((await readLog(env.DB, 'owner')).map((entry) => entry.what)).toEqual(['signed in'])
     await env.DB.batch([env.DB.prepare(`DELETE FROM audit_log WHERE owner_id = 'other'`), env.DB.prepare(`DELETE FROM users WHERE id = 'other'`)])

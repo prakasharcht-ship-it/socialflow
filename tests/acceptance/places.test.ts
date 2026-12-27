@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EACH, OTHERWISE, type Branch, type StepDefinition } from '#shared'
-import { copyOf, linesFor, linesOf, lostIn, moveTo, partOf, putAt, readPart, siblings, tidy, without } from '../../apps/web/src/editor/places.ts'
+import { copyOf, linesFor, linesOf, lostIn, moveTo, partOf, putAt, readPart, siblings, tidy, without, withoutAsking } from '../../apps/web/src/editor/places.ts'
 
 const branches = (step: StepDefinition): Branch[] =>
   step.connector === 'loop'
@@ -82,5 +82,16 @@ describe('Where a step goes in the editor', () => {
     expect(linesOf(STEPS, branches).map(({ mark, name }) => `${mark ?? '-'} ${name}`)).toEqual(['- The main line', '2 If “A”', '2 If “B”', '2 Otherwise', '4 For each item'])
     expect(keys(siblings(STEPS, STEPS[2]!))).toBe('step3 step4')
     expect(keys(siblings(STEPS, STEPS[0]!))).toBe('step1 step2 step7')
+  })
+})
+
+describe('Deleting a step that asks you', () => {
+  it('lets the next steps have what it would have shown', () => {
+    const ask = step('step2', 'approval', { text: 'New: {{step1.text}}\n“{{trigger.title}}”', pictures: '{{trigger.pictures}}' })
+    const steps = [step('step1'), ask, step('step3', 'buffer', { text: '{{step2.text}} #new', pictures: '{{ step2.pictures }}', cells: { Text: '{{step2.text}}' } }), step('step4', 'gmail', { text: '{{step2.approved}} {{step22.text}}' })]
+    const left = withoutAsking(steps, ask, { text: 'text', pictures: 'pictures', most: 'most' })
+    expect(keys(left)).toBe('step1 step3 step4')
+    expect(left[1]!.input).toEqual({ text: 'New: {{step1.text}}\n“{{trigger.title}}” #new', pictures: '{{trigger.pictures}}', cells: { Text: 'New: {{step1.text}}\n“{{trigger.title}}”' } })
+    expect(left[2]!.input).toEqual({ text: '{{step2.approved}} {{step22.text}}' })
   })
 })

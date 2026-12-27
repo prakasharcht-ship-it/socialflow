@@ -35,6 +35,7 @@ export default defineConnector({
         published: '2026-12-26T10:00:00.000Z',
         from: 'Example Magazine',
       },
+      tells: ['title', 'link', 'text'],
       look: async (input, request) => {
         const address = text(input, 'url').trim()
         const first = await get(request, address)

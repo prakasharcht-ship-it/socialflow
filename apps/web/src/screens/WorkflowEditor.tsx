@@ -4,9 +4,10 @@ import { useAccounts, type Accounts } from '../ConnectionForm.tsx'
 import { Chooser } from '../editor/Chooser.tsx'
 import { withNames, type Source } from '../editor/data.tsx'
 import { Drawing, type Bay } from '../editor/Drawing.tsx'
+import { FromYourWords, LeftOut } from '../editor/FromYourWords.tsx'
 import { Head, Held } from '../editor/Head.tsx'
 import { LastRuns, RunNow, Settings, Versions } from '../editor/Panels.tsx'
-import { copyOf, lineName, linesFor, lostIn, moveTo, partOf, putAt, readPart, siblings, tidy, without, type BranchesOf } from '../editor/places.ts'
+import { copyOf, lineName, linesFor, lostIn, moveTo, partOf, putAt, readPart, siblings, tidy, without, withoutAsking, type BranchesOf } from '../editor/places.ts'
 import { Sheet } from '../editor/Sheet.tsx'
 import { StartExample, StartSettings } from '../editor/StartPart.tsx'
 import { StepSettings, TryStep, type ActionInfo } from '../editor/StepPart.tsx'
@@ -337,7 +338,7 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
             className="small danger"
             onClick={() => {
               const before = steps
-              setSteps(without(steps, step.key))
+              setSteps(action?.asks ? withoutAsking(steps, step, action.asks) : without(steps, step.key))
               close()
               const what = `Step ${numberOf(step)}, ${connector?.name ?? step.connector},`
               setNotice({
@@ -391,6 +392,7 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
             </div>
           </div>
         )}
+        {workflow.described && <LeftOut list={workflow.described.leftOut} />}
         {workflow.status.held > 0 && <Held count={workflow.status.held} busy={busy} onAnswer={(start) => act(async () => void (await post('held', { start })))} />}
         {problems.length > 0 && <Problems list={problems.map((text) => withNames(text, everything))} />}
         {notice && (
@@ -410,6 +412,9 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
       ) : (
         <div className="wide-part stack">
           <p className="help">Tap a part to see or change what it does.</p>
+          {workflow.described && (
+            <FromYourWords described={workflow.described} bays={bays} onOpen={show} onHide={() => act(async () => void (await api('DELETE', `/workflows/${workflow.id}/described`)))} />
+          )}
           <LastRuns workflowId={workflow.id} />
         </div>
       )}

@@ -10,6 +10,7 @@ import {
   USUAL_EVERY,
   within,
   type CallableWorkflow,
+  type Described,
   type Flaw,
   type Inside,
   type JsonObject,
@@ -162,14 +163,20 @@ export function readName(given: unknown): string {
 }
 
 /** Published from the start, or only a draft that nothing can start yet. */
-export async function createWorkflow({ db, now }: EngineDeps, ownerId: string, name: string, definition: WorkflowDefinition, { publish }: { publish: boolean }): Promise<string> {
+export async function createWorkflow(
+  { db, now }: EngineDeps,
+  ownerId: string,
+  name: string,
+  definition: WorkflowDefinition,
+  { publish, described = null }: { publish: boolean; described?: Described | null },
+): Promise<string> {
   const id = crypto.randomUUID()
   const at = now()
   const text = JSON.stringify(definition)
   await db.batch([
     db
-      .prepare('INSERT INTO workflows (id, owner_id, name, live_version, draft, draft_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(id, ownerId, name, publish ? 1 : 0, publish ? null : text, publish ? null : at, at, at),
+      .prepare('INSERT INTO workflows (id, owner_id, name, live_version, draft, draft_at, described, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, ownerId, name, publish ? 1 : 0, publish ? null : text, publish ? null : at, described && JSON.stringify(described), at, at),
     ...(publish ? [db.prepare('INSERT INTO workflow_versions (workflow_id, version, definition, created_at) VALUES (?, 1, ?, ?)').bind(id, text, at)] : []),
     db.prepare('INSERT INTO trigger_state (workflow_id, webhook_token) VALUES (?, ?)').bind(id, newToken()),
     audit(db, ownerId, publish ? 'created' : 'created as a draft', id, at),
@@ -234,7 +241,7 @@ export async function publish(deps: EngineDeps, ownerId: string, id: string, rev
       .bind(id, ownerId, revision, JSON.stringify(definition.steps.map((step) => step.key))),
     db.prepare(`INSERT INTO workflow_versions (workflow_id, version, definition, created_at) SELECT id, live_version + 1, draft, ? FROM workflows WHERE ${same}`).bind(at, id, ownerId, revision),
     db
-      .prepare(`UPDATE workflows SET live_version = live_version + 1, revision = revision + 1, draft = NULL, draft_at = NULL, updated_at = ?, judged_from = ? WHERE ${same} RETURNING live_version`)
+      .prepare(`UPDATE workflows SET live_version = live_version + 1, revision = revision + 1, draft = NULL, draft_at = NULL, described = NULL, updated_at = ?, judged_from = ? WHERE ${same} RETURNING live_version`)
       .bind(at, at, id, ownerId, revision),
   ])
   const version = results.at(-1)!.results[0]?.live_version
@@ -277,6 +284,11 @@ export async function describeWorkflow({ db }: EngineDeps, ownerId: string, id: 
     .bind(name ?? null, folderId === undefined ? 0 : 1, folderId ?? null, ownerId, id)
     .first()
   return changed !== null
+}
+
+/** You have read what became of your description. */
+export async function hideDescribed({ db }: EngineDeps, ownerId: string, id: string): Promise<boolean> {
+  return (await db.prepare('UPDATE workflows SET described = NULL WHERE id = ? AND owner_id = ? RETURNING id').bind(id, ownerId).first()) !== null
 }
 
 /** Which connectors a workflow uses, without sending every setting along. */
@@ -327,7 +339,7 @@ export async function listWorkflows({ db }: EngineDeps, ownerId: string): Promis
 export async function getWorkflow(deps: EngineDeps, ownerId: string, id: string, origin: string): Promise<WorkflowDetail | null> {
   const row = await deps.db
     .prepare(
-      `SELECT w.id, w.name, w.folder_id, w.is_on, w.live_version, w.revision, w.draft, w.switched_off, v.definition, t.webhook_token, t.next_at, t.checked_at, t.looking_since, t.found, t.problem,
+      `SELECT w.id, w.name, w.folder_id, w.is_on, w.live_version, w.revision, w.draft, w.switched_off, w.described, v.definition, t.webhook_token, t.next_at, t.checked_at, t.looking_since, t.found, t.problem,
          (SELECT COUNT(*) FROM runs r WHERE r.workflow_id = w.id AND r.hold = 'many') AS held
        FROM workflows w
        LEFT JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
@@ -344,6 +356,7 @@ export async function getWorkflow(deps: EngineDeps, ownerId: string, id: string,
       revision: number
       draft: string | null
       switched_off: string | null
+      described: string | null
       definition: string | null
       webhook_token: string
       next_at: number | null
@@ -368,6 +381,7 @@ export async function getWorkflow(deps: EngineDeps, ownerId: string, id: string,
     revision: row.revision,
     problems: await checkDefinition(deps, ownerId, id, (draft ?? live)!),
     switchedOff: row.switched_off,
+    described: row.described === null ? null : (JSON.parse(row.described) as Described),
     webhookUrl: `${origin}/hooks/${row.webhook_token}`,
     status: { nextAt: row.next_at, checkedAt: row.checked_at, found: row.found, problem: cutOff ? CUT_OFF : row.problem, held: row.held },
   }

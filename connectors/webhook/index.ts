@@ -13,6 +13,7 @@ export default defineConnector({
       kind: 'webhook',
       fields: [],
       sample: { method: 'POST', query: {}, body: { name: 'Asha', amount: 1200 } },
+      tells: ['body'],
     },
   },
   actions: {},

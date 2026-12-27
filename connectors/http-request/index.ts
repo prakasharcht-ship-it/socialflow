@@ -24,6 +24,7 @@ export default defineConnector({
   icon: '⇄',
   version: '1.1.0',
   description: 'Sends a request to any web address. Use it for an app that has no connector yet.',
+  onlyIfSaid: /https?:|\bapi\b|\bhttp\b|\brequest\b/i,
   facts: {
     cost: 'Free in Lintel. The other app may ask for money.',
     approval: 'What the other app asks for, such as an API key.',
@@ -96,6 +97,7 @@ export default defineConnector({
         },
         headersField,
       ],
+      tells: ['body'],
       sample: { status: 200, body: { id: 123, message: 'Saved' } },
       repeat: (input) =>
         ['POST', 'PATCH'].includes(text(input, 'method')) && text(input, 'again') !== 'send' ? 'ask' : 'safe',

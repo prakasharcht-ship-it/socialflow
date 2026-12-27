@@ -9,15 +9,16 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 - [Build your own workflows](docs/PHASE-4.md), what Phase 4 adds
 - [Branches, waits and loops](docs/PHASE-5.md), what Phase 5 adds
 - [Alerts, more apps and your limits](docs/PHASE-6.md), what Phase 6 adds
+- [Describe it in your own words](docs/PHASE-7.md), what Phase 7 adds
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
 
-Phases 1 to 6 of 7 are built: Run now, Webhook, Schedule, timed checks that never
+All 7 phases are built: Run now, Webhook, Schedule, timed checks that never
 handle an item twice, Filter, Paths, Loop, Delay, Formatter, Storage, workflows that use
 each other, HTTP Request, Instagram, News and blogs, Google Sheets, Gmail, AI text,
 Approval, Buffer, encrypted connections (API key, login, OAuth 2), automatic retries, a
 history that you can search, sign-in, alerts on phones and by email, a monthly limit,
-ready-made workflows, and an editor with drafts, versions, folders, data to tap on and
-tests of one step.
+ready-made workflows, an editor with drafts, versions, folders, data to tap on and tests
+of one step, and drafts from a description in your own words.
 
 ## For whoever works on the code
 
@@ -45,3 +46,10 @@ answers with what to do: go into a branch, repeat, wait, remember, or start anot
 workflow. `connectors/paths`, `loop`, `delay`, `storage` and `another-workflow` are only
 that, so the engine does not know any of them by name either. An action that asks nobody
 outside has `local: true`. Up to ten of those are done in one piece of work.
+
+`packages/drafting` turns a description into a draft. It asks the AI two questions, which
+steps and what goes into their boxes, and then checks every part of the answer with code.
+The AI chooses from what the connectors say about themselves, so a new app is offered
+without any change there. An action whose result other people see says with `shows` what
+that is, and then every draft asks for an OK before it. A start says with `tells` which of its
+data say what is new, so that an AI step never gets nothing to write about.

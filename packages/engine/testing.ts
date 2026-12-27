@@ -125,7 +125,7 @@ async function readSampleResults(deps: EngineDeps, workflowId: string, steps: St
 }
 
 /** Goes through the example list, to see what the first round would get. */
-async function firstRound(deps: EngineDeps, action: Action, step: StepDefinition, known: Record<string, Example>): Promise<Example> {
+export async function firstRound(deps: EngineDeps, action: Action, step: StepDefinition, known: Record<string, Example>): Promise<Example> {
   const { input } = fill(action.fields, step.input, dataOf(known))
   try {
     const result = await action.run(input, {

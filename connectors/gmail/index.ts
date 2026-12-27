@@ -17,6 +17,7 @@ export default defineConnector({
   icon: '✉',
   version: '1.0.0',
   description: 'Sends emails from your own Gmail address. It can not read your mail.',
+  reaches: ['Gmail', 'email'],
   facts: {
     cost: 'Free.',
     approval: 'A free Google Cloud project that only you can use. Google does not have to check it.',
@@ -51,10 +52,18 @@ export default defineConnector({
         { key: 'subject', label: 'Subject', type: 'text', required: true },
         { key: 'text', label: 'Text', type: 'longText', required: true },
       ],
+      choices: {
+        to: async (_input, request) => {
+          const me = await readOwnAddress(request)
+          return [{ value: me, label: me }]
+        },
+      },
       sample: { id: '18c0a1b2c3d4e5f6', from: 'you@example.com', to: ['name@example.com'], subject: 'A new post is online' },
       // Lintel may not read your mail, so it can not look whether an email went out.
       repeat: () => 'ask',
       really: (input) => `This really sends an email to ${readAddresses(input['to'] ?? null).join(', ')}.`,
+      // An address that you typed is your own choice. One from inserted data can be anyone's.
+      shows: (input) => (hasData(input['to']) ? { text: 'text' } : null),
       problems: (input) => (hasData(input['to']) || text(input, 'to').trim() === '' ? [] : checkAddresses(readAddresses(input['to'] ?? null))),
       run: async (input, { request }) => {
         const to = readAddresses(input['to'] ?? null)

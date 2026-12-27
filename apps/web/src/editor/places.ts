@@ -1,4 +1,4 @@
-import { arrange, EACH, groupsAround, OTHERWISE, sameGroup, within, type Branch, type Inside, type JsonObject, type StepDefinition } from '#shared'
+import { arrange, EACH, groupsAround, OTHERWISE, sameGroup, within, type Asks, type Branch, type Inside, type JsonObject, type StepDefinition } from '#shared'
 
 /** Where a step can go: before another one, or at the end of the main line, a branch or a loop. */
 export interface Place {
@@ -42,6 +42,16 @@ export function putAt(steps: StepDefinition[], { inside, before }: Place, added:
 export function without(steps: StepDefinition[], key: string): StepDefinition[] {
   const gone = new Set([key, ...within(steps, key).map((step) => step.key)])
   return steps.filter((step) => !gone.has(step.key))
+}
+
+/** Without a step that asks you. What it would have shown then goes on by itself, so the steps after it still get their text. */
+export function withoutAsking(steps: StepDefinition[], { key, input }: StepDefinition, { text, pictures }: Asks): StepDefinition[] {
+  const shown = (box: string) => JSON.stringify(input[box] ?? '').replace(/^"|"$/g, '')
+  return without(steps, key).map((step) => {
+    let words = JSON.stringify(step.input)
+    for (const box of [text, pictures]) words = words.replace(new RegExp(`\\{\\{\\s*${key}\\.${box}\\s*\\}\\}`, 'g'), () => shown(box))
+    return { ...step, input: JSON.parse(words) as JsonObject }
+  })
 }
 
 export function moveTo(steps: StepDefinition[], key: string, place: Place, branches: BranchesOf): StepDefinition[] {

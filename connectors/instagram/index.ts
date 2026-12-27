@@ -30,6 +30,8 @@ const sample = {
   videosLeftOut: 0,
 }
 
+const FADES = { part: 'pictures', again: 'getPost', from: { post: 'id' } }
+
 export default defineConnector({
   key: 'instagram',
   name: 'Instagram',
@@ -86,6 +88,8 @@ export default defineConnector({
       connection: 'required',
       fields: [],
       sample,
+      tells: ['caption'],
+      fades: FADES,
       look: async (_input, request) => {
         const answer = await read(request, `${API}/me/media?${new URLSearchParams({ fields: POST_FIELDS, limit: String(NEWEST) })}`)
         const list = Array.isArray(answer['data']) ? (answer['data'] as JsonObject[]) : []
@@ -104,6 +108,7 @@ export default defineConnector({
       connection: 'required',
       fields: [{ key: 'post', label: 'ID of the post', type: 'text', required: true, default: '{{trigger.id}}' }],
       sample,
+      fades: FADES,
       repeat: () => 'safe',
       really: () => null,
       run: async (input, { request }) => {

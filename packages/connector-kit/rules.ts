@@ -37,7 +37,7 @@ export function ruleFields(when: string): Field[] {
       required: true,
       help: 'Capital and small letters count as the same. Of a list, such as pictures, you can compare how many there are.',
       fields: [
-        { key: 'value', label: 'This', type: 'text', mayTurnOutEmpty: true, placeholder: 'Pick data from an earlier step' },
+        { key: 'value', label: 'This', type: 'text', mayTurnOutEmpty: true, needsData: true, placeholder: 'Pick data from an earlier step' },
         {
           key: 'test',
           label: 'Test',

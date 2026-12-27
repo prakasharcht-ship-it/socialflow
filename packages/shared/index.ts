@@ -83,6 +83,8 @@ export interface Field {
   required?: boolean
   /** The box has to be filled in, but in a run the data in it may turn out to be empty. A single space counts as filled in. */
   mayTurnOutEmpty?: boolean
+  /** Words alone make no sense here, only inserted data. */
+  needsData?: true
   help?: string
   placeholder?: string
   default?: Json
@@ -143,6 +145,14 @@ export interface Gives {
   example?: string
 }
 
+/** For the action that asks you: its boxes for what it shows you. What you approve comes out under the same names. */
+export interface Asks {
+  text: string
+  pictures: string
+  /** The box with the most characters. */
+  most: string
+}
+
 /** What the screens may know about a connector. Never any code or secrets. */
 export interface ConnectorInfo {
   key: string
@@ -150,7 +160,7 @@ export interface ConnectorInfo {
   icon: string
   description: string
   triggers: { key: string; name: string; description: string; kind: TriggerKind; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null }[]
-  actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null; holds: Holds | null }[]
+  actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null; holds: Holds | null; asks: Asks | null }[]
   signIns: { key: string; name: string; description: string; fields: Field[]; how: string[]; needsApproval: boolean }[]
   /** For an app outside of Lintel. */
   facts: { cost: string; approval: string; limits: string } | null
@@ -279,6 +289,7 @@ export interface WorkflowDetail {
   problems: Flaw[]
   /** Why Lintel switched it off by itself, until you have dealt with it. */
   switchedOff: string | null
+  described: Described | null
   webhookUrl: string
   status: TriggerStatus
 }
@@ -290,6 +301,21 @@ export interface Flaw {
   text: string
   /** The step works by itself. Something is missing around it, so it can be tested already. */
   isAround?: boolean
+}
+
+/** What became of a description in your own words. It stays with the draft until you hide it or publish. */
+export interface Described {
+  wish: string
+  /** What Lintel can not do. */
+  leftOut: string[]
+  notes: Note[]
+}
+
+/** Something to look at in a draft that was made from a description. */
+export interface Note {
+  /** The key of the step, "trigger" for what starts it, or null for all of it. */
+  at: string | null
+  text: string
 }
 
 export interface VersionInfo {
@@ -430,6 +456,18 @@ export function isShown(field: Field, list: Field[], values: JsonObject): boolea
   const other = list.find((f) => f.key === field.showIf!.field)
   if (!other || !isShown(other, list, values)) return false
   return field.showIf.is.includes(String(values[other.key] ?? other.default ?? ''))
+}
+
+/** The values that new boxes start with. */
+export function startValues(fields: Field[], timeZone: string): JsonObject {
+  const values: JsonObject = {}
+  for (const field of fields) {
+    if (field.default !== undefined) values[field.key] = field.default
+    else if (field.type === 'id') values[field.key] = crypto.randomUUID().slice(0, 8)
+    else if (field.type === 'timeZone') values[field.key] = timeZone
+    else if (field.type === 'list' && field.required) values[field.key] = [startValues(field.fields ?? [], timeZone)]
+  }
+  return values
 }
 
 /** What a step would give, before it ever ran. */

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ConnectionInfo, ConnectorInfo, WorkflowDefinition } from '#shared'
 import { useAccounts } from '../ConnectionForm.tsx'
+import { Describe } from '../Describe.tsx'
 import { appsOf } from '../editor/Panels.tsx'
 import { api, go, reasons, useConnectors } from '../lib.ts'
 import { Link, Loading, Problems, SmallBeam } from '../parts.tsx'
@@ -18,7 +19,7 @@ export function NewWorkflow() {
   )
 }
 
-/** An empty workflow, or one of the ready-made ones. */
+/** In your own words, from a ready-made one, or from nothing. */
 export function Beginnings() {
   const connectors = useConnectors()
   const accounts = useAccounts()
@@ -46,9 +47,7 @@ export function Beginnings() {
   return (
     <>
       {problems.length > 0 && <Problems list={problems} />}
-      <button className="main" disabled={busy} onClick={begin('New workflow', EMPTY)}>
-        Start with an empty one
-      </button>
+      <Describe onBusy={setBusy} />
       <div className="question-about">
         <h2>Or take a ready-made one</h2>
         <p className="help">It opens as a draft. You fill in your own details, look at every step, and publish it when it is right.</p>
@@ -63,6 +62,12 @@ export function Beginnings() {
             </button>
           </li>
         ))}
+        <li>
+          <button className="template" disabled={busy} onClick={begin('New workflow', EMPTY)}>
+            <b>An empty workflow</b>
+            <span className="help">You choose what starts it, and every step.</span>
+          </button>
+        </li>
       </ul>
     </>
   )

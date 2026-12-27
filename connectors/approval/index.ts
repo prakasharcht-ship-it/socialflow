@@ -24,6 +24,7 @@ export default defineConnector({
       local: true,
       repeat: () => 'safe',
       really: () => null,
+      asks: { text: 'text', pictures: 'pictures', most: 'most' },
       problems: (input) => {
         const most = input['most']
         if (most === undefined || most === null || most === '' || /\{\{/.test(String(most))) return []

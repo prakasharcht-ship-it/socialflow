@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { isShown, type CallableWorkflow, type Choice, type Field, type Json, type JsonObject } from '#shared'
+import { isShown, startValues as startValuesIn, type CallableWorkflow, type Choice, type Field, type Json, type JsonObject } from '#shared'
 import { useData } from './editor/data.tsx'
 import { TokenBox } from './editor/TokenBox.tsx'
 import { api, useLoad } from './lib.ts'
@@ -401,14 +401,5 @@ function TimeZones({ id, value, onChange }: { id: string; value: string; onChang
   )
 }
 
-/** The values a new step starts with. */
-export function startValues(fields: Field[]): JsonObject {
-  const values: JsonObject = {}
-  for (const field of fields) {
-    if (field.default !== undefined) values[field.key] = field.default
-    else if (field.type === 'id') values[field.key] = crypto.randomUUID().slice(0, 8)
-    else if (field.type === 'timeZone') values[field.key] = ownTimeZone()
-    else if (field.type === 'list' && field.required) values[field.key] = [startValues(field.fields ?? [])]
-  }
-  return values
-}
+/** The values that new boxes start with. */
+export const startValues = (fields: Field[]): JsonObject => startValuesIn(fields, ownTimeZone())

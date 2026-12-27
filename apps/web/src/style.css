@@ -1264,6 +1264,90 @@ main > .choices {
 .choice > .icon {
   grid-row: 1;
 }
+/* Your own words stand under an empty beam. Lintel puts the steps there. */
+.describe {
+  width: 100%;
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+.frame {
+  width: 100%;
+  padding: 0 5px;
+  border-top: 9px solid var(--ink);
+  background: linear-gradient(var(--ink) 0 0) left / 5px 100% no-repeat, linear-gradient(var(--ink) 0 0) right / 5px 100% no-repeat;
+}
+.frame textarea {
+  display: block;
+  border: 0;
+  border-bottom: 1.5px solid var(--graphite);
+  border-radius: 0;
+  padding: 0.875rem 1rem;
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+.frame.busy {
+  border-top: 0;
+}
+.frame.busy::before {
+  content: '';
+  display: block;
+  height: 9px;
+  margin: 0 -5px;
+  background: linear-gradient(90deg, var(--ink) 35%, var(--canary) 50%, var(--ink) 65%) 0 0 / 300% 100%;
+  animation: travel 1.4s linear infinite;
+}
+.frame.busy textarea {
+  color: var(--graphite);
+}
+.examples {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+.examples button {
+  padding: 0.5rem 0;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  font-weight: 400;
+  color: var(--pencil);
+}
+/* Your words, next to what to look at in the draft. */
+.from-words {
+  display: grid;
+  gap: 1.75rem 3rem;
+  padding: 1.25rem 0 0.75rem;
+  border-top: 1.5px solid var(--ink);
+}
+.from-words > div {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  align-content: start;
+}
+.from-words blockquote {
+  margin: 0;
+  max-width: 62ch;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.from-words ul {
+  display: grid;
+  gap: 0.875rem;
+}
+.from-words li {
+  overflow-wrap: anywhere;
+}
+.from-words li button {
+  padding-block: 0.25rem;
+}
+.left-out {
+  align-items: baseline;
+}
+.left-out li {
+  overflow-wrap: anywhere;
+}
 /* Ready-made workflows, each with a drawing of what it is made of. */
 .templates {
   width: 100%;
@@ -1791,6 +1875,9 @@ h4 {
 }
 
 @media (min-width: 52rem) {
+  .from-words {
+    grid-template-columns: 1fr 1fr;
+  }
   .rows .row:has(.small-beam) {
     flex-wrap: nowrap;
     justify-content: space-between;
@@ -1800,6 +1887,9 @@ h4 {
     grid-template-columns: minmax(0, 1fr) min(38rem, 52%);
     grid-template-rows: auto 1fr;
     gap: 0.25rem 2rem;
+  }
+  .template:not(:has(.small-beam)) {
+    grid-template-columns: 1fr;
   }
   .template .small-beam {
     grid-area: 1 / 2 / 3;
@@ -1983,7 +2073,8 @@ h4 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  ::before {
     animation: none !important;
     transition: none !important;
   }

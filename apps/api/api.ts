@@ -30,6 +30,7 @@ import { audit } from './audit.ts'
 import { listAttention } from './attention.ts'
 import { changeConnection, checkAccounts, createConnection, deleteConnection, finishApproval, listConnections, returnAddress, startApproval, testConnection } from './connections.ts'
 import { makeDeps } from './deps.ts'
+import { describeDraft } from './drafts.ts'
 import { createFolder, deleteFolder, listFolders, renameFolder } from './folders.ts'
 import { getRound, getRun, listRuns } from './history.ts'
 import { addDevice, changeSettings, readSettings, readUsage, removeDevice, testAlerts } from './settings.ts'
@@ -43,6 +44,7 @@ import {
   describeWorkflow,
   dropDraft,
   getWorkflow,
+  hideDescribed,
   inWords,
   listCallable,
   listVersions,
@@ -140,7 +142,7 @@ api.get('/connectors', (c) => {
     icon,
     description,
     triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, connection: t.connection ?? null, fields: t.fields, sample: t.sample, gives: t.gives ?? null })),
-    actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, connection: a.connection ?? null, fields: a.fields, sample: a.sample, gives: a.gives ?? null, holds: a.holds ?? null })),
+    actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, connection: a.connection ?? null, fields: a.fields, sample: a.sample, gives: a.gives ?? null, holds: a.holds ?? null, asks: a.asks ?? null })),
     signIns: Object.entries(signIns).map(([k, s]) => ({ key: k, name: s.name, description: s.description, fields: s.fields, how: s.how ?? [], needsApproval: s.approval !== undefined })),
   }))
   return c.json(list)
@@ -163,6 +165,11 @@ api.post('/workflows', async (c) => {
   if (problems.length > 0) return refuse(c, problems)
   return c.json({ id: await createWorkflow(deps, userId, name, definition, { publish }) }, 201)
 })
+
+/** The same, from a description in your own words. It is always a draft. */
+api.post('/drafts', async (c) => answerFor(c, await describeDraft(c.var.deps, c.var.userId, await readJson(c.req.raw))))
+
+api.delete('/workflows/:id/described', async (c) => ((await hideDescribed(c.var.deps, c.var.userId, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)))
 
 api.get('/workflows/:id', async (c) => {
   const workflow = await getWorkflow(c.var.deps, c.var.userId, c.req.param('id'), new URL(c.req.url).origin)

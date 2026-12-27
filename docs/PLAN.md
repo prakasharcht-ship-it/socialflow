@@ -1,8 +1,8 @@
 # Lintel: the plan
 
-Status: **approved. Phases 1 to 6 are built**, see [set it up](PHASE-1.md), and what
-Phase [2](PHASE-2.md), [3](PHASE-3.md), [4](PHASE-4.md), [5](PHASE-5.md) and
-[6](PHASE-6.md) add.
+Status: **approved. All 7 phases are built**, see [set it up](PHASE-1.md), and what
+Phase [2](PHASE-2.md), [3](PHASE-3.md), [4](PHASE-4.md), [5](PHASE-5.md),
+[6](PHASE-6.md) and [7](PHASE-7.md) add.
 Limits and prices were read from the official pages on 26 December 2026.
 
 Lintel is a personal automation tool: "when this happens in app A, do these
@@ -227,8 +227,7 @@ its setup asks for payment details (it does not charge them), so it is optional.
 - **Reels and videos.** Images and image carousels first.
 - **Instant Instagram trigger.** Meta's webhook examples cover comments, mentions and
   messages, not your own new posts. A timed check every 15 minutes is used instead.
-- **More than one user**, code steps, and building a workflow from a
-  description. They come later or when needed.
+- **More than one user**, and code steps. They come later or when needed.
 
 ## 10. Phases
 

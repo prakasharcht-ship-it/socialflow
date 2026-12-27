@@ -27,6 +27,7 @@ export default defineConnector({
   icon: '▦',
   version: '1.0.0',
   description: 'Adds rows to a spreadsheet, or starts when a new row appears.',
+  reaches: ['spreadsheet', 'sheet'],
   facts: {
     cost: 'Free.',
     approval: 'A free Google Cloud project that only you can use. Google does not have to check it.',
@@ -72,6 +73,7 @@ export default defineConnector({
       },
       problems: checkLink,
       sample: { row: 2, cells: { Date: '2026-12-26', Text: 'The new library opens its doors.' }, link: 'https://docs.google.com/spreadsheets/d/EXAMPLE/edit#gid=0&range=2:2' },
+      tells: ['cells'],
       look: async (input, request) => {
         const place = readPlace(input)
         const column = pick(await readColumns(request, place), text(input, 'mark'))

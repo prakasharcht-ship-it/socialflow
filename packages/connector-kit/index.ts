@@ -1,4 +1,4 @@
-import type { Choice, Field, Gives, Holds, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
+import type { Asks, Choice, Field, Gives, Holds, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
 
 /**
  * Why a step failed. The engine decides what to do from this alone:
@@ -91,7 +91,11 @@ export interface OutboundResponse {
   cutShort: boolean
 }
 
-/** Reads the choices of dropdowns marked "live" from the account. By the key of the box. */
+/**
+ * Reads the choices of dropdowns marked "live" from the account. By the key of the
+ * box. For another box, it gives what a drafted workflow puts in if the
+ * description does not say it, such as the person's own address.
+ */
 export type LoadChoices = Record<string, (input: JsonObject, request: Request) => Promise<Choice[]>>
 
 interface AnyTrigger {
@@ -107,6 +111,28 @@ interface AnyTrigger {
   problems?: (input: JsonObject) => string[]
   /** Removes anything secret, so that a draft never contains it. */
   hide?: (input: JsonObject) => JsonObject
+  /** The parts of the data that say what is new, in words. An AI step in a drafted workflow gets them if it would otherwise get nothing. */
+  tells?: string[]
+  fades?: Fades
+}
+
+/**
+ * Part of the data stops working after a while, such as links to pictures. The
+ * action `again` of the same connector gives the same data with fresh ones. Its
+ * boxes are filled from the old data: by the key of the box, the name of the part.
+ */
+export interface Fades {
+  part: string
+  again: string
+  from: Record<string, string>
+}
+
+/** The boxes with a text and with pictures, by their keys. */
+export interface Shown {
+  text: string
+  pictures?: string
+  /** The most characters the text may have. */
+  most?: number
 }
 
 /** Runs at set times. */
@@ -220,6 +246,18 @@ export interface Action {
    * action has to answer.
    */
   really: (input: JsonObject) => string | null
+  /**
+   * For an action whose result other people get to see, such as a post: where it
+   * is. A workflow that Lintel drafts from a description asks you before it. Null
+   * if nobody else would see it with these settings.
+   */
+  shows?: (input: JsonObject) => Shown | null
+  asks?: Asks
+  /** For an AI step: the box with the text that it works with. */
+  reads?: string
+  /** The parts of the result that are worth telling, such as the answer of a website. A drafted text that is still empty gets them. */
+  tells?: string[]
+  fades?: Fades
   run: (input: JsonObject, context: ActionContext) => Promise<ActionResult>
 }
 
@@ -235,6 +273,10 @@ export interface Connector {
   signIns?: Record<string, SignIn>
   /** If this app can send you a message with your account: then alerts can go there too. */
   sendToMe?: (message: { title: string; text: string }, request: Request) => Promise<void>
+  /** Networks or things that this app also stands for in a description. */
+  reaches?: string[]
+  /** For something that few people mean. A workflow drafted from a description uses it only if the description says one of these words. */
+  onlyIfSaid?: RegExp
   /** For an app outside of Lintel, in plain words and from its official pages. */
   facts?: { cost: string; approval: string; limits: string }
   triggers: Record<string, Trigger>

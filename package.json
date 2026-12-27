@@ -10,6 +10,7 @@
     "#connector-kit": "./packages/connector-kit/index.ts",
     "#engine": "./packages/engine/index.ts",
     "#shared": "./packages/shared/index.ts",
+    "#drafting": "./packages/drafting/index.ts",
     "#connectors": "./connectors/registry.generated.ts",
     "#database": "./database/index.ts"
   },

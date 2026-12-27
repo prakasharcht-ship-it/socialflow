@@ -35,6 +35,7 @@ export default defineConnector({
       ],
       sample: { text: 'The finished text' },
       gives: { list: 'answers', name: 'name', example: 'what' },
+      reads: 'text',
       // Asking twice costs a little of the free allowance and does no harm.
       repeat: () => 'safe',
       really: () => null,

@@ -262,13 +262,13 @@ written, on both screen sizes, with stand-ins for the websites, Google, Instagra
 the AI and the alerts. The part that reads feeds was also tried on four real websites, among
 them the one in test 4.
 
-**Not tested yet:** this version on Cloudflare itself, real alerts on a real phone, and the
-real pages of Google. They need your devices and your account.
+All six tests above were then done on a real Lintel, with real alerts on a phone and the
+real pages of Google.
 
 ## What can still go wrong
 
 1. **Google's pages can look different from this guide.** Google changes them often, and
-   the page for personal projects is new. I know it only from Google's description.
+   the page for personal projects is new.
 2. **An alert can come late or not at all.** Google and Apple bring it to your phone, and
    neither promises when. So look into Lintel now and then, or take the email too.
 3. **Two rows that are exactly the same.** If the connection to Google breaks while a row

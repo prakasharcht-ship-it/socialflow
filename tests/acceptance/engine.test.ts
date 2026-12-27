@@ -355,6 +355,13 @@ describe('A new connector', () => {
     expect(code.length).toBeGreaterThan(1000)
     for (const { key } of world.deps.connectors) expect(code).not.toMatch(new RegExp(`['"\`]${key}['"\`]`))
   })
+
+  it('is never mentioned where descriptions become drafts, except in the examples', async () => {
+    const files = import.meta.glob('../../packages/drafting/*.ts', { query: '?raw', import: 'default', eager: true })
+    const code = Object.entries(files).flatMap(([path, text]) => (path.endsWith('/examples.ts') ? [] : [text])).join('\n')
+    expect(code.length).toBeGreaterThan(1000)
+    for (const { key } of world.deps.connectors) expect(code).not.toMatch(new RegExp(`['"\`]${key}['"\`.]`))
+  })
 })
 
 describe('History', () => {

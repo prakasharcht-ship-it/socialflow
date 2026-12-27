@@ -38,6 +38,7 @@ export const newItems: CheckTrigger = {
     },
   ],
   sample: { id: 123, item: { id: 123, title: 'A new post' } },
+  tells: ['item'],
   look: async (input, request) => {
     const response = await request(text(input, 'url').trim())
     const answer = readAnswer(response.text, response.cutShort)

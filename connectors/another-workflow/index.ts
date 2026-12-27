@@ -7,6 +7,7 @@ export default defineConnector({
   icon: '⧉',
   version: '1.0.0',
   description: 'Uses one of your workflows as a step in another one.',
+  onlyIfSaid: /\bworkflows?\b/i,
   triggers: {
     called: {
       name: 'When another workflow uses this one',

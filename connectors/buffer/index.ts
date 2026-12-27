@@ -38,6 +38,7 @@ export default defineConnector({
   icon: '≡',
   version: '1.0.0',
   description: 'Posts to your LinkedIn page and other networks through your Buffer account.',
+  reaches: [...Object.values(NETWORKS), 'Twitter'],
   facts: {
     cost: 'Free with the free plan of Buffer.',
     approval: 'One API key, which you make in Buffer. You have to be an admin of the LinkedIn page.',
@@ -95,6 +96,7 @@ export default defineConnector({
         if (input['when'] === 'draft') return 'This really saves a draft in your Buffer account. It does not post.'
         return input['when'] === 'now' ? 'This really posts on your page, right away.' : 'This really puts the post into your Buffer schedule, so it goes out at the next free time.'
       },
+      shows: (input) => (input['when'] === 'draft' ? null : { text: 'text', pictures: 'pictures', most: MOST_ON_LINKEDIN.characters }),
       slow: true,
       choices: { channel: (_input, request) => readChannels(request) },
       find: async (input, { request, since, others }) => {
@@ -154,7 +156,10 @@ async function readChannels(request: Request): Promise<Choice[]> {
     list(data['channels'])
       .filter((channel) => text(channel, 'service') in NETWORKS)
       .map((channel) => {
-        const about = [text(channel, 'descriptor') || NETWORKS[text(channel, 'service')], ...(organizations.length > 1 ? [text(organizations[i]!, 'name')] : [])]
+        const network = NETWORKS[text(channel, 'service')]!
+        const kind = text(channel, 'descriptor')
+        // Buffer still says "Twitter" for X.
+        const about = [kind, !kind.includes(network) && network, organizations.length > 1 && text(organizations[i]!, 'name')].filter(Boolean)
         const trouble = channel['isDisconnected'] === true ? ', has to be connected again in Buffer' : channel['isLocked'] === true ? ', locked in Buffer' : ''
         return { value: text(channel, 'id'), label: `${text(channel, 'displayName') || text(channel, 'name')} (${about.join(', ')})${trouble}`, first: channel['service'] === 'linkedin' }
       }),

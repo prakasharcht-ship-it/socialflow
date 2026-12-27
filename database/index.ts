@@ -4,6 +4,7 @@ import approvalAndAi from './migrations/0003_approval_and_ai.sql'
 import editor from './migrations/0004_editor.sql'
 import branchesAndWaits from './migrations/0005_branches_and_waits.sql'
 import alertsAndUsage from './migrations/0006_alerts_and_usage.sql'
+import described from './migrations/0007_described.sql'
 
 /** Add new files at the end. Never change one that has been deployed. */
 const migrations: { id: number; sql: string }[] = [
@@ -13,6 +14,7 @@ const migrations: { id: number; sql: string }[] = [
   { id: 4, sql: editor },
   { id: 5, sql: branchesAndWaits },
   { id: 6, sql: alertsAndUsage },
+  { id: 7, sql: described },
 ]
 
 let ready: Promise<void> | undefined

@@ -4,10 +4,7 @@ description: "Research transit, walking, cycling and airport access around a sit
 allowed-tools:
   - WebSearch
   - WebFetch
-  - Write
-  - Edit
   - Read
-  - Bash
 ---
 
 # /as:mobility-analysis — Transit & Mobility Site Analysis

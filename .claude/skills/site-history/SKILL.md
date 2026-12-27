@@ -4,10 +4,7 @@ description: "Research site history, surrounding uses, architectural character a
 allowed-tools:
   - WebSearch
   - WebFetch
-  - Write
-  - Edit
   - Read
-  - Bash
 ---
 
 # /as:site-history — Neighborhood Context & History

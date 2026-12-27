@@ -4,10 +4,7 @@ description: "Research site climate, sun, wind, flood and environmental conditio
 allowed-tools:
   - WebSearch
   - WebFetch
-  - Write
-  - Edit
   - Read
-  - Bash
 ---
 
 # /as:environmental-analysis — Climate & Environmental Site Analysis

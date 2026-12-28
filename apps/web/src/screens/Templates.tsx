@@ -88,7 +88,7 @@ export function TemplatePage({ id, signedIn }: { id: string; signedIn: boolean }
                 <Link href={`/sign-in?to=/templates/${id}`} className="button main">
                   Sign in to use it
                 </Link>
-                <span className="help">At the moment, only the person who runs this Lintel can sign in.</span>
+                <span className="help">No account yet? The person who runs this Lintel can invite you.</span>
               </div>
             </>
           )}

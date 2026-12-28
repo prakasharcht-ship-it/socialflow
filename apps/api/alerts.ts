@@ -1,5 +1,5 @@
 import { StepError } from '#connector-kit'
-import { dayOf, monthOf, readAiUse, readLimit, readOwnHost, readQueueUse, withAccount, type EngineDeps } from '#engine'
+import { dayOf, IS_ACTIVE, monthOf, OWNER, readAiUse, readLimit, readOwnHost, readQueueUse, readStepUse, withAccount, type EngineDeps, type Limit } from '#engine'
 import type { FreeUse } from '#shared'
 import { listAttention } from './attention.ts'
 import { push, pushKey, type Device } from './push.ts'
@@ -31,11 +31,21 @@ export interface Alert {
   href: string
 }
 
+/** One tick has 10 ms of processing time. So the owner is told each minute, and the others take turns. */
+const OTHERS_PER_TICK = 2
+
 /** For the minute tick: finds out what is new, and tells each person about it once. */
 export async function sendAlerts(deps: EngineDeps): Promise<void> {
-  const { results } = await deps.db.prepare('SELECT id FROM users').all<{ id: string }>()
+  // Whoever has no device and no email for alerts can not be told anything.
+  const { results } = await deps.db
+    .prepare(
+      `SELECT id FROM users WHERE id <> '${OWNER}' AND id ${IS_ACTIVE} AND (alert_connection IS NOT NULL OR EXISTS (SELECT 1 FROM devices WHERE owner_id = users.id)) ORDER BY id`,
+    )
+    .all<{ id: string }>()
+  const first = Math.floor(deps.now() / MINUTE) * OTHERS_PER_TICK
+  const others = results.length <= OTHERS_PER_TICK ? results : Array.from({ length: OTHERS_PER_TICK }, (_, i) => results[(first + i) % results.length]!)
   const problems: unknown[] = []
-  for (const { id } of results) {
+  for (const id of [OWNER, ...others.map((person) => person.id)]) {
     try {
       await notice(deps, id)
       await tell(deps, id)
@@ -92,8 +102,9 @@ async function listFailed({ db }: EngineDeps, ownerId: string, at: number): Prom
 
 /** Told once for each day or month. Nothing has to be done about it, so it is not on the first page. */
 async function nearlyUsedUp(deps: EngineDeps, ownerId: string): Promise<Alert[]> {
-  const [ai, queue, own] = await Promise.all([readAiUse(deps, ownerId), readQueueUse(deps), readLimit(deps, ownerId).all<{ month_limit: number | null; used: number }>()])
-  const { month_limit: limit = null, used = 0 } = own.results[0] ?? {}
+  const isOwner = ownerId === OWNER
+  const [ai, queue, own] = await Promise.all([readAiUse(deps, ownerId), isOwner ? readQueueUse(deps) : readStepUse(deps, ownerId), readLimit(deps, ownerId).all<Limit>()])
+  const { most: limit = null, used = 0 } = own.results[0] ?? {}
   const now = deps.now()
   const day = dayOf(now)
   const list: Alert[] = []
@@ -101,9 +112,9 @@ async function nearlyUsedUp(deps: EngineDeps, ownerId: string): Promise<Alert[]>
   const again = ({ resetsAt }: FreeUse) => `Counting starts anew in about ${Math.max(1, Math.round((resetsAt - now) / HOUR))} hours.`
   if (ai.used >= ai.free) say(`ai-out:${day}`, 'The free AI of today is used up', `Steps with AI wait, and go on by themselves. ${again(ai)}`)
   else if (ai.used >= ai.free * NEARLY) say(`ai:${day}`, 'The free AI of today is nearly used up', `${count(ai.used)} of ${count(ai.free)} are used. ${again(ai)}`)
-  if (queue.used >= queue.free * NEARLY) say(`queue:${day}`, 'The free steps of today are nearly used up', `When they are, every workflow becomes slow until tomorrow. ${again(queue)}`)
+  if (queue.used >= queue.free * NEARLY) say(`queue:${day}`, 'The free steps of today are nearly used up', `${isOwner ? 'When they are, every workflow becomes slow until tomorrow.' : 'When they are, your workflows wait until tomorrow.'} ${again(queue)}`)
   if (limit !== null && used >= limit * NEARLY && used < limit) say(`month:${monthOf(now)}:${limit}`, 'Your monthly limit is nearly reached', `${count(used)} of ${count(limit)} actions are used. After that, workflows wait for the next month.`)
-  if (own.meta.size_after >= ROOM * NEARLY) say('room', 'The history is nearly full', 'Let Lintel keep finished runs for fewer days. You find that in Settings.')
+  if (isOwner && own.meta.size_after >= ROOM * NEARLY) say('room', 'The history is nearly full', 'Let Lintel keep finished runs for fewer days. You find that in Settings.')
   return list
 }
 

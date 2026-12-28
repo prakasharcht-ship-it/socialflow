@@ -2,8 +2,8 @@ import { Hono, type Context as ContextOf } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { StepError } from '#connector-kit'
 import { connectors } from '#connectors'
-import { decideHeld, findTrigger, getPicture, keepExample, listen, loadChoices, previewTrigger, readExamples, readOwnHost, type EngineDeps } from '#engine'
-import type { ConnectorInfo, Json, JsonObject } from '#shared'
+import { decideHeld, findTrigger, getPicture, keepExample, listen, loadChoices, previewTrigger, readExamples, readOwnHost, OWNER, ShareUsedUp, type EngineDeps } from '#engine'
+import type { ConnectorInfo, Json, JsonObject, SessionInfo } from '#shared'
 import { controls, readOnce, runNow, tryStep } from './acts.ts'
 import { audit, readLog } from './audit.ts'
 import { listAttention, watchClock } from './attention.ts'
@@ -14,9 +14,10 @@ import { createFolder, deleteFolder, listFolders, renameFolder } from './folders
 import { changeHelper, listHelpers, removeHelper } from './helpers/list.ts'
 import { allow, askAbout, DOOR, sayNo } from './helpers/sign-in.ts'
 import { getRound, getRun, listRuns } from './history.ts'
+import { changePerson, invite, inviteBack, join, leave, listPeople, noteVisit, readInvitation, removePerson, renewCode, takeBack, whoseCode } from './people.ts'
 import { addDevice, changeSettings, readSettings, readUsage, removeDevice, signOutEverywhere, testAlerts } from './settings.ts'
 import { forget, listRemembered } from './storage.ts'
-import { clearedCookie, codeState, isRightCode, readSession, sessionCookie, stillCounts } from './session.ts'
+import { clearedCookie, codeState, isRightCode, readSession, sessionCookie, whoIs } from './session.ts'
 import {
   checkDefinition,
   checkTrigger,
@@ -40,7 +41,6 @@ import {
   switchWorkflow,
 } from './workflows.ts'
 
-const OWNER = 'owner'
 const NOT_FOUND = { message: 'This no longer exists.' }
 const CHANGED = { message: 'This workflow was changed somewhere else, for example in another tab. Reload the page to see how it is now.' }
 
@@ -81,7 +81,10 @@ api.notFound((c) => c.json(NOT_FOUND, 404))
 api.get('/session', async (c) => {
   const state = codeState(c.env.SIGN_IN_CODE)
   const session = state === 'ready' ? await readSession(c.req.header('cookie'), c.env.SIGN_IN_CODE!, Date.now()) : null
-  return c.json({ signInCode: state, signedIn: session !== null && (await stillCounts((await makeDeps(c.env)).db, session)) })
+  const deps = session && (await makeDeps(c.env))
+  const person = deps && (await whoIs(deps.db, session))
+  if (person) await noteVisit(deps, person.id)
+  return c.json({ signInCode: state, signedIn: person !== null, person: person && { name: person.name, isOwner: person.id === OWNER } } satisfies SessionInfo)
 })
 
 api.post('/sign-in', async (c) => {
@@ -89,16 +92,38 @@ api.post('/sign-in', async (c) => {
   if (codeState(code) !== 'ready') return c.json({ message: 'Lintel has no sign-in code yet.' }, 503)
   const body = await readJson(c.req.raw)
   const given = body?.['code']
-  if (typeof given !== 'string' || !(await isRightCode(given, code!))) {
-    return c.json({ message: 'That is not the right code. Copy it again and make sure nothing is missing at the end.' }, 401)
-  }
+  const wrong = { message: 'That is not the right code. Copy it again and make sure nothing is missing at the end.' }
+  if (typeof given !== 'string') return c.json(wrong, 401)
   const deps = await makeDeps(c.env)
+  const isOwner = await isRightCode(given, code!)
+  const person = isOwner ? { id: OWNER, isPaused: false } : await whoseCode(deps, given)
+  if (person === null) return c.json(wrong, 401)
+  // Only somebody with the right code gets to know this.
+  if (person.isPaused) return c.json({ message: 'Your account is paused. Ask the person who invited you.' }, 403)
   // The engine needs to know its own address, to refuse calling itself.
   const host = deps.db.prepare(`INSERT INTO settings (key, value) VALUES ('host', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).bind(new URL(c.req.url).host)
   const device = typeof body?.['device'] === 'string' ? body['device'].trim().slice(0, 60) : ''
-  await deps.db.batch([host, audit(deps, OWNER, device === '' ? 'signed in' : `signed in on “${device}”`, null, deps.now())])
-  c.header('set-cookie', await sessionCookie(OWNER, code!, Date.now()))
+  await deps.db.batch([...(isOwner ? [host] : []), audit(deps, person.id, device === '' ? 'signed in' : `signed in on “${device}”`, null, deps.now())])
+  c.header('set-cookie', await sessionCookie(person.id, code!, Date.now()))
   return c.json({ ok: true })
+})
+
+const NO_LONGER_GOOD = { message: 'This link is no longer good. Every link works only once and for 7 days. Ask the person who sent it for a new one.' }
+
+/** Who an invitation is for. The secret comes in the body, because addresses end up in logs. */
+api.post('/invitation', async (c) => {
+  if (codeState(c.env.SIGN_IN_CODE) !== 'ready') return c.json(NO_LONGER_GOOD, 404)
+  const invitation = await readInvitation(await makeDeps(c.env), (await readJson(c.req.raw))?.['token'])
+  return invitation ? c.json(invitation) : c.json(NO_LONGER_GOOD, 404)
+})
+
+/** Uses the invitation. This is the only time that the new code is shown. */
+api.post('/join', async (c) => {
+  if (codeState(c.env.SIGN_IN_CODE) !== 'ready') return c.json(NO_LONGER_GOOD, 404)
+  const joined = await join(await makeDeps(c.env), (await readJson(c.req.raw))?.['token'])
+  if (joined === null) return c.json(NO_LONGER_GOOD, 404)
+  c.header('set-cookie', await sessionCookie(joined.userId, c.env.SIGN_IN_CODE!, Date.now()))
+  return c.json({ code: joined.code })
 })
 
 api.post('/sign-out', (c) => {
@@ -128,7 +153,7 @@ api.use(async (c, next) => {
   const session = codeState(code) === 'ready' ? await readSession(c.req.header('cookie'), code!, Date.now()) : null
   if (session === null) return c.json({ message: 'Sign in first.' }, 401)
   const deps = await makeDeps(c.env)
-  if (!(await stillCounts(deps.db, session))) return c.json({ message: 'Sign in first.' }, 401)
+  if ((await whoIs(deps.db, session)) === null) return c.json({ message: 'Sign in first.' }, 401)
   c.set('userId', session.userId)
   c.set('deps', deps)
   return next()
@@ -277,6 +302,7 @@ api.post('/workflows/:id/switch', async (c) => {
   try {
     return (await switchWorkflow(c.var.deps, c.var.userId, c.req.param('id'), on)) ? c.json({ on }) : c.json(NOT_FOUND, 404)
   } catch (error) {
+    if (error instanceof ShareUsedUp) return refuse(c, [error.message])
     if (error instanceof StepError) return refuse(c, [`It stays off, because Lintel could not look. ${error.message}`])
     throw error
   }
@@ -351,7 +377,7 @@ api.post('/workflows/:id/run', async (c) => {
 
 // ---- Connections
 
-api.get('/attention', async (c) => c.json([...(await watchClock(c.var.deps)), ...(await listAttention(c.var.deps, c.var.userId))]))
+api.get('/attention', async (c) => c.json([...(await watchClock(c.var.deps, c.var.userId)), ...(await listAttention(c.var.deps, c.var.userId))]))
 
 api.get('/connections', async (c) => c.json({ connections: await listConnections(c.var.deps, c.var.userId), returnAddress: returnAddress(new URL(c.req.url).origin) }))
 
@@ -395,6 +421,42 @@ api.patch('/helpers/:id', async (c) => {
 })
 
 api.delete('/helpers/:id', async (c) => ((await removeHelper(c.var.deps, c.var.userId, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)))
+
+// ---- Other people. For everybody but the owner, there is nothing here.
+
+api.use('/people/*', async (c, next) => (c.var.userId === OWNER ? next() : c.json(NOT_FOUND, 404)))
+
+api.get('/people', async (c) => c.json(await listPeople(c.var.deps)))
+
+api.post('/people/invitations', async (c) => answerFor(c, await invite(c.var.deps, new URL(c.req.url).origin, await readJson(c.req.raw))))
+
+api.delete('/people/invitations/:id', async (c) => ((await takeBack(c.var.deps, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)))
+
+api.post('/people/:id/link', async (c) => {
+  const made = await inviteBack(c.var.deps, new URL(c.req.url).origin, c.req.param('id'))
+  return made ? c.json(made) : c.json(NOT_FOUND, 404)
+})
+
+api.patch('/people/:id', async (c) => {
+  const changed = await changePerson(c.var.deps, c.req.param('id'), await readJson(c.req.raw))
+  return changed ? answerFor(c, changed) : c.json(NOT_FOUND, 404)
+})
+
+api.delete('/people/:id', async (c) => ((await removePerson(c.var.deps, c.req.param('id'))) ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)))
+
+/** A new sign-in code for yourself. This device stays signed in. */
+api.post('/account/code', async (c) => {
+  const renewed = await renewCode(c.var.deps, c.var.userId)
+  if (renewed === null) return c.json(NOT_FOUND, 404)
+  c.header('set-cookie', await sessionCookie(c.var.userId, c.env.SIGN_IN_CODE!, renewed.began))
+  return c.json({ code: renewed.code })
+})
+
+api.delete('/account', async (c) => {
+  if (!(await leave(c.var.deps, c.var.userId))) return c.json(NOT_FOUND, 404)
+  c.header('set-cookie', clearedCookie)
+  return c.json({ ok: true })
+})
 
 // ---- Settings and usage
 

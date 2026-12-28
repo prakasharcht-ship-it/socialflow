@@ -1,6 +1,6 @@
 import { useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 import type { ConnectorInfo, Json, RunStatus, RunStepDetail } from '#shared'
-import { go, useTitle, type ApiError } from './lib.ts'
+import { go, reasons, useTitle, type ApiError } from './lib.ts'
 
 export function Link({ href, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   return (
@@ -230,4 +230,31 @@ export function Problems({ list }: { list: string[] }) {
       </ul>
     </Problem>
   )
+}
+
+/** Something that is saved right away, with what came out of it. */
+export function useAct(reload: () => void) {
+  const [problems, setProblems] = useState<string[]>([])
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const act = async (work: () => Promise<string | void>) => {
+    setBusy(true)
+    setProblems([])
+    setNote('')
+    try {
+      setNote((await work()) ?? '')
+      reload()
+    } catch (error) {
+      setProblems(reasons(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const outcome: ReactNode = (
+    <div aria-live="polite" className="outcome">
+      {problems.length > 0 && <Problems list={problems} />}
+      {note && <p className="note">{note}</p>}
+    </div>
+  )
+  return { act, busy, outcome }
 }

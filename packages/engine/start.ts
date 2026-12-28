@@ -1,6 +1,7 @@
 import type { Connector } from '#connector-kit'
 import type { Json } from '#shared'
 import type { RunModel } from './ai.ts'
+import { IS_ACTIVE } from './shares.ts'
 import type { Vault } from './vault.ts'
 
 const MINUTE = 60_000
@@ -52,7 +53,7 @@ export interface Caller {
 
 /**
  * Creates a run and queues it. Returns null if the workflow does not exist, was
- * never published or is switched off. The same key never starts a second run.
+ * never published, is switched off, or belongs to somebody whose account is paused. The same key never starts a second run.
  * A run for a caller is not queued here, because the caller first has to save
  * that it waits.
  */
@@ -64,7 +65,7 @@ export async function startRun(deps: EngineDeps, options: StartOptions): Promise
     .prepare(
       `INSERT INTO runs (id, owner_id, workflow_id, version, trigger_key, trigger_data, status, hold, message, wake_at, replay_of, called_by, depth, created_at)
        SELECT ?, owner_id, id, live_version, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM workflows
-       WHERE id = ? AND live_version > 0 AND (is_on = 1 OR ? = 1) AND owner_id = COALESCE(?, owner_id)
+       WHERE id = ? AND live_version > 0 AND (is_on = 1 OR ? = 1) AND owner_id = COALESCE(?, owner_id) AND owner_id ${IS_ACTIVE}
        ON CONFLICT (workflow_id, trigger_key) DO NOTHING
        RETURNING id`,
     )
@@ -110,7 +111,7 @@ export async function enqueue(deps: EngineDeps, runId: string): Promise<void> {
 export async function holdBack(deps: EngineDeps, runId: string): Promise<void> {
   const held = await deps.db
     .prepare(
-      `UPDATE runs SET blocked = 1, wake_at = ? WHERE id = ? AND status = 'waiting' AND lease IS NULL
+      `UPDATE runs SET blocked = 1, wake_at = ? WHERE id = ? AND status = 'waiting' AND lease IS NULL AND owner_id ${IS_ACTIVE}
        RETURNING workflow_id,
          (SELECT COUNT(*) FROM runs AS other WHERE other.workflow_id = runs.workflow_id AND other.status = 'running')
            < (SELECT max_at_once FROM workflows WHERE workflows.id = runs.workflow_id) AS free`,

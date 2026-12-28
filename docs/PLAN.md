@@ -122,12 +122,14 @@ engine code mentions a connector by name.
 
 ## 5. Database tables
 
-Every workflow and run carries an owner, so more users can be added later. Tables are
+Every workflow and run carries an owner, so nobody can see what belongs to somebody else. Tables are
 added in the phase that needs them. Lintel creates and updates them by itself.
 
 | Table | Holds | Change from the brief |
 | --- | --- | --- |
-| `users` | Who can sign in, and since when a sign-in counts | The second part signs out every device at once |
+| `users` | Who can sign in, since when a sign-in counts, a fingerprint of the code, their part of the free plan, and whether they are paused | The second part signs out every device at once |
+| `invitations` | Links that let one person in, once, as fingerprints | New |
+| `step_use` | Steps in a day for each person who was invited | New |
 | `connections` | Linked accounts, encrypted keys, when to renew them, state | Adds "needs approval" and "needs reconnecting" |
 | `folders` | Groups of workflows | New |
 | `workflows` | Name, folder, on/off, draft, which version is live | |
@@ -227,7 +229,7 @@ its setup asks for payment details (it does not charge them), so it is optional.
 - **Reels and videos.** Images and image carousels first.
 - **Instant Instagram trigger.** Meta's webhook examples cover comments, mentions and
   messages, not your own new posts. A timed check every 15 minutes is used instead.
-- **More than one user**, and code steps. They come later or when needed.
+- **Code steps.** They come later or when needed. Other people can have accounts now, see [PEOPLE.md](PEOPLE.md).
 
 ## 10. Phases
 

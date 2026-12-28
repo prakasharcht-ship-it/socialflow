@@ -47,10 +47,17 @@ export async function readSession(cookies: string | null | undefined, code: stri
   return good && Number(ends) > now ? { userId, began: Number(ends) - LASTS } : null
 }
 
-/** False for a session that was ended from another device, for example because a phone was lost. */
-export async function stillCounts(db: D1Database, { userId, began }: Session): Promise<boolean> {
-  const from = await db.prepare('SELECT sessions_from FROM users WHERE id = ?').bind(userId).first<number>('sessions_from')
-  return from !== null && began >= from
+export interface Person {
+  id: string
+  name: string
+}
+
+/**
+ * Who this is. Null for a session that was ended from another device, for example
+ * because a phone was lost, and for somebody who was paused or removed.
+ */
+export function whoIs(db: D1Database, { userId, began }: Session): Promise<Person | null> {
+  return db.prepare('SELECT id, name FROM users WHERE id = ? AND sessions_from <= ? AND paused_at IS NULL').bind(userId, began).first<Person>()
 }
 
 async function signingKey(code: string): Promise<CryptoKey> {

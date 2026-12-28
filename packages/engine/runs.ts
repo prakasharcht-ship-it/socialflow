@@ -9,7 +9,8 @@ import { request, sizeOf } from './outbound.ts'
 import { stopRun } from './control.ts'
 import { intoBranch, intoLoop, nextRound, onward, readPlace, roundName, roundsAround, type Loop, type Move } from './route.ts'
 import { holdBack, type EngineDeps } from './start.ts'
-import { countMessage, readLimit } from './usage.ts'
+import { countStep, IS_ACTIVE, isStepShareUsedUp, OWNER, readSteps, type StepsUsed } from './shares.ts'
+import { countMessage, readLimit, type Limit } from './usage.ts'
 import { LEASE, MAX_SAVED, Work, type RunRow, type Turn } from './work.ts'
 
 /** Steps that need no other app are done together, but only so many. More could use up the processing time of one turn. */
@@ -46,7 +47,7 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
   const run = await db
     .prepare(
       `UPDATE runs SET status = 'running', lease = ?1, wake_at = ?2, blocked = 0, message = NULL
-       WHERE id = ?3 AND lease IS NULL AND (
+       WHERE id = ?3 AND lease IS NULL AND owner_id ${IS_ACTIVE} AND (
          status = 'running' OR (
            status = 'waiting' AND
            (SELECT COUNT(*) FROM runs AS other WHERE other.workflow_id = runs.workflow_id AND other.status = 'running')
@@ -63,19 +64,22 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
     return holdBack(deps, runId)
   }
 
-  const [versions, settings, limits] = await db.batch<Record<string, unknown>>([
+  const isInvited = run.owner_id !== OWNER
+  const [versions, settings, limits, , , today] = await db.batch<Record<string, unknown>>([
     db.prepare('SELECT definition FROM workflow_versions WHERE workflow_id = ? AND version = ?').bind(run.workflow_id, run.version),
     db.prepare(`SELECT value FROM settings WHERE key = 'host'`),
     readLimit(deps, run.owner_id),
     countMessage(deps),
+    ...(isInvited ? [countStep(deps, run.owner_id), readSteps(deps, run.owner_id)] : []),
   ])
   const { steps } = JSON.parse(String(versions!.results[0]!['definition'])) as WorkflowDefinition
   const ownHost = (settings!.results[0]?.['value'] as string | undefined) ?? null
   const trigger = JSON.parse(run.trigger_data) as Json
   // Runs that go on at the same moment can pass it by a few. Good enough for a limit that is yours.
-  const { month_limit: limit, used } = limits!.results[0] as { month_limit: number | null; used: number }
+  const { most, allowance, used } = limits!.results[0] as unknown as Limit
 
   const work = new Work(deps, run, lease)
+  if (today && isStepShareUsedUp(today.results[0] as unknown as StepsUsed)) return work.waitForTomorrow()
   let { position, tries } = run
   let place = readPlace(steps, run.place, position)
   let known: Known | null = null
@@ -143,7 +147,7 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
         if (arrived !== null) result = { do: 'next', output: arrived }
         else {
           if (!action.local) {
-            if (limit !== null && used >= limit) return work.waitForRoom(limit)
+            if (most !== null && used >= most) return work.waitForRoom(most, most === allowance)
             if (!(await work.markStarted(turn))) return
           }
           result = await action.run(input, context)

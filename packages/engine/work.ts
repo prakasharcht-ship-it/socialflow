@@ -3,6 +3,7 @@ import type { Json, JsonObject, Review, StepDefinition } from '#shared'
 import { ConnectionProblem, type OpenConnection } from './connections.ts'
 import { roundName, type Ended, type Move, type Place } from './route.ts'
 import { enqueue, SAFETY_NET, wakeBlocked, wakeCallers, type EngineDeps } from './start.ts'
+import { untilTomorrow } from './shares.ts'
 import { countAction } from './usage.ts'
 
 const MINUTE = 60_000
@@ -276,11 +277,24 @@ export class Work {
   }
 
   /** The monthly limit is reached. The step has not begun, so there is nothing to save about it. */
-  async waitForRoom(limit: number): Promise<void> {
-    const message = `Your limit of ${limit.toLocaleString('en')} ${limit === 1 ? 'action' : 'actions'} a month is reached. This goes on when the next month begins, or when you raise the limit.`
+  async waitForRoom(limit: number, isShare: boolean): Promise<void> {
+    const actions = `${limit.toLocaleString('en')} ${limit === 1 ? 'action' : 'actions'} a month`
+    const message = isShare
+      ? `Your part of ${actions} is used up. This goes on when the next month begins, or when the person who invited you gives you more.`
+      : `Your limit of ${actions} is reached. This goes on when the next month begins, or when you raise the limit.`
     await this.deps.db
       .prepare(`UPDATE runs SET status = 'on hold', hold = 'limit', crashes = 0, lease = NULL, wake_at = NULL, message = ? WHERE id = ? AND lease = ?`)
       .bind(message, this.run.id, this.lease)
+      .run()
+    await this.freePlace()
+  }
+
+  /** Somebody who was invited has used their part of the free steps. Nothing of this step has begun. */
+  async waitForTomorrow(): Promise<void> {
+    const now = this.deps.now()
+    await this.deps.db
+      .prepare(`UPDATE runs SET status = 'delayed', crashes = 0, lease = NULL, wake_at = ?, message = 'There are no free steps left for you today. This goes on by itself tomorrow.' WHERE id = ? AND lease = ?`)
+      .bind(now + untilTomorrow(now), this.run.id, this.lease)
       .run()
     await this.freePlace()
   }

@@ -36,7 +36,7 @@ export function SignIn({ onDone, why }: { onDone: () => void; why: string }) {
           <label className="field">
             <span className="label">Sign-in code</span>
             <input type="password" name="password" autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} autoFocus required />
-            <span className="help">The code you saved in Cloudflare as SIGN_IN_CODE.</span>
+            <span className="help">The long code that you got when you joined. If this Lintel is yours, it is the one you saved in Cloudflare as SIGN_IN_CODE.</span>
           </label>
           {problem && <Problem>{problem}</Problem>}
           <button className="main wide" disabled={busy}>

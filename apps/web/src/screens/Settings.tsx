@@ -1,11 +1,11 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
-import type { HelperInfo, LogEntry, Settings as Values } from '#shared'
+import { useEffect, useId, useState } from 'react'
+import type { HelperInfo, LogEntry, SessionInfo, Settings as Values } from '#shared'
 import { readAlertState, stopHere, switchAlertsOff, switchAlertsOn, type AlertState } from '../alerts.ts'
-import { api, reasons, useLoad, useTitle, when } from '../lib.ts'
-import { Link, Loading, Problem, Problems, Question } from '../parts.tsx'
+import { api, useLoad, useTitle, when } from '../lib.ts'
+import { CopyBox, Link, Loading, Problem, Question, useAct } from '../parts.tsx'
 import { ConnectApp } from './ConnectApp.tsx'
 
-export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; onSignedOut: () => void }) {
+export function Settings({ person, onSignOut, onSignedOut }: { person: NonNullable<SessionInfo['person']>; onSignOut: () => void; onSignedOut: () => void }) {
   useTitle('Settings')
   const { data, error, reload } = useLoad<Values>('/settings')
   if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
@@ -14,6 +14,13 @@ export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; on
     <>
       <h1>Settings</h1>
       <div className="questions">
+        {person.isOwner && (
+          <Question title="People" detail="Whoever you invite gets workflows and connections of their own here. They can not see yours.">
+            <Link href="/people" className="button fit">
+              Invite and manage people
+            </Link>
+          </Question>
+        )}
         <Question title="Alerts" detail="Lintel tells you when something waits for your OK, when a run fails, when an account needs you, and before something free is used up.">
           <Alerts settings={data} reload={reload} />
         </Question>
@@ -32,6 +39,12 @@ export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; on
           </button>
           <SignOutEverywhere onDone={onSignedOut} />
         </Question>
+        {!person.isOwner && (
+          <Question title="Your account" detail={`You are here as ${person.name}. The person who runs this Lintel invited you.`}>
+            <NewCode />
+            <Leave onDone={onSignedOut} />
+          </Question>
+        )}
       </div>
     </>
   )
@@ -117,6 +130,46 @@ function SignOutEverywhere({ onDone }: { onDone: () => void }) {
   )
 }
 
+/** For somebody who was invited. The code of the owner is in Cloudflare. */
+function NewCode() {
+  const [code, setCode] = useState('')
+  const { act, busy, outcome } = useAct(() => {})
+  const press = () => {
+    if (!confirm('Make a new sign-in code? The old one stops working, and your other devices have to sign in again.')) return
+    void act(async () => setCode((await api<{ code: string }>('POST', '/account/code')).code))
+  }
+  if (code) return <CopyBox label="Your new sign-in code" value={code} copy="Copy code" help="Save it now, for example in your password manager. Lintel can not show it again." />
+  return (
+    <div className="field">
+      <button className="fit" disabled={busy} onClick={press}>
+        Make a new sign-in code
+      </button>
+      <span className="help">For a code that you lost, or that somebody else has seen.</span>
+      {outcome}
+    </div>
+  )
+}
+
+function Leave({ onDone }: { onDone: () => void }) {
+  const { act, busy, outcome } = useAct(onDone)
+  const press = () => {
+    if (!confirm('Delete your account? All your workflows, connections and history are gone at once and for good.')) return
+    void act(async () => {
+      await api('DELETE', '/account')
+      await stopHere().catch(() => {})
+    })
+  }
+  return (
+    <div className="field">
+      <button className="danger fit" disabled={busy} onClick={press}>
+        Delete my account
+      </button>
+      <span className="help">Everything that is yours goes with it. What you have already posted in other apps stays there.</span>
+      {outcome}
+    </div>
+  )
+}
+
 const FIRST = 5
 
 /** What was changed, and from where somebody signed in. */
@@ -143,33 +196,6 @@ function Log() {
       )}
     </div>
   )
-}
-
-/** Something that is saved right away, with what came out of it. */
-function useAct(reload: () => void) {
-  const [problems, setProblems] = useState<string[]>([])
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-  const act = async (work: () => Promise<string | void>) => {
-    setBusy(true)
-    setProblems([])
-    setNote('')
-    try {
-      setNote((await work()) ?? '')
-      reload()
-    } catch (error) {
-      setProblems(reasons(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const outcome: ReactNode = (
-    <div aria-live="polite" className="outcome">
-      {problems.length > 0 && <Problems list={problems} />}
-      {note && <p className="note">{note}</p>}
-    </div>
-  )
-  return { act, busy, outcome }
 }
 
 function Alerts({ settings, reload }: { settings: Values; reload: () => void }) {

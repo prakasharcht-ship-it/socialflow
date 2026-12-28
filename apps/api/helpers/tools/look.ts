@@ -224,7 +224,7 @@ export const LOOKING: Tool[] = [
     run: async ({ deps, ownerId, origin }) => {
       const usage = await readUsage(deps, ownerId)
       return {
-        needs_attention: [...(await watchClock(deps)), ...(await listAttention(deps, ownerId))].map(({ title, detail, href }) => ({ title, detail, link: origin + href })),
+        needs_attention: [...(await watchClock(deps, ownerId)), ...(await listAttention(deps, ownerId))].map(({ title, detail, href }) => ({ title, detail, link: origin + href })),
         this_month: { actions: usage.used, limit: usage.limit },
         today: { ai: { used: Math.round(usage.ai.used), free: usage.ai.free }, steps: { used: usage.queue.used, free: usage.queue.free } },
       }

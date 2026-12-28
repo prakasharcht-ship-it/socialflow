@@ -1,6 +1,7 @@
 import { StepError, type AskAi } from '#connector-kit'
 import type { FreeUse, JsonObject } from '#shared'
 import type { EngineDeps } from './start.ts'
+import { checkAiShare, OWNER, SHARE, untilTomorrow } from './shares.ts'
 import { dayOf, nextDay } from './usage.ts'
 
 /** Sends a request to a model on Cloudflare. Tests put a stand-in here. */
@@ -122,6 +123,7 @@ async function askText(deps: EngineDeps, ownerId: string, words: Words): Promise
 
 /** What the AI said, or null if it could not keep to the form. */
 async function askOnce(deps: EngineDeps, ownerId: string, { system, user, temperature }: Words, form: { response_format?: JsonObject } = {}): Promise<{ said: unknown; isCut: boolean }> {
+  await checkAiShare(deps, ownerId)
   let answer: unknown
   try {
     answer = await inTime(
@@ -196,7 +198,7 @@ function explain(error: unknown, now: number): { problem: StepError; usedUp?: tr
   const number = /\b(30\d\d|50\d\d)\b/.exec(said)?.[1]
   if (number === '3036' || /daily free allocation/i.test(said)) {
     const message = 'The free AI allowance of today is used up. Lintel goes on by itself when the new one starts.'
-    return { problem: new StepError('temporary', message, { retryAfterMs: nextDay(now) - now + 60_000 }), usedUp: true }
+    return { problem: new StepError('temporary', message, { retryAfterMs: untilTomorrow(now) }), usedUp: true }
   }
   if (number === '3040') return { problem: new StepError('temporary', 'The AI of Cloudflare is too busy right now.') }
   if (number === '3006') return { problem: new StepError('badData', 'The text is too long for the AI.') }
@@ -217,7 +219,12 @@ async function count({ db, now }: EngineDeps, ownerId: string, neurons: number, 
     .catch((error: unknown) => console.error(JSON.stringify({ message: 'Could not count the AI use', error: String(error) })))
 }
 
+/** For the owner, that is everybody together, because Cloudflare counts it that way. For the others, it is their own part. */
 export async function readAiUse({ db, now }: EngineDeps, ownerId: string): Promise<FreeUse> {
-  const used = await db.prepare('SELECT neurons FROM ai_use WHERE owner_id = ? AND day = ?').bind(ownerId, dayOf(now())).first<number>('neurons')
-  return { used: Math.round(used ?? 0), free: FREE_PER_DAY, resetsAt: nextDay(now()) }
+  const used = await db
+    .prepare('SELECT SUM(neurons) AS used FROM ai_use WHERE day = ?1 AND (owner_id = ?2 OR ?3 = 1)')
+    .bind(dayOf(now()), ownerId, ownerId === OWNER ? 1 : 0)
+    .first<number>('used')
+  const free = ownerId === OWNER ? FREE_PER_DAY : SHARE.ai
+  return { used: Math.min(free, Math.round(used ?? 0)), free, resetsAt: nextDay(now()) }
 }

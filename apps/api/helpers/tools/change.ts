@@ -1,5 +1,5 @@
 import { StepError } from '#connector-kit'
-import { decideHeld, findTrigger, keepExample, listen, previewTrigger } from '#engine'
+import { decideHeld, findTrigger, keepExample, listen, previewTrigger, ShareUsedUp } from '#engine'
 import type { Json, JsonObject, RunStatus, StepDefinition, TriggerDefinition, WorkflowDefinition } from '#shared'
 import { controls, readOnce, runNow, tryStep } from '../../acts.ts'
 import { audit } from '../../audit.ts'
@@ -173,6 +173,7 @@ export const CHANGING: Tool[] = [
       try {
         if (!(await switchWorkflow(deps, ownerId, id, on))) throw GONE
       } catch (error) {
+        if (error instanceof ShareUsedUp) throw new Refused(error.message)
         if (error instanceof StepError) throw new Refused(`It stays off, because Lintel could not look. ${error.message}`)
         throw error
       }

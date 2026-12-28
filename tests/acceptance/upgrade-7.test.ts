@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { migrate } from '#database'
 import { decide } from '#engine'
 import { readLog } from '../../apps/api/audit.ts'
-import { stillCounts } from '../../apps/api/session.ts'
+import { whoIs } from '../../apps/api/session.ts'
 import { http, MINUTE, World } from '../helpers.ts'
 
 // In a file of its own, because each file starts with an empty database.
@@ -24,7 +24,7 @@ it('a database of the seventh version is upgraded while a post waits for a tap, 
   )
   await Promise.all([migrate(env.DB), migrate(env.DB)])
 
-  expect(await stillCounts(env.DB, { userId: 'owner', began: 1 })).toBe(true)
+  expect(await whoIs(env.DB, { userId: 'owner', began: 1 })).toEqual({ id: 'owner', name: 'Owner' })
   expect(await readLog(env.DB, 'owner')).toMatchObject([
     { what: 'deleted', workflow: 'A deleted workflow' },
     { what: 'switched on', workflow: 'Seventh' },

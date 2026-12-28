@@ -117,7 +117,7 @@ export function Run({ id }: { id: string }) {
             )}
           </div>
           {run.hold?.why === 'connection' && <p className="help">The run goes on by itself as soon as the connection works again.</p>}
-          {run.hold?.why === 'limit' && <p className="help">It goes on by itself when the next month begins, or a minute after you raise the limit.</p>}
+          {run.hold?.why === 'limit' && <p className="help">It goes on by itself when the next month begins, or a minute after the limit is raised.</p>}
           {run.hold?.why === 'many' && (
             <p className="help">
               <Link href={`/workflows/${run.workflowId}`}>Open the workflow</Link> to start or skip all of them together.

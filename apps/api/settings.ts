@@ -1,4 +1,4 @@
-import { monthOf, readAiUse, readLimit, readOwnHost, readQueueUse, type EngineDeps } from '#engine'
+import { monthOf, OWNER, readAiUse, readLimit, readOwnHost, readQueueUse, readStepUse, type EngineDeps, type Limit } from '#engine'
 import type { DeviceInfo, Settings, Usage } from '#shared'
 import { MOST_DEVICES, ROOM, sendTo } from './alerts.ts'
 import { audit } from './audit.ts'
@@ -44,6 +44,8 @@ export async function changeSettings({ db, now, by }: EngineDeps, ownerId: strin
   if (body?.['monthLimit'] !== undefined) {
     const limit = body['monthLimit'] === null ? null : Number(body['monthLimit'])
     if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > HIGHEST_LIMIT)) return ['The limit has to be a whole number, from 1 on. To have no limit, take it away.']
+    const allowance = await db.prepare('SELECT allowance FROM users WHERE id = ?').bind(ownerId).first<number>('allowance')
+    if (limit !== null && allowance !== null && limit > allowance) return [`Your part is ${allowance.toLocaleString('en')} actions a month. Choose a smaller number, or ask the person who invited you for more.`]
     change('month_limit', limit, limit === null ? 'took the monthly limit away' : `set the monthly limit to ${limit}`)
   }
   if (body?.['mail'] !== undefined) {
@@ -120,15 +122,17 @@ export async function readUsage(deps: EngineDeps, ownerId: string): Promise<Usag
     db.prepare(`SELECT month, SUM(actions) AS actions FROM usage WHERE owner_id = ? AND month <= ? GROUP BY month ORDER BY month DESC LIMIT ${MONTHS_SHOWN}`).bind(ownerId, month),
     readLimit(deps, ownerId),
   ])
-  const own = limit!.results[0]!
+  const { most, allowance, used } = limit!.results[0] as unknown as Limit
+  const isOwner = ownerId === OWNER
   return {
     month,
-    used: Number(own['used']),
-    limit: own['month_limit'] === null ? null : Number(own['month_limit']),
+    used,
+    limit: most,
+    allowance,
     workflows: workflows!.results.map((row) => ({ id: row['id'] as string | null, name: row['name'] as string | null, actions: Number(row['actions']) })),
     months: months!.results.map((row) => ({ month: String(row['month']), actions: Number(row['actions']) })).reverse(),
     ai: await readAiUse(deps, ownerId),
-    queue: await readQueueUse(deps),
-    room: { used: limit!.meta.size_after, all: ROOM },
+    queue: await (isOwner ? readQueueUse(deps) : readStepUse(deps, ownerId)),
+    room: isOwner ? { used: limit!.meta.size_after, all: ROOM } : null,
   }
 }

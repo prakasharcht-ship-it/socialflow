@@ -11,7 +11,8 @@ export function Usage() {
   const { data, error, reload } = useLoad<Values>('/usage')
   if (error && !data) return <Problem action={<button onClick={reload}>Try again</button>}>{error.message}</Problem>
   if (!data) return <Loading what="Counting" />
-  const { month, used, limit, workflows, months, ai, queue, room } = data
+  const { month, used, limit, allowance, workflows, months, ai, queue, room } = data
+  const isAllowance = limit !== null && limit === allowance
   return (
     <>
       <h1>Usage</h1>
@@ -23,9 +24,10 @@ export function Usage() {
             </p>
             {limit !== null && <Bar share={used / limit} warns />}
             {limit !== null && used < limit && used / limit >= NEARLY && <p className="note">You are close to your limit.</p>}
-            {limit !== null && used >= limit && <p className="note">Your limit is reached. Runs wait until the next month starts, or until you raise the limit.</p>}
+            {isAllowance && <p className="help">This is your part of what everybody here shares. The person who invited you can give you more.</p>}
+            {limit !== null && used >= limit && <p className="note">Your limit is reached. Runs wait until the next month starts, or until {isAllowance ? 'you get more' : 'you raise the limit'}.</p>}
           </div>
-          <Limit limit={limit} reload={reload} />
+          <Limit limit={isAllowance ? null : limit} most={allowance} reload={reload} />
         </Question>
         {workflows.length > 0 && (
           <Question title="By workflow" detail={`Actions in ${inWords(month)}.`}>
@@ -37,20 +39,26 @@ export function Usage() {
             <Bars rows={months.map((one) => ({ key: one.month, name: inWords(one.month), value: one.actions }))} />
           </Question>
         )}
-        <Question title="What is free" detail="Lintel runs on the free plan of your Cloudflare account. If something is used up, it waits or tells you. It never costs money by itself.">
+        <Question title="What is free" detail={
+            room
+              ? 'Lintel runs on the free plan of your Cloudflare account. If something is used up, it waits or tells you. It never costs money by itself. Everybody you invited is counted here too.'
+              : 'Everybody here shares a free plan. This is your part of it for one day. If it is used up, your workflows wait until the next day.'
+          }>
           <ul className="bars">
-            <Free name="AI texts today" use={ai} about="Enough for about 100 captions a day." />
-            <Free name="Steps today" use={queue} about="Enough for about 3,300 steps a day." />
-            <li>
-              <span>Room for your data</span>
-              <b>
-                {megabytes(room.used)} of {megabytes(room.all)} MB
-              </b>
-              <Bar share={room.used / room.all} warns />
-              <span className="help">
-                To make room, keep finished runs for fewer days in <Link href="/settings">Settings</Link>.
-              </span>
-            </li>
+            <Free name="AI texts today" use={ai} about={`Enough for about ${ai.free / 100} captions a day.`} />
+            <Free name="Steps today" use={queue} about={`Enough for about ${room ? '3,300' : queue.free} steps a day.`} />
+            {room && (
+              <li>
+                <span>Room for your data</span>
+                <b>
+                  {megabytes(room.used)} of {megabytes(room.all)} MB
+                </b>
+                <Bar share={room.used / room.all} warns />
+                <span className="help">
+                  To make room, keep finished runs for fewer days in <Link href="/settings">Settings</Link>.
+                </span>
+              </li>
+            )}
           </ul>
         </Question>
       </div>
@@ -97,7 +105,8 @@ function Bars({ rows }: { rows: { key: string; name: React.ReactNode; value: num
   )
 }
 
-function Limit({ limit, reload }: { limit: number | null; reload: () => void }) {
+/** `most` is there for somebody who was invited, because their own limit can only be smaller. */
+function Limit({ limit, most, reload }: { limit: number | null; most: number | null; reload: () => void }) {
   const id = useId()
   const [value, setValue] = useState(limit === null ? '' : String(limit))
   const [problems, setProblems] = useState<string[]>([])
@@ -127,7 +136,7 @@ function Limit({ limit, reload }: { limit: number | null; reload: () => void }) 
         Most actions in a month<span className="optional"> (optional)</span>
       </label>
       <div className="short-form">
-        <input id={id} type="number" inputMode="numeric" min={1} required placeholder="No limit" value={value} onChange={(e) => setValue(e.target.value)} />
+        <input id={id} type="number" inputMode="numeric" min={1} max={most ?? undefined} required placeholder={most === null ? 'No limit' : String(most)} value={value} onChange={(e) => setValue(e.target.value)} />
         <button disabled={busy || value === '' || value === String(limit ?? '')}>Save</button>
         {limit !== null && (
           <button type="button" className="plain" disabled={busy} onClick={() => void save(null)}>

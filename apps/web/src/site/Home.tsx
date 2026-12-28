@@ -187,7 +187,7 @@ function Partners() {
 const QUESTIONS = [
   ['Do I have to write code?', 'No. You fill in boxes and tap on the data that should go into them. The names of the boxes are plain words.'],
   ['What does it cost?', 'Lintel is free. Some apps have limits or prices of their own. X, for example, takes money for each post that comes from a program. The page of the apps says it for each of them.'],
-  ['Who can use it?', 'At the moment, only the person who runs this Lintel can sign in. Accounts for other people are being built.'],
+  ['Who can use it?', 'Everybody with an invitation. The person who runs this Lintel sends you a link, and you get an account of your own. Nobody else who works here can see your workflows and connections.'],
   ['Can it post on a LinkedIn company page?', 'Yes, through Buffer, which has a free plan. On your own profile, Lintel posts directly.'],
   ['What happens to my data?', 'It stays in the database of this Lintel, and finished runs are deleted after some time. The page about privacy has the details.'],
 ] as const

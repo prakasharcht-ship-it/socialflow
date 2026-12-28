@@ -1,4 +1,4 @@
-import { keepExample, startRun } from '#engine'
+import { hasStepsLeft, IS_ACTIVE, keepExample, startRun } from '#engine'
 import type { Json, JsonObject } from '#shared'
 import { makeDeps } from './deps.ts'
 
@@ -26,7 +26,7 @@ export async function receive(request: Request, env: Env, token: string): Promis
   const deps = await makeDeps(env)
   const workflow = await deps.db
     .prepare(
-      `SELECT w.id, w.is_on, v.definition ->> '$.trigger.connector' AS connector, t.listen_until > ?1 AS listening,
+      `SELECT w.id, w.owner_id, w.is_on, w.owner_id ${IS_ACTIVE} AS active, v.definition ->> '$.trigger.connector' AS connector, t.listen_until > ?1 AS listening,
          COALESCE(w.draft, v.definition) ->> '$.trigger.connector' AS edited, COALESCE(w.draft, v.definition) ->> '$.trigger.trigger' AS part,
          (SELECT COUNT(*) FROM (SELECT 1 FROM runs r WHERE r.workflow_id = w.id AND r.created_at > ?3 LIMIT ${BUSY.runs})) AS lately,
          (SELECT COUNT(*) FROM (SELECT 1 FROM runs r WHERE r.workflow_id = w.id AND r.hold = 'many' LIMIT ${MOST_HELD})) AS held
@@ -35,13 +35,15 @@ export async function receive(request: Request, env: Env, token: string): Promis
        WHERE t.webhook_token = ?2`,
     )
     .bind(deps.now(), token, deps.now() - BUSY.minutes * 60_000)
-    .first<{ id: string; is_on: number; connector: string | null; listening: number | null; edited: string; part: string; lately: number; held: number }>()
+    .first<{ id: string; owner_id: string; is_on: number; active: number; connector: string | null; listening: number | null; edited: string; part: string; lately: number; held: number }>()
   const waitsForExample = workflow?.listening === 1 && workflow.edited === 'webhook'
   if (workflow === null || (workflow.connector !== 'webhook' && !waitsForExample)) return answer(404, 'There is no workflow at this address.')
   const runs = workflow.connector === 'webhook' && workflow.is_on === 1
+  // The same answer as for a workflow that is off, because senders understand that one.
+  if (workflow.active === 0) return answer(409, 'This workflow is switched off.')
   if (!runs && !waitsForExample) return answer(409, 'This workflow is switched off.')
 
-  if (runs && !waitsForExample && workflow.held >= MOST_HELD) {
+  if (runs && !waitsForExample && (workflow.held >= MOST_HELD || !(await hasStepsLeft(deps, workflow.owner_id)))) {
     full.set(token, Date.now() + CLOSED_FOR)
     return tooMuch()
   }

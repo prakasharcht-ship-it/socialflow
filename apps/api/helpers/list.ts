@@ -1,4 +1,4 @@
-import type { EngineDeps } from '#engine'
+import { IS_ACTIVE, type EngineDeps } from '#engine'
 import type { HelperInfo } from '#shared'
 import { audit } from '../audit.ts'
 
@@ -56,10 +56,10 @@ export async function wasLetIn({ db }: EngineDeps, client: unknown): Promise<boo
   return typeof client === 'string' && (await db.prepare('SELECT 1 FROM helpers WHERE client = ? LIMIT 1').bind(client).first()) !== null
 }
 
-/** Notes that it came by, and says who it is. Null if you removed it. */
+/** Notes that it came by, and says who it is. Null if you removed it, or if your account is paused. */
 export async function useHelper({ db, now }: EngineDeps, id: string): Promise<Helper | null> {
   const row = await db
-    .prepare('UPDATE helpers SET used_at = ?1 WHERE id = ?2 AND COALESCE(used_at, created_at) >= ?3 RETURNING owner_id, name, may_change')
+    .prepare(`UPDATE helpers SET used_at = ?1 WHERE id = ?2 AND COALESCE(used_at, created_at) >= ?3 AND owner_id ${IS_ACTIVE} RETURNING owner_id, name, may_change`)
     .bind(now(), id, now() - FORGOTTEN_AFTER)
     .first<{ owner_id: string; name: string; may_change: number }>()
   return row && { ownerId: row.owner_id, name: row.name, mayChange: row.may_change === 1 }

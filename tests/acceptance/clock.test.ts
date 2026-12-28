@@ -15,16 +15,16 @@ beforeEach(async () => {
 describe('When the clock stops', () => {
   it('the first page says so, and is quiet again when it rings', async () => {
     // A new Lintel has not heard it yet. That is no reason to worry anybody.
-    expect(await watchClock(world.deps)).toEqual([])
+    expect(await watchClock(world.deps, 'owner')).toEqual([])
     await world.tick()
     world.time += 9 * MINUTE
-    expect(await watchClock(world.deps)).toEqual([])
+    expect(await watchClock(world.deps, 'owner')).toEqual([])
     world.time += 3 * MINUTE
-    expect(await watchClock(world.deps)).toMatchObject([{ key: 'clock', title: 'Nothing started by itself for 12 minutes', href: '/usage' }])
+    expect(await watchClock(world.deps, 'owner')).toMatchObject([{ key: 'clock', title: 'Nothing started by itself for 12 minutes', href: '/usage' }])
     world.time += 3 * 60 * MINUTE
-    expect((await watchClock(world.deps))[0]!.title).toBe('Nothing started by itself for 3 hours')
+    expect((await watchClock(world.deps, 'owner'))[0]!.title).toBe('Nothing started by itself for 3 hours')
     await world.tick()
-    expect(await watchClock(world.deps)).toEqual([])
+    expect(await watchClock(world.deps, 'owner')).toEqual([])
   })
 
   it('a part that fails for ten minutes is told, and the others go on', async () => {

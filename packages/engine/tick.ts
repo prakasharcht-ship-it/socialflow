@@ -1,5 +1,6 @@
 import { renewDue } from './connections.ts'
 import { BLOCKED_NET, enqueue, wakeBlocked, wakeCallers, type EngineDeps } from './start.ts'
+import { IS_ACTIVE, OWNER } from './shares.ts'
 import { runDueTriggers, switchOff } from './triggers.ts'
 import { dayOf, releaseLimited } from './usage.ts'
 
@@ -62,7 +63,8 @@ export async function minuteTick(deps: EngineDeps, more: Record<string, () => Pr
 
 /**
  * Finds runs whose wake-up time has passed: a retry that is due, a message the
- * queue lost, or a run left behind when the server stopped.
+ * queue lost, or a run left behind when the server stopped. Those of the owner go
+ * first, so that other people never slow them down.
  */
 async function wakeRuns(deps: EngineDeps): Promise<void> {
   const { db } = deps
@@ -81,7 +83,7 @@ async function wakeRuns(deps: EngineDeps): Promise<void> {
       .bind(now, message),
     // Runs in a long line are not queued one by one, because that would use up
     // the free queue. One per workflow is enough to get the line moving.
-    db.prepare('UPDATE runs SET wake_at = ? WHERE wake_at <= ? AND blocked = 1 RETURNING workflow_id').bind(now + BLOCKED_NET, now),
+    db.prepare(`UPDATE runs SET wake_at = ? WHERE wake_at <= ? AND blocked = 1 AND owner_id ${IS_ACTIVE} RETURNING workflow_id`).bind(now + BLOCKED_NET, now),
   ])
   for (const id of new Set([...given!.results, ...blocked!.results].map((run) => run.workflow_id))) await wakeBlocked(deps, id)
 
@@ -92,7 +94,7 @@ async function wakeRuns(deps: EngineDeps): Promise<void> {
          crashes = crashes + (lease IS NOT NULL),
          lease = NULL,
          wake_at = ?2
-       WHERE id IN (SELECT id FROM runs WHERE wake_at <= ?1 ORDER BY wake_at LIMIT ${AT_ONCE})
+       WHERE id IN (SELECT id FROM runs WHERE wake_at <= ?1 AND owner_id ${IS_ACTIVE} ORDER BY owner_id <> '${OWNER}', wake_at LIMIT ${AT_ONCE})
        RETURNING id`,
     )
     .bind(now, now + 2 * MINUTE)
@@ -130,6 +132,6 @@ async function deleteOld({ db, now }: EngineDeps): Promise<void> {
         .bind(id, now() - keep_days * DAY),
       db.prepare('DELETE FROM audit_log WHERE owner_id = ? AND created_at < ?').bind(id, now() - KEEP_LOG),
     ]),
-    ...['ai_use', 'queue_use'].map((table) => db.prepare(`DELETE FROM ${table} WHERE day < ?`).bind(dayOf(now() - KEEP_DAY_COUNTS))),
+    ...['ai_use', 'queue_use', 'step_use'].map((table) => db.prepare(`DELETE FROM ${table} WHERE day < ?`).bind(dayOf(now() - KEEP_DAY_COUNTS))),
   ])
 }

@@ -250,6 +250,45 @@ export interface LogEntry {
   createdAt: number
 }
 
+/** Whether somebody is signed in, and who. */
+export interface SessionInfo {
+  signInCode: 'ready' | 'missing' | 'too short'
+  signedIn: boolean
+  /** Null if nobody is signed in. The owner is the one whose Cloudflare account this is. */
+  person: { name: string; isOwner: boolean } | null
+}
+
+/** Somebody who was invited, as the owner sees them. */
+export interface PersonInfo {
+  id: string
+  name: string
+  joinedAt: number
+  seenAt: number | null
+  pausedAt: number | null
+  /** The most actions in a month. */
+  allowance: number
+  /** Actions in this month. */
+  used: number
+  switchedOn: number
+}
+
+/** A link that nobody has used yet. */
+export interface InvitationInfo {
+  id: string
+  name: string
+  /** True if this person is here already, and gets a new sign-in code. */
+  isBack: boolean
+  endsAt: number
+}
+
+export interface People {
+  people: PersonInfo[]
+  invitations: InvitationInfo[]
+  /** How many people there can be at most, with the open invitations. */
+  most: number
+  share: { actions: number; switchedOn: number }
+}
+
 /** An app outside of Lintel that may work in it for you, such as Claude or Codex. */
 export interface HelperInfo {
   id: string
@@ -282,15 +321,18 @@ export interface Usage {
   month: string
   /** Successful actions in other apps in this month. */
   used: number
+  /** What holds: the smaller one of your own limit and your part. */
   limit: number | null
+  /** For somebody who was invited: the most that the owner gives them. */
+  allowance: number | null
   /** The most used first. Without a name: workflows that were deleted. */
   workflows: { id: string | null; name: string | null; actions: number }[]
   /** The last months in which something was done, oldest first. */
   months: { month: string; actions: number }[]
   ai: FreeUse
   queue: FreeUse
-  /** Bytes in the database. */
-  room: { used: number; all: number }
+  /** Bytes in the database. Only the owner can do something about it. */
+  room: { used: number; all: number } | null
 }
 
 export interface WorkflowSummary {

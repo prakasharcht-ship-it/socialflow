@@ -12,5 +12,6 @@ export { CUT_OFF, CUT_OFF_AFTER, dataForNow, decideHeld, onPublish, previewTrigg
 export { connectionWorksAgain, lifetime, readConnection, readOwnHost, readValues, sealed, secretRequest, signedRequest, useConnection, withAccount, type ConnectionRow } from './connections.ts'
 export { firstRound, keepExample, listen, readExamples, testStep } from './testing.ts'
 export { checkAddress, getPicture, request } from './outbound.ts'
-export { dayOf, monthOf, readLimit, readQueueUse } from './usage.ts'
+export { hasStepsLeft, IS_ACTIVE, OWNER, SHARE, ShareUsedUp, readStepUse } from './shares.ts'
+export { dayOf, monthOf, readLimit, readQueueUse, type Limit } from './usage.ts'
 export { makeVault, type Vault } from './vault.ts'

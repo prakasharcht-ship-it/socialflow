@@ -3,6 +3,7 @@ import { USUAL_EVERY, type Json, type TriggerDefinition, type TriggerPreview, ty
 import { openRequest, withAccount } from './connections.ts'
 import { fill } from './fill.ts'
 import { findTrigger } from './find.ts'
+import { checkSwitchedOn, IS_ACTIVE, OWNER } from './shares.ts'
 import { BLOCKED_NET, enqueue, SAFETY_NET, wakeSome, type EngineDeps } from './start.ts'
 
 const MINUTE = 60_000
@@ -32,7 +33,7 @@ interface DueRow {
   tidied_at: number
 }
 
-/** For the minute tick: starts what is scheduled for now, and looks for new items. */
+/** For the minute tick: starts what is scheduled for now, and looks for new items. The owner goes first. */
 export async function runDueTriggers(deps: EngineDeps): Promise<void> {
   const due = (kind: string, limit: number) =>
     deps.db
@@ -40,7 +41,7 @@ export async function runDueTriggers(deps: EngineDeps): Promise<void> {
         `SELECT t.workflow_id, w.owner_id, w.live_version, v.definition, t.next_at, t.every, t.primed, t.tidied_at
          FROM trigger_state t JOIN workflows w ON w.id = t.workflow_id
          JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
-         WHERE t.next_at <= ? AND t.every IS ${kind} AND w.is_on = 1 ORDER BY t.next_at LIMIT ${limit}`,
+         WHERE t.next_at <= ? AND t.every IS ${kind} AND w.is_on = 1 AND w.owner_id ${IS_ACTIVE} ORDER BY w.owner_id <> '${OWNER}', t.next_at LIMIT ${limit}`,
       )
       .bind(deps.now())
   const [schedules, looks] = await deps.db.batch<DueRow>([due('NULL', SCHEDULES_PER_TICK), due('NOT NULL', LOOKS_PER_TICK)])
@@ -242,6 +243,7 @@ export async function switchOn(deps: EngineDeps, ownerId: string, workflowId: st
     .first<{ is_on: number; live_version: number; definition: string }>()
   if (row === null) return false
   if (row.is_on === 1) return true
+  await checkSwitchedOn(deps, ownerId)
 
   const { trigger } = JSON.parse(row.definition) as WorkflowDefinition
   const kind = findTrigger(deps.connectors, trigger.connector, trigger.trigger)?.kind

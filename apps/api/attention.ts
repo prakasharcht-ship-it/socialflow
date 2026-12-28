@@ -1,4 +1,4 @@
-import { CUT_OFF, CUT_OFF_AFTER, readClock, readLimit, type EngineDeps } from '#engine'
+import { CUT_OFF, CUT_OFF_AFTER, OWNER, readClock, readLimit, type EngineDeps, type Limit } from '#engine'
 import type { Attention } from '#shared'
 
 const MINUTE = 60_000
@@ -6,15 +6,18 @@ const MINUTE = 60_000
 const TOO_QUIET = 10 * MINUTE
 /** An account that only the person can renew is no surprise then. */
 export const REMIND_BEFORE = 7 * 24 * 60 * MINUTE
+/** Only the owner can look into Cloudflare. */
 const TRY_THIS = 'Often something free of Cloudflare is used up for today, and it goes on by itself tomorrow. If not, open lintel in Cloudflare and look at its logs.'
 
 /** Whether the clock that starts everything still rings. Only the screens can tell, because without it there are no alerts. */
-export async function watchClock(deps: EngineDeps): Promise<Attention[]> {
+export async function watchClock(deps: EngineDeps, ownerId: string): Promise<Attention[]> {
   const clock = await readClock(deps)
   const silent = clock === null ? 0 : deps.now() - clock.at
   if (silent < TOO_QUIET) return []
-  return [{ key: 'clock', title: `Nothing started by itself for ${lasting(silent)}`, detail: `Schedules, timed checks and waiting runs stand still. ${TRY_THIS}`, href: '/usage' }]
+  return [{ key: 'clock', title: `Nothing started by itself for ${lasting(silent)}`, detail: `Schedules, timed checks and waiting runs stand still. ${ownerId === OWNER ? TRY_THIS : 'The person who runs this Lintel sees that too.'}`, href: '/usage' }]
 }
+
+const count = (value: number | null) => (value ?? 0).toLocaleString('en')
 
 function lasting(ms: number): string {
   const minutes = Math.round(ms / MINUTE)
@@ -52,7 +55,8 @@ export async function listAttention(deps: EngineDeps, ownerId: string): Promise<
     readLimit(deps, ownerId),
   ])
   const held = Number(limited!.results[0]!['held'])
-  const broken = Object.entries((await readClock(deps))?.broken ?? {}).filter(([, since]) => now() - since >= TOO_QUIET)
+  const { most, allowance } = limit!.results[0] as unknown as Limit
+  const broken = Object.entries((ownerId === OWNER && (await readClock(deps))?.broken) || {}).filter(([, since]) => now() - since >= TOO_QUIET)
   return [
     ...broken.map(([part, since]) => ({
       key: `broken:${part}`,
@@ -88,7 +92,7 @@ export async function listAttention(deps: EngineDeps, ownerId: string): Promise<
           {
             key: 'limit',
             title: 'Your monthly limit is reached',
-            detail: `${held === 1 ? 'One run waits' : `${held} runs wait`} for the next month. If you raise the limit of ${Number(limit!.results[0]!['month_limit']).toLocaleString('en')} actions, ${held === 1 ? 'it goes' : 'they go'} on now.`,
+            detail: `${held === 1 ? 'One run waits' : `${held} runs wait`} for the next month. ${most === allowance ? `Your part is ${count(most)} actions a month. The person who invited you can give you more.` : `If you raise the limit of ${count(most)} actions, ${held === 1 ? 'it goes' : 'they go'} on now.`}`,
             href: '/usage',
           },
         ]),

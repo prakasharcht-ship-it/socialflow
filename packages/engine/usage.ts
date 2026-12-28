@@ -34,11 +34,20 @@ export function countConfirmed({ db, now }: EngineDeps, held: string, ...values:
     .bind(monthOf(now()), ...values)
 }
 
+/** The smaller one of two limits: yours, and the one that the owner gave you. Empty if there is none. */
+const LIMIT = 'MIN(COALESCE(u.month_limit, u.allowance), COALESCE(u.allowance, u.month_limit))'
 const USED = `(SELECT COALESCE(SUM(actions), 0) FROM usage WHERE owner_id = u.id AND month = ?1)`
 
-/** The limit you set, or null, and what was used of it this month. */
+export interface Limit {
+  /** The most actions in this month, or null. */
+  most: number | null
+  /** The part of a person who was invited. They can not make it larger. */
+  allowance: number | null
+  used: number
+}
+
 export function readLimit({ db, now }: EngineDeps, ownerId: string): D1PreparedStatement {
-  return db.prepare(`SELECT u.month_limit, ${USED} AS used FROM users u WHERE u.id = ?2`).bind(monthOf(now()), ownerId)
+  return db.prepare(`SELECT ${LIMIT} AS most, u.allowance, ${USED} AS used FROM users u WHERE u.id = ?2`).bind(monthOf(now()), ownerId)
 }
 
 /** For the minute tick: a new month has begun, or you raised the limit. */
@@ -47,7 +56,7 @@ export async function releaseLimited({ db, now }: EngineDeps): Promise<void> {
     .prepare(
       // Every minute, so it must never look through all old runs.
       `UPDATE runs INDEXED BY runs_held SET status = 'waiting', hold = NULL, message = NULL, wake_at = ?2
-       WHERE hold = 'limit' AND status = 'on hold' AND owner_id IN (SELECT u.id FROM users u WHERE u.month_limit IS NULL OR u.month_limit > ${USED})`,
+       WHERE hold = 'limit' AND status = 'on hold' AND owner_id IN (SELECT u.id FROM users u WHERE ${LIMIT} IS NULL OR ${LIMIT} > ${USED})`,
     )
     .bind(monthOf(now()), now())
     .run()

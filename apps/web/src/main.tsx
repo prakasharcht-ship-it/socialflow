@@ -3,6 +3,7 @@ import './style.css'
 import './site/site.css'
 import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
+import type { SessionInfo } from '#shared'
 import { api, go, useLoad, usePath } from './lib.ts'
 import { Gone, Link, Loading, Logo, Problem } from './parts.tsx'
 import { forgetThisDevice } from './alerts.ts'
@@ -10,6 +11,8 @@ import { Allow } from './screens/Allow.tsx'
 import { Apps } from './screens/Apps.tsx'
 import { BackFromApp, Connection, Connections, NewConnection } from './screens/Connections.tsx'
 import { History } from './screens/History.tsx'
+import { Join } from './screens/Join.tsx'
+import { People } from './screens/People.tsx'
 import { Run } from './screens/Run.tsx'
 import { Setup, SignIn } from './screens/SignIn.tsx'
 import { FromInstagram } from './screens/FromInstagram.tsx'
@@ -23,7 +26,7 @@ import { placeAt } from './recipes.ts'
 import { isPublic, Site } from './site/Site.tsx'
 
 function App() {
-  const session = useLoad<{ signInCode: 'ready' | 'missing' | 'too short'; signedIn: boolean }>('/session')
+  const session = useLoad<SessionInfo>('/session')
   const path = usePath()
 
   useEffect(() => {
@@ -64,13 +67,14 @@ function App() {
   const setup = placeAt(place)
   // An app sent you here, so there is nothing around its question that leads away from it.
   const isAsked = section === 'allow'
-  const { signedIn } = session.data
+  const { signedIn, person } = session.data
+  if (section === 'join') return <Join person={person} onDone={session.reload} />
   if ((!signedIn && isPublic(section)) || section === 'welcome' || section === 'privacy') return <Site section={section} id={id} signedIn={signedIn} />
-  if (!signedIn) return <SignIn onDone={session.reload} why={isAsked ? 'An app wants to work in Lintel. Sign in first, then you decide.' : ''} />
+  if (!person) return <SignIn onDone={session.reload} why={isAsked ? 'An app wants to work in Lintel. Sign in first, then you decide.' : ''} />
   if (section === 'sign-in') return <GoOn />
   if (isAsked) return <Allow />
 
-  const tab = section === 'apps' || section.startsWith('connect') ? 'connections' : ['history', 'usage', 'settings'].includes(section) ? section : 'workflows'
+  const tab = section === 'apps' || section.startsWith('connect') ? 'connections' : section === 'people' ? 'settings' : ['history', 'usage', 'settings'].includes(section) ? section : 'workflows'
   const signOut = async () => {
     await forgetThisDevice().catch(() => {})
     await api('POST', '/sign-out').catch(() => {})
@@ -127,7 +131,9 @@ function App() {
         ) : section === 'usage' ? (
           <Usage />
         ) : section === 'settings' ? (
-          <Settings onSignOut={() => void signOut()} onSignedOut={session.reload} />
+          <Settings person={person} onSignOut={() => void signOut()} onSignedOut={session.reload} />
+        ) : section === 'people' && person.isOwner ? (
+          <People />
         ) : section === '' || section === 'workflows' ? (
           <Workflows />
         ) : (

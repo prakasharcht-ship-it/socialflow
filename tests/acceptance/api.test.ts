@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { prepareDatabase } from '#database'
 import type { RunDetail, WorkflowDetail } from '#shared'
+import { api } from '../../apps/api/api.ts'
 import { readSession, sessionCookie } from '../../apps/api/session.ts'
 import { fromInstagram, PLACES, type Answers } from '../../apps/web/src/recipes.ts'
 import { filter, http } from '../helpers.ts'
@@ -45,7 +46,11 @@ beforeEach(async () => {
 
 describe('Signing in', () => {
   it('everything is closed without it', async () => {
-    for (const [method, path] of [['GET', '/api/workflows'], ['POST', '/api/workflows'], ['GET', '/api/runs'], ['DELETE', '/api/workflows/x'], ['POST', '/api/runs/x/stop'], ['GET', '/api/connections'], ['POST', '/api/connections'], ['PUT', '/api/connections/x'], ['DELETE', '/api/connections/x'], ['POST', '/api/connections/x/test'], ['POST', '/api/connections/x/approve'], ['POST', '/api/connections/finish'], ['POST', '/api/triggers/preview'], ['POST', '/api/workflows/x/held'], ['GET', '/api/attention'], ['POST', '/api/runs/x/approve'], ['POST', '/api/runs/x/refuse'], ['POST', '/api/choices'], ['GET', '/api/picture?url=https://example.com/a.jpg'], ['GET', '/api/usage'], ['GET', '/api/settings'], ['PATCH', '/api/settings'], ['POST', '/api/devices'], ['DELETE', '/api/devices/x'], ['POST', '/api/alerts/test'], ['GET', '/api/log'], ['POST', '/api/sign-out-everywhere'], ['PATCH', '/api/workflows/x'], ['PUT', '/api/workflows/x/draft'], ['POST', '/api/workflows/x/drop-draft'], ['POST', '/api/workflows/x/publish'], ['GET', '/api/workflows/x/versions'], ['POST', '/api/workflows/x/versions/1/open'], ['GET', '/api/workflows/x/examples'], ['PUT', '/api/workflows/x/example'], ['POST', '/api/workflows/x/listen'], ['POST', '/api/workflows/x/test'], ['POST', '/api/drafts'], ['DELETE', '/api/workflows/x/described'], ['GET', '/api/folders'], ['POST', '/api/folders'], ['PATCH', '/api/folders/x'], ['DELETE', '/api/folders/x'], ['GET', '/api/helpers'], ['POST', '/api/helpers/ask'], ['POST', '/api/helpers/allow'], ['POST', '/api/helpers/refuse'], ['PATCH', '/api/helpers/x'], ['DELETE', '/api/helpers/x']] as const) {
+    const open = ['GET /api/session', 'GET /api/connectors', 'POST /api/sign-in', 'POST /api/sign-out', 'POST /api/invitation', 'POST /api/join']
+    const closed = [...new Set(api.routes.filter((route) => route.method !== 'ALL').map((route) => `${route.method} ${route.path}`))].filter((route) => !open.includes(route))
+    expect(closed.length).toBeGreaterThan(55)
+    for (const route of closed) {
+      const [method, path] = route.replace(/:\w+/g, 'x').split(' ') as [string, string]
       expect((await call(method, path)).status, path).toBe(401)
     }
   })
@@ -61,7 +66,7 @@ describe('Signing in', () => {
     expect(answer.status).toBe(200)
     for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict']) expect(answer.headers.get('set-cookie')).toContain(part)
     await signIn()
-    expect((await call('GET', '/api/session')).body).toEqual({ signInCode: 'ready', signedIn: true })
+    expect((await call('GET', '/api/session')).body).toEqual({ signInCode: 'ready', signedIn: true, person: { name: 'Owner', isOwner: true } })
   })
 
   it('a changed, expired or foreign cookie is worthless', async () => {
@@ -86,7 +91,7 @@ describe('Signing in', () => {
     expect(answer.headers.get('set-cookie')).toContain('Max-Age=0')
     for (const old of [cookie, phone]) {
       expect((await call('GET', '/api/workflows', undefined, { cookie: old })).status).toBe(401)
-      expect((await call('GET', '/api/session', undefined, { cookie: old })).body).toEqual({ signInCode: 'ready', signedIn: false })
+      expect((await call('GET', '/api/session', undefined, { cookie: old })).body).toEqual({ signInCode: 'ready', signedIn: false, person: null })
     }
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM devices').first<{ n: number }>())!.n).toBe(0)
 

@@ -75,7 +75,7 @@ function PublicApps() {
 
 function Privacy() {
   useTitle('Privacy')
-  useEffect(() => window.scrollTo(0, 0), [])
+  useEffect(() => void window.scrollTo(0, 0), [])
   return (
     <article className="words">
       <h1>Privacy</h1>
@@ -84,6 +84,7 @@ function Privacy() {
       <p>Lintel stores nothing about you. There are no ads, no counters and no programs of other companies on these pages.</p>
       <h2>If you have an account</h2>
       <ul>
+        <li>Your name, as the person who invited you wrote it, and a fingerprint of your sign-in code, but not the code itself.</li>
         <li>Your workflows, with everything you wrote in them.</li>
         <li>The history of your runs, with the data that went through them, such as the text of a post. Finished runs are deleted after the number of days in your settings.</li>
         <li>The keys and approvals of the apps that you connect. They are encrypted before they are stored, and no screen shows them again.</li>
@@ -96,9 +97,9 @@ function Privacy() {
       <h2>What Lintel does with your Google, Meta and LinkedIn account</h2>
       <p>Only what the steps of your own workflows say: read your own posts, add rows to a spreadsheet that you chose, send an email, or publish a post. What Lintel reads there is used for nothing else, and never to train an AI.</p>
       <h2>How to get rid of it</h2>
-      <p>Delete a workflow, and its history goes with it. Delete a connection, and its key is gone. You can also take the approval back at the app itself, at any time.</p>
+      <p>Delete a workflow, and its history goes with it. Delete a connection, and its key is gone. You can also take the approval back at the app itself, at any time. If you were invited, “Delete my account” in the settings deletes everything of yours at once.</p>
       <h2>Who is responsible</h2>
-      <p>The person who runs this Lintel, and who gave you access to it. Ask them if you want to know, change or delete something.</p>
+      <p>The person who runs this Lintel, and who invited you. Ask them if you want to know, change or delete something. In Lintel they see your name, when you were last here, how many of your workflows are on, and how many actions you used, but not the workflows themselves. Lintel runs in their Cloudflare account, so they could technically read what is stored there. Accept an invitation only from somebody you trust.</p>
     </article>
   )
 }

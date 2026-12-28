@@ -5,6 +5,7 @@ export interface Call {
   url: string
   headers: Headers | Record<string, string>
   body: string
+  bytes?: Uint8Array
 }
 export interface Answer {
   status?: number
@@ -241,8 +242,9 @@ export class PretendThreads {
 }
 
 /** Lets each address reach its own pretend app. */
-export function route(call: Call, instagram: PretendInstagram, buffer: PretendBuffer, threads?: PretendThreads): Answer {
+export function route(call: Call, instagram: PretendInstagram, buffer: PretendBuffer, threads?: PretendThreads, google?: PretendGoogle): Answer {
   const { host } = new URL(call.url)
+  if (google && host.endsWith('googleapis.com')) return google.route(call)
   if (threads && host === 'graph.threads.com') return threads.answer(call)
   if (host === 'graph.facebook.com') return instagram.answer(call)
   if (host === 'api.buffer.com' || host === 'uploads.buffer.com') return buffer.answer(call)
@@ -274,7 +276,16 @@ export class PretendGoogle {
   /** What you leave ticked on the page of Google. */
   gives = (asked: string) => asked
   testing = false
-  switchedOn = ['gmail.googleapis.com', 'sheets.googleapis.com']
+  switchedOn = ['gmail.googleapis.com', 'sheets.googleapis.com', 'youtube.googleapis.com']
+  /** Whether this account has a channel on YouTube. */
+  hasChannel = true
+  videos: { id: string; time: string; size: number; snippet: any; status: any }[] = []
+  private uploads = new Map<string, { about: any; video?: string }>()
+  /** Runs when a whole video has arrived. Return an answer to lose the real one. */
+  afterVideo: () => Answer | null = () => null
+  /** Runs before anything else on YouTube. Return an answer to give that instead. */
+  youtubeSays: (method: string, url: URL) => Answer | null = () => null
+  now: () => number = () => 0
   sent: { from: string; to: string; subject: string; text: string }[] = []
   sheets: PretendSheet[] = [{ id: 0, title: 'My posts', cells: [], rows: 1000 }]
   spreadsheet = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd'
@@ -295,7 +306,7 @@ export class PretendGoogle {
     return `${q.get('redirect_uri')}?${new URLSearchParams({ state: q.get('state')!, code: '4/pretend-code' })}`
   }
 
-  route({ url: address, method, headers, body }: Call): Answer {
+  route({ url: address, method, headers, body, bytes }: Call): Answer {
     const url = new URL(address)
     if (url.host === 'oauth2.googleapis.com') return this.token(new URLSearchParams(body))
     if (new Headers(headers).get('authorization') !== `Bearer ${this.access}`) return this.no(401, 'UNAUTHENTICATED', 'Request had invalid authentication credentials.')
@@ -303,6 +314,7 @@ export class PretendGoogle {
     if (!this.switchedOn.includes(url.host)) {
       return { status: 403, body: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'The API has not been used in project 1234 before or it is disabled.', details: [{ reason: 'SERVICE_DISABLED' }] } } }
     }
+    if (url.host === 'youtube.googleapis.com') return this.youtubeSays(method, url) ?? this.youtube(url, method, new Headers(headers), body, bytes)
     const answer = url.host === 'gmail.googleapis.com' ? this.mail(JSON.parse(body)) : this.sheet(url, method, body)
     if (method === 'POST' && this.loses > 0 && !url.pathname.endsWith('ByDataFilter')) {
       this.loses--
@@ -323,6 +335,39 @@ export class PretendGoogle {
     const first = form.get('grant_type') === 'authorization_code'
     const scope = this.gives(this.asked).replace(/\bemail\b(?! )/, 'https://www.googleapis.com/auth/userinfo.email')
     return { body: { access_token: this.access, expires_in: 3599, scope, token_type: 'Bearer', ...(first ? { refresh_token: this.refresh } : {}), ...(this.testing ? { refresh_token_expires_in: 604_799 } : {}) } }
+  }
+
+  private youtube(url: URL, method: string, headers: Headers, body: string, bytes?: Uint8Array): Answer {
+    const snippetOf = (snippet: object) => ({ ...snippet, channelTitle: 'Studio films' })
+    if (url.pathname === '/youtube/v3/channels') {
+      return { body: this.hasChannel ? { items: [{ id: 'UC1', snippet: { title: 'Studio films' }, contentDetails: { relatedPlaylists: { likes: 'LL', uploads: 'UU1' } } }] } : { pageInfo: { totalResults: 0 } } }
+    }
+    if (url.pathname === '/youtube/v3/playlistItems') {
+      if (url.searchParams.get('playlistId') !== 'UU1' || this.videos.length === 0) return { status: 404, body: { error: { code: 404, message: 'The playlist cannot be found.', errors: [{ reason: 'playlistNotFound' }] } } }
+      return { body: { items: [...this.videos].reverse().map(({ id, time, snippet }) => ({ snippet: { ...snippetOf(snippet), publishedAt: time, resourceId: { kind: 'youtube#video', videoId: id } } })) } }
+    }
+    if (url.pathname !== '/upload/youtube/v3/videos') throw new Error(`YouTube has nothing at ${url.pathname}`)
+    if (method === 'POST') {
+      const about = JSON.parse(body)
+      const { title, description } = about.snippet
+      if (url.searchParams.get('uploadType') !== 'resumable' || url.searchParams.get('part') !== 'snippet,status') throw new Error('This is not how a video gets to YouTube')
+      if (title === '' || title.length > 100 || /[<>]/.test(title)) return { status: 400, body: { error: { code: 400, message: 'The request metadata specifies an invalid or empty video title.', errors: [{ reason: 'invalidTitle' }] } } }
+      if (description.length > 5000 || /[<>]/.test(description)) return { status: 400, body: { error: { code: 400, message: 'The request metadata specifies an invalid video description.', errors: [{ reason: 'invalidDescription' }] } } }
+      const id = `upload-${this.uploads.size + 1}`
+      this.uploads.set(id, { about })
+      return { headers: { location: `${url.href}&upload_id=${id}` }, body: '' }
+    }
+    const upload = this.uploads.get(url.searchParams.get('upload_id') ?? '')
+    if (!upload) return this.no(404, 'NOT_FOUND', 'Requested entity was not found.')
+    const read = () => {
+      const { id, snippet, status } = this.videos.find((video) => video.id === upload.video)!
+      return { status: 201, body: { kind: 'youtube#video', id, snippet: snippetOf(snippet), status } }
+    }
+    if (headers.get('content-range') === 'bytes */*') return upload.video ? read() : { status: 308, body: '' }
+    if (!bytes || upload.video) throw new Error('There is no video in it, or it is there already')
+    upload.video = `video-${this.videos.length + 1}`
+    this.videos.push({ id: upload.video, time: new Date(this.now()).toISOString(), size: bytes.length, ...upload.about })
+    return this.afterVideo() ?? read()
   }
 
   private mail({ raw }: { raw?: string }): Answer {

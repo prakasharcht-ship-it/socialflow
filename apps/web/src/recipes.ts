@@ -130,8 +130,8 @@ export interface Answers {
   about: string
   /** Shows each text before it goes out. */
   askFirst: boolean
-  /** Threads also works without Buffer. */
-  through: { connector: 'buffer' | 'threads'; connection: string }
+  /** Threads and YouTube also work without Buffer. */
+  through: { connector: 'buffer' | 'threads' | 'youtube'; connection: string }
   /** The other boxes of the step that posts, such as the page and the time. */
   target: JsonObject
 }

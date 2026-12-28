@@ -26,9 +26,8 @@ export default defineConnector({
   signIns: {
     google: googleSignIn({
       ...service,
-      site: SITE,
-      scope: 'https://www.googleapis.com/auth/gmail.send',
-      allows: 'Send email on your behalf',
+      sites: [SITE],
+      scopes: { 'https://www.googleapis.com/auth/gmail.send': 'Send email on your behalf' },
       withAddress: true,
       test: async (request) => {
         // There is no message in it, so nothing can be sent. Google refuses it only after it checked the sign-in.

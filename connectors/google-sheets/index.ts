@@ -36,9 +36,8 @@ export default defineConnector({
   signIns: {
     google: googleSignIn({
       ...service,
-      site: SITE,
-      scope: 'https://www.googleapis.com/auth/spreadsheets',
-      allows: 'See, edit, create, and delete all your Google Sheets spreadsheets',
+      sites: [SITE],
+      scopes: { 'https://www.googleapis.com/auth/spreadsheets': 'See, edit, create, and delete all your Google Sheets spreadsheets' },
       test: async (request) => {
         try {
           await call(request, 'nothing-has-this-name?fields=spreadsheetId')

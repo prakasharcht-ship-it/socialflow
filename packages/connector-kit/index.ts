@@ -83,6 +83,11 @@ export interface OutboundInit {
   method?: string
   headers?: Record<string, string>
   body?: string | Uint8Array<ArrayBuffer>
+  /**
+   * Instead of `body`: a file from another web address, however large. It is passed
+   * on piece by piece and never kept. The sign-in does not go to that address.
+   */
+  file?: { address: string; kind: 'video' }
 }
 
 export interface OutboundResponse {

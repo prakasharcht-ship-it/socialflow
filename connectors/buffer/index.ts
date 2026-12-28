@@ -1,5 +1,6 @@
 import { defineConnector, pictures, StepError, text, type Action, type ActionContext, type Request } from '#connector-kit'
 import type { Choice, Field, Json, JsonObject } from '#shared'
+import { CATEGORIES, MOST_ON_YOUTUBE, readTexts } from '../youtube/words.ts'
 import { API_SITE, ask, KEY_PAGE, list, look, nodes, UPLOAD_SITE } from './api.ts'
 import { upload, type Stored } from './upload.ts'
 
@@ -7,8 +8,8 @@ import { upload, type Stored } from './upload.ts'
 const NETWORKS: Record<string, string> = { linkedin: 'LinkedIn', twitter: 'X', threads: 'Threads', bluesky: 'Bluesky', mastodon: 'Mastodon' }
 const YOUTUBE = { youtube: 'YouTube' }
 const MOST_ON_LINKEDIN = { characters: 3000, pictures: 20 }
-/** What YouTube takes. A Short is upright or square, and has at most three minutes. */
-const MOST_ON_YOUTUBE = { title: 100, description: 5000, shortMs: 180_000 }
+/** A Short is upright or square, and not longer than this. */
+const LONGEST_SHORT_MS = 180_000
 /** Some networks take fewer pictures than Instagram, and how many changes now and then. So Buffer decides, and only if it says no, just the first ones go out. */
 const SURELY_FINE: Record<string, number> = { twitter: 4, bluesky: 4, mastodon: 4, threads: 10 }
 /** The clocks of Buffer and Lintel may differ a little. */
@@ -153,23 +154,7 @@ export default defineConnector({
           label: 'Category',
           type: 'dropdown',
           default: '22',
-          options: [
-            { value: '22', label: 'People and blogs' },
-            { value: '26', label: 'How-to and style' },
-            { value: '27', label: 'Education' },
-            { value: '28', label: 'Science and technology' },
-            { value: '19', label: 'Travel and events' },
-            { value: '24', label: 'Entertainment' },
-            { value: '1', label: 'Film and animation' },
-            { value: '10', label: 'Music' },
-            { value: '17', label: 'Sports' },
-            { value: '15', label: 'Pets and animals' },
-            { value: '20', label: 'Gaming' },
-            { value: '2', label: 'Cars and vehicles' },
-            { value: '23', label: 'Comedy' },
-            { value: '25', label: 'News and politics' },
-            { value: '29', label: 'Nonprofits' },
-          ],
+          options: CATEGORIES,
         },
         when,
       ],
@@ -207,22 +192,8 @@ interface Post {
 
 const readPost = (input: JsonObject): Post => ({ words: text(input, 'text'), all: pictures(input, 'pictures'), video: text(input, 'video').trim() })
 
-/** YouTube refuses the signs < and >. A title that is too long ends after a word. */
-function readTexts(input: JsonObject): { title: string; description: string } {
-  const plain = (key: string) => text(input, key).replace(/[<>]/g, '').trim()
-  const given = plain('title').replace(/\s+/g, ' ')
-  const all = plain('text')
-  const [first = '', ...rest] = all.split('\n')
-  const whole = given === '' ? first.trim() : given
-  const title = whole.length <= MOST_ON_YOUTUBE.title ? whole : `${whole.slice(0, MOST_ON_YOUTUBE.title).replace(/\s*\S*$/, '') || whole.slice(0, MOST_ON_YOUTUBE.title - 1)}…`
-  // Nobody wants to read the same line twice.
-  const description = given === '' && title === whole ? rest.join('\n').trim() : all
-  if (description.length > MOST_ON_YOUTUBE.description) throw new StepError('badData', `The description has ${description.length} characters. YouTube takes at most ${MOST_ON_YOUTUBE.description}.`)
-  return { title, description }
-}
-
 /** Where Buffer could not measure it, a video is most likely a reel. */
-const isShort = ({ width, height, durationMs }: Stored): boolean => height >= width && durationMs <= MOST_ON_YOUTUBE.shortMs
+const isShort = ({ width, height, durationMs }: Stored): boolean => height >= width && durationMs <= LONGEST_SHORT_MS
 
 /** The page or profile, if Buffer can post there right now. */
 async function openChannel(request: Request, input: JsonObject): Promise<JsonObject> {

@@ -6,7 +6,7 @@ import { createConnection, finishApproval, listConnections, startApproval } from
 import { cutTo } from '../../packages/engine/ai.ts'
 import { fromInstagram, type Answers } from '../../apps/web/src/recipes.ts'
 import { MINUTE, World } from '../helpers.ts'
-import { PretendBuffer, PretendInstagram, PretendThreads, route, type Answer } from '../pretend.ts'
+import { PretendBuffer, PretendGoogle, PretendInstagram, PretendThreads, route, type Answer } from '../pretend.ts'
 
 const DAY = 24 * 60 * MINUTE
 const HOST = 'https://lintel.example.workers.dev'
@@ -14,6 +14,9 @@ let world: World
 let instagram: PretendInstagram
 let buffer: PretendBuffer
 let threads: PretendThreads
+let google: PretendGoogle
+/** What the address of a video on Instagram gives. */
+let film: () => Response
 let accounts: { instagram: string; buffer: string }
 
 const answer = ({ status = 200, body, headers }: Answer) => Response.json(body ?? null, { status, ...(headers ? { headers } : {}) })
@@ -27,9 +30,9 @@ async function connect(connector: string, signIn: string, values: Record<string,
 
 const appValues = () => ({ appId: threads.appId, appSecret: threads.appSecret })
 
-async function approve(id: string): Promise<{ name: string } | { problems: string[] }> {
+async function approve(id: string, app: { approve: (page: string) => string } = threads): Promise<{ name: string } | { problems: string[] }> {
   const { address } = (await startApproval(world.deps, 'owner', id, HOST)) as { address: string }
-  const back = new URL(threads.approve(address)).searchParams
+  const back = new URL(app.approve(address)).searchParams
   return finishApproval(world.deps, 'owner', { state: back.get('state')!, code: back.get('code')!, error: '' }, HOST)
 }
 
@@ -39,13 +42,38 @@ async function connectThreads(): Promise<string> {
   return id
 }
 
+async function connectYouTube(): Promise<string> {
+  const id = await connect('youtube', 'google', { clientId: google.clientId, clientSecret: google.clientSecret })
+  expect(await approve(id, google)).toEqual({ name: 'My youtube' })
+  return id
+}
+
+const FILM_SIZE = 3_000_000
+/** A video that comes in pieces, as on the real internet. */
+function filmOf({ size = FILM_SIZE, breaksAt = Infinity, ...headers }: { size?: number; breaksAt?: number; [name: string]: unknown } = {}): Response {
+  let given = 0
+  const body = new ReadableStream({
+    pull(c) {
+      if (given >= breaksAt) return c.error(new Error('The connection broke'))
+      if (given >= size) return c.close()
+      const piece = Math.min(65_536, size - given)
+      given += piece
+      c.enqueue(new Uint8Array(piece))
+    },
+  })
+  return new Response(body, { headers: { 'content-type': 'video/mp4', 'content-length': String(size), ...(headers as Record<string, string>) } })
+}
+
 beforeEach(async () => {
   world = await World.create()
   instagram = new PretendInstagram()
   buffer = new PretendBuffer(() => world.time)
   threads = new PretendThreads(() => world.time)
   buffer.channels.push({ id: 'chan-yt', name: 'studio', displayName: 'Studio films', service: 'youtube', descriptor: 'YouTube Channel', isDisconnected: false, isLocked: false, organizationId: 'org1' })
-  world.app = (call) => answer(route(call, instagram, buffer, threads))
+  google = new PretendGoogle()
+  google.now = () => world.time
+  film = () => filmOf()
+  world.app = (call) => (new URL(call.url).host === 'scontent.example.net' ? film() : answer(route(call, instagram, buffer, threads, google)))
   world.brain = () => says('A calm new library.')
   accounts = { instagram: await connect('instagram', 'token', { token: instagram.token }), buffer: await connect('buffer', 'key', { key: buffer.key }) }
   world.calls = []
@@ -236,6 +264,128 @@ describe('From Instagram to YouTube', () => {
     const list = async (part: string) => (await loadChoices(world.deps, 'owner', { connector: 'buffer', kind: 'action', part, field: 'channel', connection: accounts.buffer, input: {} }))!.map(({ label, group }) => `${group}: ${label}`)
     expect(await list('postVideo')).toEqual(['YouTube: Studio films (YouTube Channel)'])
     expect(await list('createPost')).toEqual(['LinkedIn: Studio Page (LinkedIn Page)', 'X: me (Twitter Profile, X)'])
+  })
+})
+
+describe('From Instagram to YouTube, without Buffer', () => {
+  const settings = { category: '26', visibility: 'public', madeWithAi: 'yes' }
+  const direct = async (more: object = {}) => ({ place: 'youtube', through: { connector: 'youtube', connection: await connectYouTube() }, target: { ...settings, ...more } }) as const
+  const step = async (input: object = {}): Promise<StepDefinition> => ({ key: 'post', connector: 'youtube', action: 'postVideo', connection: await connectYouTube(), input: { video: 'https://scontent.example.net/v/a.mp4', title: 'The library', text: 'Words', ...input } })
+  const uploads = () => world.calls.filter((c) => c.method === 'POST' && c.url.includes('/upload/'))
+
+  beforeEach(() => {
+    world.brain = () => ({ response: { title: 'A calm new library', text: 'We used <local> stone.' }, usage: { prompt_tokens: 400, completion_tokens: 60 } })
+  })
+
+  it('uploads each new reel by itself, whole, with everything that YouTube wants to know', async () => {
+    const workflow = await switchOn(await direct())
+    publish('photo')
+    await world.pass(16)
+    expect(await runs(workflow)).toEqual([])
+    world.calls = []
+    expect(await newPost(workflow, ['VIDEO'])).toMatchObject({
+      status: 'success',
+      steps: [{}, {}, { output: { id: 'video-1', link: 'https://www.youtube.com/watch?v=video-1', title: 'A calm new library', channel: 'Studio films', videos: 1 } }],
+    })
+    expect(google.videos).toMatchObject([{ size: FILM_SIZE, snippet: { title: 'A calm new library', description: 'We used local stone.', categoryId: '26' }, status: { privacyStatus: 'public', selfDeclaredMadeForKids: false, containsSyntheticMedia: true } }])
+    expect(world.calls.some((c) => c.url.includes('buffer.com'))).toBe(false)
+  })
+
+  it('the sign-in goes only to YouTube, never to the address of the video', async () => {
+    expect(await runStep(await step())).toMatchObject({ status: 'success' })
+    const call = world.calls.find((c) => c.url.includes('scontent.example.net'))!
+    expect(new Headers(call.headers).has('authorization')).toBe(false)
+    expect(world.calls.filter((c) => c.url.includes('/upload/')).every((c) => new Headers(c.headers).get('authorization')?.startsWith('Bearer ya29.'))).toBe(true)
+  })
+
+  it('refuses private addresses, web pages and videos that are gone, before anything is online', async () => {
+    const one = await step()
+    const run = (input: object) => runStep({ ...one, input: { ...one.input, ...input } })
+    for (const video of ['http://169.254.169.254/a.mp4', 'http://localhost/a.mp4', 'http://10.0.0.7/a.mp4', 'file:///etc/passwd']) expect((await run({ video })).status, video).toBe('error')
+    film = () => filmOf({ 'content-type': 'text/html' })
+    expect(await run({})).toMatchObject({ status: 'error', message: expect.stringContaining('There is no video at this address') })
+    film = () => new Response('URL signature expired', { status: 403 })
+    expect(await run({})).toMatchObject({ status: 'error', message: expect.stringContaining('is not at scontent.example.net any more') })
+    film = () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/a.mp4' } })
+    expect(await run({})).toMatchObject({ status: 'error', message: expect.stringContaining('private address') })
+    expect(await run({ video: ' ' })).toMatchObject({ status: 'error', message: expect.stringContaining('only videos') })
+    expect(await run({ title: '', text: '' })).toMatchObject({ status: 'error', message: expect.stringContaining('needs a title') })
+    expect(google.videos).toEqual([])
+  })
+
+  it('also takes a video whose size is not known', async () => {
+    film = () => {
+      const { body } = filmOf()
+      return new Response(body, { headers: { 'content-type': 'application/octet-stream' } })
+    }
+    expect(await runStep(await step())).toMatchObject({ status: 'success' })
+    expect(google.videos).toMatchObject([{ size: FILM_SIZE, status: { privacyStatus: 'public', containsSyntheticMedia: false } }])
+  })
+
+  it('if the video breaks off on its way, nothing is online, and it starts again by itself', { timeout: 20_000 }, async () => {
+    let first = true
+    film = () => (first ? ((first = false), filmOf({ breaksAt: 1_000_000 })) : filmOf())
+    const run = await world.start(await world.workflow([await step()]))
+    await world.work()
+    expect(google.videos).toEqual([])
+    await world.pass(5)
+    expect(await world.run(run)).toMatchObject({ status: 'success' })
+    expect(google.videos).toMatchObject([{ size: FILM_SIZE }])
+  })
+
+  it('if the answer to the video gets lost, it asks YouTube and never uploads twice', { timeout: 20_000 }, async () => {
+    google.afterVideo = () => ({ status: 503, body: '' })
+    expect(await runStep(await step())).toMatchObject({ status: 'success', steps: [{ output: { id: 'video-1', title: 'The library' } }] })
+    expect(google.videos).toHaveLength(1)
+    expect(uploads()).toHaveLength(1)
+  })
+
+  it('if YouTube is gone for a while after that, it looks through the channel first', { timeout: 40_000 }, async () => {
+    google.videos.push({ id: 'older', time: new Date(world.time - DAY).toISOString(), size: 1, snippet: { title: 'The library' }, status: {} })
+    let gone = false
+    google.afterVideo = () => ((gone = true), { status: 503, body: '' })
+    google.youtubeSays = () => (gone ? { status: 503, body: '' } : null)
+    const run = await world.start(await world.workflow([await step()]))
+    await world.work()
+    gone = false
+    google.afterVideo = () => null
+    await world.pass(20)
+    expect(await world.run(run)).toMatchObject({ status: 'success', steps: [{ output: { id: 'video-2', link: 'https://www.youtube.com/watch?v=video-2' } }] })
+    expect(google.videos).toHaveLength(2)
+  })
+
+  it('says in plain words what is missing', async () => {
+    const one = await step()
+    const says = async (reason: string, status = 403) => {
+      google.youtubeSays = () => ({ status, body: { error: { code: status, message: 'No.', errors: [{ reason }] } } })
+      return (await runStep(one)).message
+    }
+    expect(await says('uploadLimitExceeded', 400)).toContain('no more videos for this channel today')
+    expect(await says('accessNotConfigured')).toContain('The YouTube Data API v3 is not switched on in your Google project. Open https://console.cloud.google.com/apis/library/youtube.googleapis.com')
+    expect(await says('forbidden')).toContain('Google did not allow this')
+    // The last one, because after that the connection waits for you.
+    expect(await says('youtubeSignupRequired', 401)).toContain('needs you')
+    expect((await listConnections(world.deps, 'owner')).find((c) => c.connector === 'youtube')).toMatchObject({ problem: expect.stringContaining('has no YouTube channel yet') })
+    expect(google.videos).toEqual([])
+  })
+
+  it('needs both permissions and a channel before it counts as connected', async () => {
+    const id = await connect('youtube', 'google', { clientId: google.clientId, clientSecret: google.clientSecret })
+    google.gives = (asked) => asked.split(' ').filter((scope) => !scope.endsWith('readonly')).join(' ')
+    expect(await approve(id, google)).toMatchObject({ problems: [expect.stringContaining('“View your YouTube account”')] })
+    google.gives = (asked) => asked
+    google.hasChannel = false
+    expect(await approve(id, google)).toMatchObject({ problems: [expect.stringContaining('has no YouTube channel yet')] })
+    google.hasChannel = true
+    expect(await approve(id, google)).toEqual({ name: 'My youtube' })
+  })
+
+  it('after your tap, it takes your title, and only you can see it if you want that', async () => {
+    const workflow = await switchOn({ ...(await direct({ visibility: 'private' })), askFirst: true })
+    const { id } = await newPost(workflow, ['VIDEO'])
+    await decide(world.deps, 'owner', id, { text: 'My own title\n\nMy own words.' })
+    await world.work()
+    expect(google.videos).toMatchObject([{ snippet: { title: 'My own title', description: 'My own words.' }, status: { privacyStatus: 'private' } }])
   })
 })
 

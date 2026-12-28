@@ -19,8 +19,8 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 All 7 phases are built: Run now, Webhook, Schedule, timed checks that never
 handle an item twice, Filter, Paths, Loop, Delay, Formatter, Storage, workflows that use
 each other, HTTP Request, Instagram, News and blogs, Google Sheets, Gmail, AI text,
-Approval, Buffer (LinkedIn, X, Threads and YouTube), Threads, encrypted connections (API
-key, login, OAuth 2), automatic retries, a history that you can search, sign-in, alerts on phones and by email, a monthly limit,
+Approval, Buffer (LinkedIn, X, Threads and YouTube), Threads and YouTube directly, encrypted
+connections (API key, login, OAuth 2), automatic retries, a history that you can search, sign-in, alerts on phones and by email, a monthly limit,
 ready-made workflows, an editor with drafts, versions, folders, data to tap on and tests
 of one step, drafts from a description in your own words, and a connector for Claude,
 ChatGPT and code agents, so that you can build and run everything from a chat.

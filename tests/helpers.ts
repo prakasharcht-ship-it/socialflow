@@ -47,6 +47,8 @@ export class World {
           headers: new Headers(init.headers),
           body: typeof init.body === 'string' ? init.body : '',
           ...(init.body instanceof Uint8Array ? { bytes: init.body as Uint8Array<ArrayBuffer> } : {}),
+          // If a part of it gets lost on the way, this fails, as on the real internet.
+          ...(init.body instanceof ReadableStream ? { bytes: new Uint8Array(await new Response(init.body).arrayBuffer()) } : {}),
         }
         this.calls.push(call)
         return this.app(call)

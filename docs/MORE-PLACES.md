@@ -19,8 +19,9 @@ whether it goes out by itself or waits for your OK.
 
 ## Which way each place goes
 
-A free Buffer account has room for **three places**. LinkedIn, X and YouTube go through
-Buffer. Threads can also go directly, and then it takes no room in Buffer.
+A free Buffer account has room for **three places**. LinkedIn and X go through Buffer.
+Threads and YouTube can also go directly, and then they take no room in Buffer. So there is
+room for everything, for free.
 
 **Why not all of them directly?** Zapier and Buffer are big services that the places have let
 in. A small private program such as Lintel is treated like this:
@@ -28,7 +29,7 @@ in. A small private program such as Lintel is treated like this:
 | Place | Directly from Lintel |
 | --- | --- |
 | **Threads** | Yes, free |
-| **YouTube** | Possible and free since November 2026. Before, Google kept such videos private. Lintel still uses Buffer for it |
+| **YouTube** | Yes, free. Until November 2026, Google kept videos from such programs private |
 | **LinkedIn page** | No. LinkedIn gives this only to registered organizations, after a check |
 | **X** | Only for money: 1.5 cents for each post, 20 cents for one with a link |
 
@@ -50,8 +51,30 @@ look first, choose **Show it to me first** before you switch it on.
 
 ## Part B. YouTube
 
-The same as Part A, with **YouTube** in Buffer and **From Instagram to YouTube** in Lintel.
-When Google asks what Buffer may do, allow everything, or the upload fails.
+Do this on a computer. You make a small free project at Google that belongs only to you. If
+you made one for Google Sheets or Gmail before, take that one.
+
+1. In Lintel, choose **New workflow**, then **From Instagram to YouTube**.
+2. Under **Your YouTube**, choose **Directly**, then **Connect YouTube**.
+3. Follow the seven steps that stand there, from top to bottom. Google's pages are linked in
+   them. At the end, choose **Save, then approve**.
+4. Choose **Get the approval page**, then **Approve on accounts.google.com**. Choose the
+   account and the channel where your videos should go. If Google shows boxes to tick, tick
+   all of them. If Google warns that it has not verified the app, that is your own app:
+   choose **Advanced**, and then the link that leads to Lintel.
+5. Go back to the tab with Lintel. For your first try, choose **Only you** under **Who can
+   see it**.
+6. Choose **Switch it on**, then **Post my newest reel on YouTube**.
+
+**Check:** the run says "Done", and the video is in
+[YouTube Studio](https://studio.youtube.com) under **Content**. If it looks right, open the
+workflow, tap the YouTube step, and change **Who can see it** to **Everyone**.
+
+**Made with AI:** YouTube wants to know if a scene that looks real was made or changed
+with AI. If your reels show such pictures, choose **Yes, and it looks real**.
+
+**You would rather use Buffer?** Then it is the same as Part A, with **YouTube** in Buffer. When
+Google asks what Buffer may do, allow everything, or the upload fails.
 
 - An upright video of up to three minutes becomes a Short. Everything else becomes a
   normal video.
@@ -90,7 +113,10 @@ app at Meta, as you did for Instagram. It takes about ten minutes.
 | "Instagram does not give out this video" | It is most likely the music. Upload the video by hand |
 | "A video on YouTube needs a title" | The reel has no caption. Upload it by hand, or write a caption first |
 | "Threads could not use the video" | It is longer than five minutes, or in a format that Threads does not take |
-| An alert that Threads needs you | Open **Connections**, and approve Threads there again |
+| An alert that Threads or YouTube needs you | Open **Connections**, and approve it there again |
+| "The YouTube Data API v3 is not switched on" | Open the link in the message, check that **Lintel** is chosen at the top, press **Enable**, and wait a few minutes |
+| "This Google account has no YouTube channel yet" | Make a channel on YouTube, or approve again with the account that has one |
+| "The video is not at … any more" | The run waited for some days. Choose **Run all of it again** |
 
 ## What has already been tested
 
@@ -99,6 +125,8 @@ app at Meta, as you did for Instagram. It takes about ten minutes.
 | A new post goes to X, Threads and YouTube by itself | Automatic test with pretend apps that behave as their documentation says, and by hand on a local copy in a real browser |
 | Every start, tone and form is accepted | Automatic test |
 | Long texts, many pictures, wide and long videos | Automatic test |
+| A video that breaks off on its way is never online, and starts again by itself | Automatic test |
+| Your Google sign-in never goes to another website | Automatic test |
 | Answers that get lost never lead to two posts | Automatic test, and the server was really killed in the middle of a post |
 | The automation for LinkedIn works as before | Automatic test |
 
@@ -118,4 +146,5 @@ app at Meta, as you did for Instagram. It takes about ten minutes.
 - X: [a post and its pictures](https://docs.x.com/x-api/posts/create-post), [what it costs](https://docs.x.com/x-api/getting-started/pricing)
 - Meta: [posts on Threads](https://developers.facebook.com/docs/threads/posts)
 - Google: [uploading videos](https://developers.google.com/youtube/v3/docs/videos/insert),
+  [how the video gets there](https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol),
   [the change of November 2026](https://developers.google.com/youtube/v3/revision_history)

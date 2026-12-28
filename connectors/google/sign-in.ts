@@ -16,11 +16,9 @@ interface Service {
   api: string
   /** Its address in the library of Google Cloud. */
   library: string
-  site: string
-  /** What Lintel asks for. */
-  scope: string
-  /** What the box says next to it on Google's page. */
-  allows: string
+  sites: string[]
+  /** What Lintel asks for, each with what the box next to it says on Google's page. */
+  scopes: Record<string, string>
   /** Whether Lintel also needs to know your own email address. */
   withAddress?: true
   /** A call that changes nothing. Throws if this account can not use the API. */
@@ -28,15 +26,15 @@ interface Service {
 }
 
 /** Every Google app signs in the same way, with your own free Google Cloud project. */
-export function googleSignIn({ api, library, site, scope, allows, withAddress, test }: Service): SignIn {
+export function googleSignIn({ api, library, sites, scopes, withAddress, test }: Service): SignIn {
   return {
     ...oauth2((values) => ({
       approvePage: APPROVE_PAGE,
       tokenAddress: TOKEN_ADDRESS,
       clientId: text(values, 'clientId').trim(),
       clientSecret: text(values, 'clientSecret').trim(),
-      scope: withAddress ? `openid email ${scope}` : scope,
-      check: (answer) => checkGiven(answer, scope, allows),
+      scope: [...(withAddress ? ['openid', 'email'] : []), ...Object.keys(scopes)].join(' '),
+      check: (answer) => checkGiven(answer, scopes),
     })),
     name: 'Your own Google project',
     description: 'A sign-in from your own free Google Cloud project. Nobody else can use it.',
@@ -55,7 +53,7 @@ export function googleSignIn({ api, library, site, scope, allows, withAddress, t
     ],
     problems: (values) =>
       text(values, 'clientId').trim().endsWith('.apps.googleusercontent.com') ? [] : ['The client ID ends with .apps.googleusercontent.com. Copy it again from the page “Clients” in Google Cloud.'],
-    sites: () => [site, PROFILE_SITE],
+    sites: () => [...sites, PROFILE_SITE],
     attach: (values, { headers }) => headers.set('authorization', `Bearer ${text(values, 'accessToken')}`),
     test: async (_values, request) => {
       await test(request)
@@ -64,9 +62,11 @@ export function googleSignIn({ api, library, site, scope, allows, withAddress, t
   }
 }
 
-function checkGiven(answer: JsonObject, scope: string, allows: string): void {
-  if (!text(answer, 'scope').split(' ').includes(scope)) {
-    throw new StepError('signIn', `Google did not give the permission “${allows}”. Approve again, and tick the box next to it on Google’s page.`)
+function checkGiven(answer: JsonObject, scopes: Record<string, string>): void {
+  const given = text(answer, 'scope').split(' ')
+  const missing = Object.keys(scopes).find((scope) => !given.includes(scope))
+  if (missing !== undefined) {
+    throw new StepError('signIn', `Google did not give the permission “${scopes[missing]}”. Approve again, and tick the box next to it on Google’s page.`)
   }
   const days = Math.round(Number(answer['refresh_token_expires_in']) / 86_400)
   if (days > 0 && days < 30) {
@@ -101,7 +101,7 @@ export function googleError({ api, library }: Pick<Service, 'api' | 'library'>, 
 }
 
 /** Google writes the reason in one of three places, depending on the app. */
-function readError(answer: Json): { said: string; reasons: string[] } {
+export function readError(answer: Json): { said: string; reasons: string[] } {
   const error = ((answer as JsonObject | null)?.['error'] ?? {}) as JsonObject
   const lists = [error['errors'], error['details']].flatMap((list) => (Array.isArray(list) ? (list as JsonObject[]) : []))
   return { said: text(error, 'message'), reasons: [text(error, 'status'), ...lists.map((one) => text(one ?? {}, 'reason'))] }

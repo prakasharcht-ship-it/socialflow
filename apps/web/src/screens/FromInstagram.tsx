@@ -34,6 +34,17 @@ interface QuestionsProps {
 
 type Through = Answers['through']['connector']
 
+/** The places that let a small private program in, with what it takes to set that up. */
+const DIRECTLY: Partial<Record<PlaceKey, { through: Through; detail: string }>> = {
+  threads: { through: 'threads', detail: 'Takes no place in Buffer. You make a free app at Meta for it, which takes about ten minutes.' },
+  youtube: { through: 'youtube', detail: 'Takes no place in Buffer. You make a free project at Google for it, on a computer, which takes about ten minutes.' },
+}
+
+const ONLY_BUFFER: Partial<Record<PlaceKey, string>> = {
+  linkedin: 'LinkedIn lets only registered companies post to pages by program. Buffer is allowed to, so the post goes through your free Buffer account.',
+  x: 'X takes money from programs that post. Buffer does not, so the post goes through your free Buffer account, which has room for three places. Connect X there first.',
+}
+
 function Questions({ place, connectors, accounts, onReload, onMade }: QuestionsProps) {
   const id = useId()
   const { name, detail } = PLACES[place]
@@ -47,7 +58,8 @@ function Questions({ place, connectors, accounts, onReload, onMade }: QuestionsP
   const [tone, setTone] = useState(TONES[0]!.value)
   const [about, setAbout] = useState('')
   const [askFirst, setAskFirst] = useState(false)
-  const [way, setWay] = useState<Through>(place === 'threads' && mine('threads').length > 0 ? 'threads' : 'buffer')
+  const directly = DIRECTLY[place]
+  const [way, setWay] = useState<Through>(directly && mine(directly.through).length > 0 ? directly.through : 'buffer')
   const [account, setAccount] = useState(only(way))
   const [target, setTarget] = useState<JsonObject>({})
   const [problems, setProblems] = useState<string[]>([])
@@ -55,9 +67,13 @@ function Questions({ place, connectors, accounts, onReload, onMade }: QuestionsP
 
   const action = app(way).actions.find((part) => part.key === (place === 'youtube' ? 'postVideo' : 'createPost'))!
   // The rest of its boxes are filled in by the workflow itself.
-  const boxes = action.fields.filter(({ key }) => ['channel', 'category', 'when'].includes(key))
+  const boxes = action.fields.filter(({ key }) => ['channel', 'category', 'visibility', 'madeWithAi', 'when'].includes(key))
   const settings: JsonObject = { ...startValues(boxes), ...(way === 'buffer' ? { when: 'now' } : {}), ...target }
-  const hasPlace = account !== undefined && (way === 'threads' || Boolean(settings['channel']))
+  // An account that is saved but not approved yet can not do anything.
+  const works = (id: string | undefined) => accounts.connections.find((c) => c.id === id)?.state === 'ready'
+  const hasInstagram = works(from)
+  const hasPlace = works(account) && (way !== 'buffer' || Boolean(settings['channel']))
+  const unfinished = (from !== undefined && !hasInstagram) || (account !== undefined && !works(account))
   const twin = useTwin(from, account, String(settings['channel'] ?? ''))
 
   useEffect(() => {
@@ -94,7 +110,7 @@ function Questions({ place, connectors, accounts, onReload, onMade }: QuestionsP
       </div>
       <Span
         parts={[
-          { title: 'Instagram', detail: place === 'youtube' ? 'You post a reel.' : 'You post something new.', ready: from !== undefined },
+          { title: 'Instagram', detail: place === 'youtube' ? 'You post a reel.' : 'You post something new.', ready: hasInstagram },
           { title: 'AI text', detail: `The caption is rewritten for ${name}.`, ready: true },
           ...(askFirst ? [{ title: 'You', detail: 'Look at it, change it, approve it.', ready: true }] : []),
           { title: name, detail: place === 'youtube' ? 'The video is uploaded.' : 'It goes out with its pictures or its video.', ready: hasPlace },
@@ -105,12 +121,12 @@ function Questions({ place, connectors, accounts, onReload, onMade }: QuestionsP
           <AccountPicker connector={app('instagram')} needs="required" value={from} accounts={accounts} onReload={onReload} onChange={setFrom} />
           {place !== 'youtube' && <Fields fields={start.fields} values={which} onChange={setWhich} />}
         </Question>
-        <Question title={`Your ${name}`} detail={place === 'linkedin' ? 'LinkedIn lets only registered companies post to pages by program. Buffer is allowed to, so the post goes through your free Buffer account.' : place === 'threads' ? 'Threads works in two ways. Both are free.' : `It goes through your free Buffer account, which has room for three places. Connect ${name} there first.`}>
-          {place === 'threads' && (
+        <Question title={`Your ${name}`} detail={ONLY_BUFFER[place] ?? `${name} works in two ways. Both are free.`}>
+          {directly && (
             <fieldset className="answers">
               <legend>How Lintel posts there</legend>
-              <Answer group={`${id}-way`} title="Through Buffer" detail="Quick to set up. It takes one of the three places of a free Buffer account." checked={way === 'buffer'} onChoose={() => choose('buffer')} />
-              <Answer group={`${id}-way`} title="Directly" detail="Takes no place in Buffer. You make a free app at Meta for it, which takes about ten minutes." checked={way === 'threads'} onChoose={() => choose('threads')} />
+              <Answer group={`${id}-way`} title="Through Buffer" detail={`Quick to set up. You connect ${name} in Buffer, and it takes one of the three places of a free account.`} checked={way === 'buffer'} onChoose={() => choose('buffer')} />
+              <Answer group={`${id}-way`} title="Directly" detail={directly.detail} checked={way !== 'buffer'} onChoose={() => choose(directly.through)} />
             </fieldset>
           )}
           <AccountPicker
@@ -155,16 +171,16 @@ function Questions({ place, connectors, accounts, onReload, onMade }: QuestionsP
         <Question title="Before it goes out" detail="You can change this later in the workflow.">
           <fieldset className="answers">
             <legend>What Lintel does with the finished text</legend>
-            <Answer group={`${id}-ask`} title="Post it by itself" detail="You do nothing. Everyone can see it as soon as it is posted." checked={!askFirst} onChoose={() => setAskFirst(false)} />
+            <Answer group={`${id}-ask`} title="Post it by itself" detail={`You do nothing. ${(settings['visibility'] ?? 'public') === 'public' ? 'Everyone can see it as soon as it is posted.' : 'It goes out as you chose above.'}`} checked={!askFirst} onChoose={() => setAskFirst(false)} />
             <Answer group={`${id}-ask`} title="Show it to me first" detail="It waits until you have looked at it and tapped Approve." checked={askFirst} onChoose={() => setAskFirst(true)} />
           </fieldset>
         </Question>
         <div className="finish">
           {problems.length > 0 && <Problems list={problems} />}
-          <button className="main" disabled={from === undefined || !hasPlace || busy} onClick={create}>
+          <button className="main" disabled={!hasInstagram || !hasPlace || busy} onClick={create}>
             {busy ? 'Switching it on' : 'Switch it on'}
           </button>
-          <span className="help">{from !== undefined && hasPlace ? 'Posts that are already on Instagram count as old.' : `Connect Instagram and choose your ${name} first.`}</span>
+          <span className="help">{hasInstagram && hasPlace ? 'Posts that are already on Instagram count as old.' : unfinished ? 'One of the accounts above still needs you.' : `Connect Instagram and choose your ${name} first.`}</span>
         </div>
       </div>
     </>
@@ -189,6 +205,8 @@ function useTwin(instagram: string | undefined, account: string | undefined, cha
   if (!account) return undefined
   return others.find(({ live }) => live.trigger.connection === instagram && live.steps.some(({ connection, input }) => connection === account && (channel === '' ? input['channel'] === undefined && connection !== instagram : input['channel'] === channel)))
 }
+
+const WHO_SEES_IT: Record<string, string> = { unlisted: 'Only people with the link can see it there.', private: 'Only you can see it there.' }
 
 function Made({ place, id, definition, problems, askFirst }: MadeOne & { place: PlaceKey }) {
   const { name } = PLACES[place]
@@ -234,7 +252,7 @@ function Made({ place, id, definition, problems, askFirst }: MadeOne & { place: 
           <p>
             {askFirst
               ? `Lintel takes your newest ${what} and shows you the text it made of it. Nothing goes to ${name} before you approve.`
-              : `Lintel takes your newest ${what} and really posts it on ${name}. Everyone can see it there.`}
+              : `Lintel takes your newest ${what} and really posts it on ${name}. ${WHO_SEES_IT[String(definition.steps.at(-1)!.input['visibility'])] ?? 'Everyone can see it there.'}`}
           </p>
           <button className="main fit" onClick={tryIt} disabled={busy}>
             {busy ? `Fetching the ${what}` : askFirst ? `Try it with my newest ${what}` : `Post my newest ${what} on ${name}`}

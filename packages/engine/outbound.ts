@@ -1,6 +1,8 @@
 import { StepError, type OutboundInit, type OutboundResponse } from '#connector-kit'
 
 const TIME_LIMIT_MS = 30_000
+/** A large file takes a while. It has to be shorter than the engine waits for a slow step. */
+const FILE_TIME_LIMIT_MS = 8 * 60_000
 const SIZE_LIMIT = 256 * 1024
 const MAX_REDIRECTS = 5
 /** A key can be in a header with any name, so only these go along to another site. */
@@ -18,7 +20,7 @@ export interface OutboundOptions {
 
 /** The only door to the internet. Every connector goes through here. */
 export async function request(options: OutboundOptions, address: string, init: OutboundInit = {}): Promise<OutboundResponse> {
-  const { response, url } = await open(options, address, init)
+  const { response, url } = init.file === undefined ? await open(options, address, init) : await open(options, address, { ...init, body: await openFile(options, init.file) }, FILE_TIME_LIMIT_MS)
   try {
     const { text, cutShort } = await readUpTo(response, SIZE_LIMIT)
     return { status: response.status, headers: response.headers, text, cutShort }
@@ -40,13 +42,42 @@ export async function getPicture(options: OutboundOptions, address: string): Pro
   return new Response(response.body, { headers: { 'content-type': kind } })
 }
 
+/** Opens a file on another site, to pass it on. Without the sign-in, because that belongs to the site it goes to. */
+async function openFile({ fetch, ownHost }: OutboundOptions, { address, kind }: NonNullable<OutboundInit['file']>): Promise<ReadableStream> {
+  const { response, url } = await open({ fetch, ownHost }, address, { headers: { accept: `${kind}/*` } }, FILE_TIME_LIMIT_MS).catch((error: unknown) => {
+    // The site that should get the file has heard nothing yet.
+    throw error instanceof StepError ? new StepError(error.kind, error.message) : error
+  })
+  const problem = checkFile(response, url, kind)
+  if (problem || response.body === null) {
+    await response.body?.cancel()
+    throw problem ?? new StepError('badData', `The ${kind} at ${url.host} is empty.`)
+  }
+  const size = response.headers.has('content-encoding') ? 0 : Number(response.headers.get('content-length'))
+  if (!(size > 0)) return response.body
+  // With the size known, the other site notices if a part of it gets lost.
+  const { readable, writable } = new FixedLengthStream(size)
+  response.body.pipeTo(writable).catch(() => {})
+  return readable
+}
+
+function checkFile({ status, headers }: Response, { host }: URL, kind: string): StepError | undefined {
+  if (status === 429 || status >= 500) return new StepError('temporary', `${host} could not give the ${kind} right now (${status}).`)
+  if (status !== 200) return new StepError('badData', `The ${kind} is not at ${host} any more (${status}). Links to files often work for only a few days.`)
+  const is = headers.get('content-type')?.split(';')[0]!.trim().toLowerCase() ?? ''
+  if (!is.startsWith(`${kind}/`) && is !== 'application/octet-stream') return new StepError('badData', `There is no ${kind} at this address of ${host}, but something else (${is.slice(0, 60) || 'it does not say what'}).`)
+  return undefined
+}
+
+type AnyInit = Omit<OutboundInit, 'body' | 'file'> & { body?: OutboundInit['body'] | ReadableStream }
+
 /** Follows redirects and returns the first real answer, not read yet. */
-async function open({ fetch, ownHost, sign, staysOnSite }: OutboundOptions, address: string, init: OutboundInit): Promise<{ response: Response; url: URL }> {
+async function open({ fetch, ownHost, sign, staysOnSite }: OutboundOptions, address: string, init: AnyInit, limit = TIME_LIMIT_MS): Promise<{ response: Response; url: URL }> {
   let url = checkAddress(address, ownHost)
   let method = (init.method ?? 'GET').toUpperCase()
   let body = init.body
   const headers = makeHeaders(init.headers)
-  const signal = AbortSignal.timeout(TIME_LIMIT_MS)
+  const signal = AbortSignal.timeout(limit)
 
   for (let hop = 0; ; hop++) {
     let response: Response
@@ -58,13 +89,15 @@ async function open({ fetch, ownHost, sign, staysOnSite }: OutboundOptions, addr
       // Redirects are followed by hand, so that each new address is checked too.
       response = await fetch(signedUrl, { method, headers: signedHeaders, redirect: 'manual', signal, ...(body === undefined ? {} : { body }) })
     } catch (error) {
-      throw noAnswer(url, error)
+      throw noAnswer(url, error, limit)
     }
 
     const next = response.headers.get('location')
     if (![301, 302, 303, 307, 308].includes(response.status) || next === null) return { response, url }
 
     await response.body?.cancel()
+    // A file that is on its way can not be sent a second time.
+    if (body instanceof ReadableStream) throw new StepError('permanent', `${url.host} wants the file at another address.`)
     if (hop >= MAX_REDIRECTS) {
       throw new StepError('permanent', `${url.host} keeps sending Lintel on to another address.`)
     }
@@ -94,12 +127,12 @@ function makeHeaders(values: Record<string, string> = {}): Headers {
   return headers
 }
 
-function noAnswer(url: URL, error: unknown): StepError {
+function noAnswer(url: URL, error: unknown, limit = TIME_LIMIT_MS): StepError {
   const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
   return new StepError(
     'temporary',
     timedOut
-      ? `${url.host} did not answer within ${TIME_LIMIT_MS / 1000} seconds.`
+      ? `${url.host} did not answer within ${limit / 1000} seconds.`
       : `The connection to ${url.host} failed before it answered.`,
     { received: 'unknown' },
   )

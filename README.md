@@ -21,7 +21,7 @@ handle an item twice, Filter, Paths, Loop, Delay, Formatter, Storage, workflows 
 each other, HTTP Request, Instagram, News and blogs, Google Sheets, Gmail, AI text,
 Approval, Buffer (LinkedIn, X, Threads and YouTube), your own LinkedIn profile, Threads and YouTube directly, encrypted
 connections (API key, login, OAuth 2), automatic retries, a history that you can search, sign-in, alerts on phones and by email, a monthly limit,
-ready-made workflows, an editor with drafts, versions, folders, data to tap on and tests
+a website that everybody can see, with 24 templates, an editor with drafts, versions, folders, data to tap on and tests
 of one step, drafts from a description in your own words, and a connector for Claude,
 ChatGPT and code agents, so that you can build and run everything from a chat.
 

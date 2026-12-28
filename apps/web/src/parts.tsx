@@ -1,5 +1,5 @@
 import { useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
-import type { Json, RunStatus, RunStepDetail } from '#shared'
+import type { ConnectorInfo, Json, RunStatus, RunStepDetail } from '#shared'
 import { go, useTitle, type ApiError } from './lib.ts'
 
 export function Link({ href, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
@@ -115,6 +115,11 @@ export function Structure({ grounded, children }: { grounded: boolean; children:
       <div className="ground" aria-hidden="true" />
     </div>
   )
+}
+
+/** The names of all the apps, in the order of the work. */
+export function appsOf({ trigger, steps }: { trigger: { connector: string }; steps: string[] }, connectors: ConnectorInfo[]): string[] {
+  return [trigger.connector, ...steps].map((key) => connectors.find((c) => c.key === key)?.name ?? 'Not chosen yet')
 }
 
 /** The workflow as a small beam. Yellow while it is on, grey until it is published. */

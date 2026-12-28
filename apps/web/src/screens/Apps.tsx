@@ -1,4 +1,4 @@
-import type { ConnectorInfo } from '#shared'
+import type { ConnectionInfo, ConnectorInfo } from '#shared'
 import { useAccounts } from '../ConnectionForm.tsx'
 import { go, useConnectors, useTitle } from '../lib.ts'
 import { Link, Loading, Problem } from '../parts.tsx'
@@ -10,20 +10,28 @@ export function Apps() {
   const accounts = useAccounts()
   if (accounts.error && !accounts.data) return <Problem action={<button onClick={accounts.reload}>Try again</button>}>{accounts.error.message}</Problem>
   if (!connectors || !accounts.data) return <Loading what="Loading the apps" />
-  const byName = connectors.toSorted((a, b) => a.name.localeCompare(b.name))
-  const { connections } = accounts.data
   return (
     <>
       <Link href="/connections" className="back">
         All connections
       </Link>
       <h1>Apps</h1>
+      <AppList connectors={connectors} connections={accounts.data.connections} />
+    </>
+  )
+}
+
+/** Without connections it is for visitors, who have none. */
+export function AppList({ connectors, connections }: { connectors: ConnectorInfo[]; connections?: ConnectionInfo[] }) {
+  const byName = connectors.toSorted((a, b) => a.name.localeCompare(b.name))
+  return (
+    <>
       <ul className="rows wide-part">
         {byName.map(
           (app) =>
             app.facts && (
               <li key={app.key}>
-                <App app={app} mine={connections.filter((c) => c.connector === app.key)} />
+                <App app={app} mine={connections?.filter((c) => c.connector === app.key)} />
               </li>
             ),
         )}
@@ -45,18 +53,18 @@ export function Apps() {
   )
 }
 
-function App({ app, mine }: { app: ConnectorInfo; mine: { id: string; name: string }[] }) {
+function App({ app, mine }: { app: ConnectorInfo; mine: ConnectionInfo[] | undefined }) {
   const needsAccount = [...app.triggers, ...app.actions].some((part) => part.connection === 'required')
   return (
     <details className="app">
       <summary>
         <span className="row-title">{app.name}</span>
         <span className="row-detail">{app.description}</span>
-        <span className="app-state">{mine.length > 0 ? 'Connected' : needsAccount ? 'Not connected' : 'Ready to use'}</span>
+        <span className="app-state">{mine && mine.length > 0 ? 'Connected' : !needsAccount ? 'Ready to use' : mine ? 'Not connected' : 'Needs your account'}</span>
       </summary>
       <div className="app-about">
         <Facts app={app} />
-        {app.signIns.length > 0 && <Accounts names={mine} app={app} />}
+        {mine && app.signIns.length > 0 && <Accounts names={mine} app={app} />}
       </div>
     </details>
   )

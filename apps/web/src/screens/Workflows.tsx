@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { startsByItself, type Attention, type ConnectorInfo, type Folder, type TriggerKind, type WorkflowSummary } from '#shared'
-import { appsOf } from '../editor/Panels.tsx'
 import { api, go, reasons, upcoming, useConnectors, useLoad, useTitle, when } from '../lib.ts'
-import { Link, Loading, Problem, Problems, SmallBeam, statusLabel, tone } from '../parts.tsx'
+import { appsOf, Link, Loading, Problem, Problems, SmallBeam, statusLabel, tone } from '../parts.tsx'
 import { Beginnings } from './NewWorkflow.tsx'
 
 export function Workflows() {

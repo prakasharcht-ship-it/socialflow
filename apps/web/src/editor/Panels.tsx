@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ConnectorInfo, Example, Folder, Json, Remembered, RunSummary, VersionInfo, WorkflowDetail } from '#shared'
 import { api, go, reasons, unsaved, useLoad, useOnce, when } from '../lib.ts'
-import { Data, Link, Loading, Problems, statusLabel, tone } from '../parts.tsx'
+import { appsOf, Data, Link, Loading, Problems, statusLabel, tone } from '../parts.tsx'
 import { Items, TypedStart, type TriggerInfo } from './StartPart.tsx'
 
 /** Starts the published version right now. */
@@ -45,11 +45,6 @@ export function RunNow({ workflow, info, example, changed }: { workflow: Workflo
       {problems.length > 0 && <Problems list={problems} />}
     </div>
   )
-}
-
-/** The names of all the apps, in the order of the work. */
-export function appsOf({ trigger, steps }: { trigger: { connector: string }; steps: string[] }, connectors: ConnectorInfo[]): string[] {
-  return [trigger.connector, ...steps].map((key) => connectors.find((c) => c.key === key)?.name ?? 'Not chosen yet')
 }
 
 export function Versions({ workflow, connectors, changed, onOpen }: { workflow: WorkflowDetail; connectors: ConnectorInfo[]; changed: boolean; onOpen: (version: number) => void }) {

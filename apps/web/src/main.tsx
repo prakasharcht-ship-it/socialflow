@@ -1,5 +1,6 @@
 import '@fontsource-variable/familjen-grotesk'
 import './style.css'
+import './site/site.css'
 import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { api, go, useLoad, usePath } from './lib.ts'
@@ -14,10 +15,12 @@ import { Setup, SignIn } from './screens/SignIn.tsx'
 import { FromInstagram } from './screens/FromInstagram.tsx'
 import { WorkflowEditor } from './screens/WorkflowEditor.tsx'
 import { NewWorkflow } from './screens/NewWorkflow.tsx'
+import { TemplatePage, Templates } from './screens/Templates.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { Usage } from './screens/Usage.tsx'
 import { Workflows } from './screens/Workflows.tsx'
 import { placeAt } from './recipes.ts'
+import { isPublic, Site } from './site/Site.tsx'
 
 function App() {
   const session = useLoad<{ signInCode: 'ready' | 'missing' | 'too short'; signedIn: boolean }>('/session')
@@ -57,11 +60,14 @@ function App() {
     )
   }
   if (session.data.signInCode !== 'ready') return <Setup state={session.data.signInCode} onCheck={session.reload} />
-  const [, section = '', id] = place.split('/')
+  const [, section = '', id = ''] = place.split('/')
   const setup = placeAt(place)
   // An app sent you here, so there is nothing around its question that leads away from it.
   const isAsked = section === 'allow'
-  if (!session.data.signedIn) return <SignIn onDone={session.reload} why={isAsked ? 'An app wants to work in Lintel. Sign in first, then you decide.' : ''} />
+  const { signedIn } = session.data
+  if ((!signedIn && isPublic(section)) || section === 'welcome' || section === 'privacy') return <Site section={section} id={id} signedIn={signedIn} />
+  if (!signedIn) return <SignIn onDone={session.reload} why={isAsked ? 'An app wants to work in Lintel. Sign in first, then you decide.' : ''} />
+  if (section === 'sign-in') return <GoOn />
   if (isAsked) return <Allow />
 
   const tab = section === 'apps' || section.startsWith('connect') ? 'connections' : ['history', 'usage', 'settings'].includes(section) ? section : 'workflows'
@@ -104,6 +110,10 @@ function App() {
           <WorkflowEditor key={id} id={id} />
         ) : section === 'new' ? (
           <NewWorkflow />
+        ) : section === 'templates' && id ? (
+          <TemplatePage key={id} id={id} signedIn />
+        ) : section === 'templates' ? (
+          <Templates />
         ) : setup ? (
           <FromInstagram key={setup} place={setup} />
         ) : section === 'connections' && id ? (
@@ -126,6 +136,15 @@ function App() {
       </main>
     </>
   )
+}
+
+/** After signing in, back to where you wanted to go. Only an address of Lintel itself counts. */
+function GoOn() {
+  useEffect(() => {
+    const to = new URLSearchParams(location.search).get('to') ?? '/'
+    go(/^\/(?![/\\])/.test(to) ? to : '/', { replace: true })
+  }, [])
+  return null
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -106,19 +106,7 @@ api.post('/sign-out', (c) => {
   return c.json({ ok: true })
 })
 
-// ---- Everything below needs a sign-in
-
-api.use(async (c, next) => {
-  const code = c.env.SIGN_IN_CODE
-  const session = codeState(code) === 'ready' ? await readSession(c.req.header('cookie'), code!, Date.now()) : null
-  if (session === null) return c.json({ message: 'Sign in first.' }, 401)
-  const deps = await makeDeps(c.env)
-  if (!(await stillCounts(deps.db, session))) return c.json({ message: 'Sign in first.' }, 401)
-  c.set('userId', session.userId)
-  c.set('deps', deps)
-  return next()
-})
-
+/** What Lintel can work with. It says nothing about anybody, and the public pages show it. */
 api.get('/connectors', (c) => {
   const list: ConnectorInfo[] = connectors.map(({ key, name, icon, description, triggers, actions, signIns = {}, facts = null }) => ({
     facts,
@@ -131,6 +119,19 @@ api.get('/connectors', (c) => {
     signIns: Object.entries(signIns).map(([k, s]) => ({ key: k, name: s.name, description: s.description, fields: s.fields, how: s.how ?? [], needsApproval: s.approval !== undefined })),
   }))
   return c.json(list)
+})
+
+// ---- Everything below needs a sign-in
+
+api.use(async (c, next) => {
+  const code = c.env.SIGN_IN_CODE
+  const session = codeState(code) === 'ready' ? await readSession(c.req.header('cookie'), code!, Date.now()) : null
+  if (session === null) return c.json({ message: 'Sign in first.' }, 401)
+  const deps = await makeDeps(c.env)
+  if (!(await stillCounts(deps.db, session))) return c.json({ message: 'Sign in first.' }, 401)
+  c.set('userId', session.userId)
+  c.set('deps', deps)
+  return next()
 })
 
 api.get('/workflows', async (c) => c.json(await listWorkflows(c.var.deps, c.var.userId)))

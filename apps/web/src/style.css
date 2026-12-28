@@ -1,14 +1,17 @@
+/* Black and white. Only what went wrong has a colour, so that nobody misses it. */
 :root {
-  --paper: #f3f5f4;
-  --sheet: #fdfefd;
-  --ink: #1d2a3a;
-  --graphite: #56626f;
-  --line: #c9d0d4;
-  --canary: #ffd84a;
-  --pencil: #24619f;
-  --brick: #b23a2e;
-  --moss: #2c7a55;
+  --paper: #fff;
+  --sheet: #fff;
+  --ink: #000;
+  --graphite: #575757;
+  --line: #d2d2d2;
+  /* The strongest thing on a page, and what is written on it. */
+  --main: #000;
+  --on-main: #fff;
+  --brick: #b8141a;
   --hatch: repeating-linear-gradient(135deg, var(--line) 0 1px, transparent 1px 7px);
+  /* Something waits for you, like the stripes of a barrier. */
+  --stripes: repeating-linear-gradient(135deg, var(--ink) 0 6px, var(--paper) 6px 12px);
   color-scheme: light;
   font: 400 1rem/1.5 'Familjen Grotesk Variable', system-ui, sans-serif;
   color: var(--ink);
@@ -38,9 +41,9 @@ ol {
 }
 h1 {
   font-size: 1.75rem;
-  line-height: 1.15;
-  font-weight: 650;
-  letter-spacing: -0.015em;
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 h2 {
@@ -57,11 +60,11 @@ p {
   text-wrap: pretty;
 }
 a {
-  color: var(--pencil);
+  color: var(--ink);
   text-underline-offset: 0.18em;
 }
 :focus-visible {
-  outline: 3px solid var(--pencil);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -163,7 +166,7 @@ main > h2 + .help {
   font-weight: 550;
 }
 .tabs a[aria-current] {
-  box-shadow: inset 0 6px 0 var(--canary);
+  box-shadow: inset 0 6px 0 var(--main);
 }
 .to-settings {
   padding: 0.4rem 0;
@@ -172,7 +175,7 @@ main > h2 + .help {
   font-weight: 550;
 }
 .to-settings[aria-current] {
-  box-shadow: inset 0 -5px 0 var(--canary);
+  box-shadow: inset 0 -5px 0 var(--main);
 }
 .heading {
   display: flex;
@@ -205,7 +208,8 @@ button:disabled {
 }
 button.main,
 .button.main {
-  background: var(--canary);
+  color: var(--on-main);
+  background: var(--main);
 }
 button.small {
   font-size: 0.9375rem;
@@ -213,7 +217,7 @@ button.small {
 }
 button.plain {
   border-color: transparent;
-  color: var(--pencil);
+  color: var(--ink);
   padding-inline: 0;
   font-weight: 500;
 }
@@ -225,7 +229,7 @@ button.plain {
   }
   button.main:hover:not(:disabled),
   .button.main:hover {
-    background: color-mix(in srgb, var(--canary) 82%, var(--ink));
+    background: color-mix(in srgb, var(--main) 75%, #808080);
   }
   button.plain:hover:not(:disabled) {
     background: none;
@@ -389,7 +393,7 @@ textarea {
   width: 9rem;
   height: 8px;
   border-radius: 2px;
-  background: linear-gradient(90deg, var(--line) 35%, var(--canary) 50%, var(--line) 65%) 0 0 / 300% 100%;
+  background: linear-gradient(90deg, var(--line) 35%, var(--main) 50%, var(--line) 65%) 0 0 / 300% 100%;
   animation: travel 1.4s linear infinite;
 }
 @keyframes travel {
@@ -425,7 +429,7 @@ textarea {
 /* What waits for you hangs from a yellow beam, above everything else. */
 .attention {
   border: 1.5px solid var(--ink);
-  border-top: 9px solid var(--canary);
+  border-top: 9px solid var(--main);
   border-radius: 2px;
   background: var(--sheet);
   padding: 0.75rem 1rem 1rem;
@@ -442,7 +446,7 @@ textarea {
 .found > summary {
   cursor: pointer;
   padding: 0.625rem 0;
-  color: var(--pencil);
+  color: var(--ink);
 }
 
 /* ---- Lists */
@@ -492,16 +496,16 @@ textarea {
 /* ---- Status, always as words. The colour only helps. */
 
 .tone-good {
-  --tone: var(--moss);
+  --tone: var(--ink);
 }
 .tone-bad {
   --tone: var(--brick);
 }
 .tone-busy {
-  --tone: var(--pencil);
+  --tone: var(--graphite);
 }
 .tone-you {
-  --tone: var(--canary);
+  --tone: var(--main);
 }
 .tone-quiet,
 .tone-none {
@@ -525,6 +529,7 @@ textarea {
 }
 .status.tone-you::before {
   outline: 1.5px solid var(--ink);
+  background: repeating-linear-gradient(135deg, var(--ink) 0 2px, var(--paper) 2px 4px);
 }
 .status.tone-none {
   color: var(--graphite);
@@ -535,17 +540,17 @@ textarea {
   border: 1.5px dashed var(--graphite);
 }
 .tone-text-good {
-  color: var(--moss);
+  color: var(--ink);
 }
 .tone-text-bad {
   color: var(--brick);
 }
 .tone-text-busy {
-  color: var(--pencil);
+  color: var(--ink);
 }
 .tone-text-you {
-  color: var(--ink);
-  background: var(--canary);
+  color: var(--on-main);
+  background: var(--main);
   padding: 0 0.3em;
 }
 
@@ -571,10 +576,10 @@ textarea {
   --tone: var(--brick);
 }
 .beam.tone-busy {
-  --tone: var(--pencil);
+  --tone: var(--ink);
 }
 .beam.tone-you {
-  --tone: var(--canary);
+  --tone: var(--main);
 }
 .beam.tone-quiet {
   --tone: var(--graphite);
@@ -721,10 +726,10 @@ summary.round-head {
   transition: transform 0.15s;
 }
 .switch[aria-checked='true'] {
-  background: var(--canary);
+  background: var(--main);
 }
 .switch[aria-checked='true'] span {
-  background: var(--ink);
+  background: var(--on-main);
   transform: translateX(1.65rem);
 }
 .save-bar {
@@ -744,6 +749,11 @@ summary.round-head {
 .save-bar button:not(.main) {
   color: var(--paper);
   border-color: var(--paper);
+}
+/* On the black bar, the strongest thing is white. */
+.save-bar button.main {
+  --main: var(--paper);
+  --on-main: var(--ink);
 }
 
 /* ---- One run */
@@ -767,7 +777,7 @@ h1 a {
 }
 .note {
   padding-left: 0.75rem;
-  border-left: 4px solid var(--canary);
+  border-left: 4px solid var(--main);
   overflow-wrap: anywhere;
 }
 .data {
@@ -872,7 +882,7 @@ main.alone {
     font-size: 1rem;
   }
   .tabs a[aria-current] {
-    box-shadow: inset 0 -5px 0 var(--canary);
+    box-shadow: inset 0 -5px 0 var(--main);
   }
   .save-bar {
     bottom: 0;
@@ -933,10 +943,10 @@ legend:has(+ .list-row) {
   background: var(--ink);
 }
 .span .still {
-  color: var(--pencil);
+  color: var(--ink);
 }
 .stands {
-  border-color: var(--canary);
+  border-color: var(--main);
 }
 
 .questions {
@@ -1034,10 +1044,10 @@ select.small {
 }
 .answer:has(:checked) {
   background: var(--sheet);
-  border-left-color: var(--canary);
+  border-left-color: var(--main);
 }
 .answer:has(:focus-visible) {
-  outline: 3px solid var(--pencil);
+  outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
 .answer input {
@@ -1094,11 +1104,11 @@ select.small {
 .bar > span {
   display: block;
   height: 100%;
-  background: var(--pencil);
+  background: var(--ink);
   border-radius: 0 2px 2px 0;
 }
 .bar.of-all {
-  background: color-mix(in srgb, var(--pencil) 16%, var(--sheet));
+  background: color-mix(in srgb, var(--ink) 16%, var(--sheet));
   border-radius: 0 2px 2px 0;
 }
 .bar.nearly > span {
@@ -1170,7 +1180,7 @@ h1 + .questions > :first-child {
   padding: 1rem;
   background: var(--sheet);
   border: 1.5px solid var(--ink);
-  border-top: 9px solid var(--canary);
+  border-top: 9px solid var(--main);
   border-radius: 2px;
 }
 .review-words {
@@ -1222,7 +1232,7 @@ h1 + .questions > :first-child {
     border-bottom: 3px solid var(--line);
   }
   .stands {
-    border-top-color: var(--canary);
+    border-top-color: var(--main);
     border-bottom-color: var(--ink);
   }
   .span li {
@@ -1298,9 +1308,11 @@ h1 + .questions > :first-child {
   text-overflow: ellipsis;
 }
 .small-beam.on {
-  border-top-color: var(--canary);
+  border-top-color: var(--main);
 }
 .small-beam.off {
+  --post: var(--graphite);
+  border-top-color: var(--graphite);
   color: var(--graphite);
 }
 .small-beam.draft {
@@ -1313,7 +1325,7 @@ h1 + .questions > :first-child {
   gap: 0.625rem 1.5rem;
 }
 .draft-mark {
-  color: var(--pencil);
+  color: var(--ink);
 }
 .folder {
   display: grid;
@@ -1387,7 +1399,7 @@ main > .choices {
   display: block;
   height: 9px;
   margin: 0 -5px;
-  background: linear-gradient(90deg, var(--ink) 35%, var(--canary) 50%, var(--ink) 65%) 0 0 / 300% 100%;
+  background: linear-gradient(90deg, var(--ink) 35%, var(--line) 50%, var(--ink) 65%) 0 0 / 300% 100%;
   animation: travel 1.4s linear infinite;
 }
 .frame.busy textarea {
@@ -1404,7 +1416,7 @@ main > .choices {
   border-radius: 0;
   text-align: left;
   font-weight: 400;
-  color: var(--pencil);
+  color: var(--ink);
 }
 /* Your words, next to what to look at in the draft. */
 .from-words {
@@ -1453,6 +1465,8 @@ main > .templates {
   border-bottom: 1px solid var(--line);
 }
 .template {
+  color: inherit;
+  text-decoration: none;
   width: 100%;
   display: grid;
   gap: 0.25rem;
@@ -1461,6 +1475,10 @@ main > .templates {
   border-radius: 0;
   text-align: left;
   font-weight: 400;
+}
+.template:hover > b {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 .template > b {
   font-size: 1.125rem;
@@ -1500,7 +1518,7 @@ main > .templates {
   min-height: 2.75rem;
   padding: 0.35rem 0;
   text-align: left;
-  color: var(--pencil);
+  color: var(--ink);
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
@@ -1547,7 +1565,7 @@ textarea.name:not(:focus, :hover) {
   gap: 0.75rem;
   padding: 0.75rem 1rem;
   background: var(--sheet);
-  border-left: 8px solid var(--canary);
+  border-left: 8px solid var(--main);
 }
 
 /* ---- Editor: the workflow as one long beam. On a phone it stands on its end. */
@@ -1557,7 +1575,7 @@ textarea.name:not(:focus, :hover) {
   margin-left: 0.4rem;
 }
 .plan.carries {
-  --beam: var(--canary);
+  --beam: var(--main);
 }
 .drawing li {
   position: relative;
@@ -1601,7 +1619,7 @@ textarea.name:not(:focus, :hover) {
   grid-column: 2;
 }
 .free .bay b {
-  color: var(--pencil);
+  color: var(--ink);
 }
 .bay-what {
   color: var(--graphite);
@@ -1711,7 +1729,7 @@ textarea.name:not(:focus, :hover) {
   gap: 0.75rem;
   padding: 0.875rem 1rem;
   border: 1.5px solid var(--ink);
-  border-left: 8px solid var(--canary);
+  border-left: 8px solid var(--main);
   border-radius: 3px;
 }
 h4 {
@@ -1775,13 +1793,13 @@ h4 {
   padding: 0.1rem 0.3rem 0.1rem 0.2rem;
   border-radius: 3px;
   color: var(--ink);
-  background: color-mix(in srgb, var(--pencil) 16%, var(--sheet));
+  background: color-mix(in srgb, var(--ink) 16%, var(--sheet));
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   cursor: default;
 }
 .tag .mark {
-  background: var(--pencil);
+  background: var(--ink);
 }
 .tag.unknown {
   outline: 1.5px dashed var(--graphite);
@@ -1813,7 +1831,7 @@ h4 {
   margin-bottom: -0.2rem;
   padding: 0 0.25rem;
   border: 0;
-  color: var(--pencil);
+  color: var(--ink);
   font-size: 0.9375rem;
   text-decoration: underline;
   text-underline-offset: 0.18em;
@@ -1896,7 +1914,7 @@ h4 {
   border-left: 4px solid var(--line);
 }
 .items > .chosen {
-  border-color: var(--canary);
+  border-color: var(--main);
 }
 .item-head {
   display: flex;
@@ -1948,12 +1966,12 @@ h4 {
     margin: auto 0 0;
     padding: 0 1rem 2rem;
     border: 0;
-    border-top: 9px solid var(--pencil);
+    border-top: 9px solid var(--ink);
     background: var(--sheet);
     color: inherit;
   }
   .picker::backdrop {
-    background: rgb(29 42 58 / 0.5);
+    background: rgb(0 0 0 / 0.55);
   }
   .picker .data-list {
     margin-top: 0.75rem;
@@ -2114,7 +2132,7 @@ h4 {
     width: calc(100% - 1.6rem);
   }
   .free .bay b {
-    color: var(--pencil);
+    color: var(--ink);
   }
   .drawing li + li .bay {
     border-top-color: transparent;

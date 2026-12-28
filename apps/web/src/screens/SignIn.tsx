@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { deviceName } from '../alerts.ts'
 import { api, useTitle } from '../lib.ts'
-import { Logo, Problem } from '../parts.tsx'
+import { Link, Logo, Problem } from '../parts.tsx'
 
 export function SignIn({ onDone, why }: { onDone: () => void; why: string }) {
   useTitle('Sign in')
@@ -26,7 +26,9 @@ export function SignIn({ onDone, why }: { onDone: () => void; why: string }) {
   return (
     <main className="alone">
       <div className="doorway">
-        <Logo />
+        <Link href="/" className="home" aria-label="Lintel, front page">
+          <Logo />
+        </Link>
         {why && <p>{why}</p>}
         <form onSubmit={submit}>
           {/* Lets your browser save the code like a password. */}

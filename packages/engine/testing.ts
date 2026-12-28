@@ -134,6 +134,7 @@ export async function firstRound(deps: EngineDeps, action: Action, step: StepDef
       ai: () => Promise.reject(new Error('A loop needs no AI')),
       leftEmpty: () => false,
       requestKey: '',
+      sizeOf: () => Promise.reject(new Error('A loop needs no file')),
       now: deps.now(),
       remembered: async () => undefined,
     })

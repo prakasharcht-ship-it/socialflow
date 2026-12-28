@@ -1,4 +1,4 @@
-import { answerToError, readAnswer, StepError, text, type Request } from '#connector-kit'
+import { answerToError, harmless, readAnswer, StepError, text, type Request } from '#connector-kit'
 import type { JsonObject } from '#shared'
 
 // Buffer's official API. Documentation: https://developers.buffer.com
@@ -28,17 +28,6 @@ export async function ask(request: Request, query: string, variables: JsonObject
 /** The same for questions. Asking twice does no harm, so a lost answer is no reason to worry. */
 export async function look(request: Request, query: string, variables: JsonObject = {}): Promise<JsonObject> {
   return harmless(() => ask(request, query, variables))
-}
-
-export async function harmless<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work()
-  } catch (error) {
-    if (error instanceof StepError && error.received === 'unknown') {
-      throw new StepError(error.kind, error.message, error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs })
-    }
-    throw error
-  }
 }
 
 function explain(problem: JsonObject): StepError {

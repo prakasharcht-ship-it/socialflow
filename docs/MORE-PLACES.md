@@ -1,4 +1,4 @@
-# From Instagram to X, Threads and YouTube
+# From Instagram to LinkedIn, X, Threads and YouTube
 
 It works the same way as from Instagram to LinkedIn. Each place is an automation of its
 own, so you can switch one off and the others go on. It costs nothing.
@@ -19,9 +19,9 @@ whether it goes out by itself or waits for your OK.
 
 ## Which way each place goes
 
-A free Buffer account has room for **three places**. LinkedIn and X go through Buffer.
-Threads and YouTube can also go directly, and then they take no room in Buffer. So there is
-room for everything, for free.
+A free Buffer account has room for **three places**. Your LinkedIn page and X go through
+Buffer. Your own LinkedIn profile, Threads and YouTube can also go directly, and then they
+take no room in Buffer. So there is room for everything, for free.
 
 **Why not all of them directly?** Zapier and Buffer are big services that the places have let
 in. A small private program such as Lintel is treated like this:
@@ -30,7 +30,8 @@ in. A small private program such as Lintel is treated like this:
 | --- | --- |
 | **Threads** | Yes, free |
 | **YouTube** | Yes, free. Until November 2026, Google kept videos from such programs private |
-| **LinkedIn page** | No. LinkedIn gives this only to registered organizations, after a check |
+| **Your own LinkedIn profile** | Yes, free. You approve it again every 60 days |
+| **LinkedIn page** | Not yet. LinkedIn gives this only to registered organizations, after a check |
 | **X** | Only for money: 1.5 cents for each post, 20 cents for one with a link |
 
 For you it makes no difference: you post on Instagram, and the rest happens by itself.
@@ -89,7 +90,23 @@ Google asks what Buffer may do, allow everything, or the upload fails.
 then **Connect Threads**. The steps stand there, next to the boxes. You make a small free
 app at Meta, as you did for Instagram. It takes about ten minutes.
 
+## Part D. Your own LinkedIn profile, without Buffer
+
+This posts on **your profile**, not on your page. Do it on a computer.
+
+1. In Lintel, choose **New workflow**, then **From Instagram to LinkedIn**.
+2. Under **Your LinkedIn**, choose **Directly, on your own profile**, then **Connect LinkedIn**.
+3. Follow the six steps that stand there. LinkedIn's pages are linked in them. At the end,
+   choose **Save, then approve**, and press **Allow** at LinkedIn.
+4. Choose **Switch it on**.
+
+**After 60 days** LinkedIn wants your approval again. Lintel sends you an alert a week before.
+Open it, choose **Approve**, and it goes on. Until then nothing stops.
+
 ## Good to know
+
+- **LinkedIn takes 3,000 characters.** Directly, Lintel sends up to 15 pictures or one video of
+  up to 80 MB. If a post has more pictures, the first 15 go out, and the history says so.
 
 - **X takes 280 characters, Threads 500.** The AI writes shorter texts for them. If a text is
   still too long, Lintel asks the AI once more, and then ends it after a whole sentence.
@@ -100,7 +117,8 @@ app at Meta, as you did for Instagram. It takes about ten minutes.
   reel by hand.
 - **Only new posts count.** What is already on Instagram when you switch it on stays where it is.
 - **Nothing goes out twice.** If an answer gets lost, Lintel first looks whether the post is
-  there. If it can not find out, it asks you.
+  there. If it can not find out, it asks you. On your own LinkedIn profile it always asks,
+  because LinkedIn does not let it look.
 - **An automation that you already have does not change.** The one for LinkedIn still takes only
   posts with pictures, until you change **Which posts** in its first part.
 
@@ -113,7 +131,8 @@ app at Meta, as you did for Instagram. It takes about ten minutes.
 | "Instagram does not give out this video" | It is most likely the music. Upload the video by hand |
 | "A video on YouTube needs a title" | The reel has no caption. Upload it by hand, or write a caption first |
 | "Threads could not use the video" | It is longer than five minutes, or in a format that Threads does not take |
-| An alert that Threads or YouTube needs you | Open **Connections**, and approve it there again |
+| An alert that LinkedIn, Threads or YouTube needs you | Open **Connections**, and approve it there again |
+| "LinkedIn did not allow this" | Open your LinkedIn app, look under **Products** whether **Share on LinkedIn** is there, and approve again |
 | "The YouTube Data API v3 is not switched on" | Open the link in the message, check that **Lintel** is chosen at the top, press **Enable**, and wait a few minutes |
 | "This Google account has no YouTube channel yet" | Make a channel on YouTube, or approve again with the account that has one |
 | "The video is not at … any more" | The run waited for some days. Choose **Run all of it again** |
@@ -122,17 +141,18 @@ app at Meta, as you did for Instagram. It takes about ten minutes.
 
 | It works when | How it was tested |
 | --- | --- |
-| A new post goes to X, Threads and YouTube by itself | Automatic test with pretend apps that behave as their documentation says, and by hand on a local copy in a real browser |
+| A new post goes to your LinkedIn profile, X, Threads and YouTube by itself | Automatic test with pretend apps that behave as their documentation says, and by hand on a local copy in a real browser |
 | Every start, tone and form is accepted | Automatic test |
 | Long texts, many pictures, wide and long videos | Automatic test |
 | A video that breaks off on its way is never online, and starts again by itself | Automatic test |
-| Your Google sign-in never goes to another website | Automatic test |
+| An approval for LinkedIn lasts its 60 days, with an alert a week before | Automatic test |
+| Your sign-ins never go to another website | Automatic test |
 | Answers that get lost never lead to two posts | Automatic test, and the server was really killed in the middle of a post |
 | The automation for LinkedIn works as before | Automatic test |
 
 ## What can still go wrong
 
-1. **Nothing was posted on your real X, Threads or YouTube yet.** Your first try is the real test.
+1. **Nothing was posted directly on your real LinkedIn profile, X, Threads or YouTube yet.** Your first try is the real test.
 2. **The new instructions for the AI** were only tried with a pretend AI. Read the first texts. If
    one is not good, send it to me.
 3. **X, Meta, Google and Buffer change their rules** now and then. Lintel tells you if a post fails.
@@ -142,7 +162,9 @@ app at Meta, as you did for Instagram. It takes about ten minutes.
 - Buffer: [posts and their rules](https://developers.buffer.com),
   [what X takes](https://support.buffer.com/articles/using-xtwitter-with-buffer-nA84XnWtuU),
   [what Threads takes](https://support.buffer.com/articles/using-threads-with-buffer-HN9ZUFnVZv)
-- LinkedIn: [who may post on pages by program](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review)
+- LinkedIn: [posting on your own profile](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin),
+  [posts and their pictures](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api),
+  [who may post on pages by program](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review)
 - X: [a post and its pictures](https://docs.x.com/x-api/posts/create-post), [what it costs](https://docs.x.com/x-api/getting-started/pricing)
 - Meta: [posts on Threads](https://developers.facebook.com/docs/threads/posts)
 - Google: [uploading videos](https://developers.google.com/youtube/v3/docs/videos/insert),

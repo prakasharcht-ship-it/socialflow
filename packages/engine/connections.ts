@@ -205,7 +205,7 @@ async function renew(deps: EngineDeps, row: ConnectionRow, signIn: SignIn, ownHo
   const { db } = deps
   const values = await unlock(deps, row)
   if (!signIn.renew) {
-    const why = 'This sign-in has ended.'
+    const why = 'The time that the app gave for it is over. Approve it again.'
     if (mark) await markBroken(deps, row, why)
     throw new ConnectionProblem(row.id, needsYou({ name: row.name, problem: why }))
   }
@@ -233,7 +233,7 @@ async function renew(deps: EngineDeps, row: ConnectionRow, signIn: SignIn, ownHo
 
   const next = { ...values, ...fresh.secrets }
   const saved = await sealed(deps, row.id, signIn, next)
-  const times = lifetime(deps.now(), fresh.lastsSeconds)
+  const times = lifetime(deps.now(), fresh)
   // The old renewal key may be used up now. Try hard to keep the new one.
   await persist(() =>
     db
@@ -269,12 +269,15 @@ export async function sealed(deps: EngineDeps, id: string, signIn: SignIn, value
 
 /**
  * A sign-in of hours is renewed when it is needed. One of days or weeks is
- * renewed every week even if nothing uses it, so it never runs out.
+ * renewed every week even if nothing uses it, so it never runs out. If the app
+ * offers no way to renew it, both times are the same: until then it works, and
+ * then the person has to approve again.
  */
-export function lifetime(now: number, lastsSeconds: number | null): { expiresAt: number | null; renewAt: number | null } {
-  if (lastsSeconds === null) return { expiresAt: null, renewAt: null }
-  const lasts = lastsSeconds * 1000
-  return { expiresAt: now + lasts, renewAt: lasts > DAY ? now + Math.min(lasts / 2, 7 * DAY) : null }
+export function lifetime(now: number, fresh?: Fresh): { expiresAt: number | null; renewAt: number | null } {
+  if (!fresh?.lastsSeconds) return { expiresAt: null, renewAt: null }
+  const lasts = fresh.lastsSeconds * 1000
+  const expiresAt = now + lasts
+  return { expiresAt, renewAt: lasts <= DAY ? null : fresh.cannotRenew ? expiresAt : now + Math.min(lasts / 2, 7 * DAY) }
 }
 
 /** For the minute tick. Renews what lasts long, before it ends. */

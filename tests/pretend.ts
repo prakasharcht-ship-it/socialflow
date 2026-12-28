@@ -242,8 +242,97 @@ export class PretendThreads {
 }
 
 /** Lets each address reach its own pretend app. */
-export function route(call: Call, instagram: PretendInstagram, buffer: PretendBuffer, threads?: PretendThreads, google?: PretendGoogle): Answer {
+/** The parts of LinkedIn that Lintel uses, as its documentation describes them. */
+export class PretendLinkedIn {
+  clientId = '77abcdefghijkl'
+  clientSecret = 'WPL_AP1.pretend-secret'
+  code = 'AQT-pretend-code'
+  token = ''
+  private made = 0
+  /** The versions that still work. */
+  hasVersion = (_version: string) => true
+  files = new Map<string, { kind: 'image' | 'video'; size: number; wanted: number; parts: number; done: boolean }>()
+  posts: { id: string; author: string; commentary: string; content?: any }[] = []
+  /** Runs before anything else. Return an answer to give that instead. */
+  says: (method: string, url: URL) => Answer | null = () => null
+  /** Set it to let the next post appear, while the answer gets lost. */
+  loses = 0
+  /** What it says about a video while it prepares it. */
+  states = ['AVAILABLE']
+
+  /** What you do on the page of LinkedIn. Gives the address that it sends you back to. */
+  approve(page: string): string {
+    const { searchParams: q, origin, pathname } = new URL(page)
+    if (origin + pathname !== 'https://www.linkedin.com/oauth/v2/authorization' || q.get('client_id') !== this.clientId || q.get('response_type') !== 'code' || q.get('scope') !== 'openid profile w_member_social') throw new Error(`LinkedIn shows an error page for ${page}`)
+    return `${q.get('redirect_uri')}?${new URLSearchParams({ code: this.code, state: q.get('state')! })}`
+  }
+
+  answer({ url: address, method, headers: given, body, bytes }: Call): Answer {
+    const url = new URL(address)
+    const headers = new Headers(given)
+    if (url.pathname === '/oauth/v2/accessToken') {
+      const form = new URLSearchParams(body)
+      if (form.get('client_id') !== this.clientId || form.get('client_secret') !== this.clientSecret || form.get('code') !== this.code) return { status: 401, body: { error: 'invalid_client', error_description: 'Client authentication failed' } }
+      this.token = `AQX-pretend-${++this.made}`
+      return { body: { access_token: this.token, expires_in: 5_183_999, scope: 'openid,profile,w_member_social', token_type: 'Bearer' } }
+    }
+    if (headers.get('authorization') !== `Bearer ${this.token}`) return this.no(401, 'INVALID_ACCESS_TOKEN', 'Invalid access token')
+    const said = this.says(method, url)
+    if (said) return said
+    if (url.pathname === '/v2/userinfo') return { body: { sub: 'me-1', name: 'A. Person' } }
+    if (url.host === 'www.linkedin.com') {
+      const file = this.files.get(decodeURIComponent(url.pathname.split('/')[2] ?? ''))
+      if (method !== 'PUT' || !file || !bytes) throw new Error('This is not how a file gets to LinkedIn')
+      file.size += bytes.length
+      file.parts++
+      file.done = file.kind === 'image'
+      return { status: 201, headers: { etag: `"part-${file.parts}"` }, body: '' }
+    }
+    if (headers.get('x-restli-protocol-version') !== '2.0.0' || !/^20\d\d(0[1-9]|1[0-2])$/.test(headers.get('linkedin-version') ?? '')) throw new Error('LinkedIn needs a version')
+    if (!this.hasVersion(headers.get('linkedin-version')!)) return this.no(426, 'NONEXISTENT_VERSION', 'Requested version is not active')
+    const [, , what = '', urn = ''] = url.pathname.split('/')
+    const action = url.searchParams.get('action')
+    if (what === 'videos' && method === 'GET') return { body: { id: decodeURIComponent(urn), status: this.states.length > 1 ? this.states.shift() : this.states[0], processingFailureReason: 'UNSUPPORTED_CODEC' } }
+    const sent = JSON.parse(body)
+    if (action === 'initializeUpload') {
+      const { owner, fileSizeBytes = 0 } = sent.initializeUploadRequest
+      if (owner !== 'urn:li:person:me-1') return this.no(403, 'ACCESS_DENIED', 'Not your account')
+      const kind = what === 'images' ? 'image' : 'video'
+      const id = `urn:li:${kind}:f${this.files.size + 1}`
+      this.files.set(id, { kind, size: 0, wanted: fileSizeBytes, parts: 0, done: false })
+      const uploadUrl = `https://www.linkedin.com/dms-uploads/${encodeURIComponent(id)}/upload`
+      if (kind === 'image') return { body: { value: { uploadUrl, image: id } } }
+      const PART = 4_194_304
+      return { body: { value: { video: id, uploadToken: 'token-1', uploadInstructions: Array.from({ length: Math.ceil(fileSizeBytes / PART) }, (_, i) => ({ uploadUrl: `${uploadUrl}?part=${i}`, firstByte: i * PART, lastByte: Math.min(fileSizeBytes, (i + 1) * PART) - 1 })) } } }
+    }
+    if (action === 'finalizeUpload') {
+      const { video, uploadToken, uploadedPartIds } = sent.finalizeUploadRequest
+      const file = this.files.get(video)!
+      if (uploadToken !== 'token-1' || file.size !== file.wanted || uploadedPartIds.join() !== Array.from({ length: file.parts }, (_, i) => `part-${i + 1}`).join()) return this.no(400, 'BAD_REQUEST', 'The parts do not fit together')
+      file.done = true
+      return { body: '' }
+    }
+    if (what !== 'posts') throw new Error(`LinkedIn has nothing at ${url.pathname}`)
+    const { author, commentary, visibility, lifecycleState, distribution, content } = sent
+    if (author !== 'urn:li:person:me-1' || visibility !== 'PUBLIC' || lifecycleState !== 'PUBLISHED' || distribution.feedDistribution !== 'MAIN_FEED') return this.no(400, 'BAD_REQUEST', 'This is not a post')
+    const used: string[] = content?.media ? [content.media.id] : (content?.multiImage?.images ?? []).map((one: any) => one.id)
+    if (content?.multiImage && (used.length < 2 || used.length > 20)) return this.no(400, 'BAD_REQUEST', 'Between 2 and 20 images')
+    if (used.some((id) => !this.files.get(id)?.done)) return this.no(400, 'BAD_REQUEST', 'A file is not there')
+    if (this.posts.some((post) => post.commentary === commentary && this.posts.length > 0 && content === undefined)) return this.no(422, 'DUPLICATE_POST', 'Content is a duplicate of urn:li:share:7001')
+    const id = `urn:li:share:${7001 + this.posts.length}`
+    this.posts.push({ id, author, commentary, ...(content ? { content } : {}) })
+    if (this.loses-- > 0) return this.no(500, 'INTERNAL_SERVER_ERROR', 'Something went wrong')
+    return { status: 201, headers: { 'x-restli-id': id }, body: '' }
+  }
+
+  no(status: number, code: string, message: string): Answer {
+    return { status, body: { status, code, message } }
+  }
+}
+
+export function route(call: Call, instagram: PretendInstagram, buffer: PretendBuffer, threads?: PretendThreads, google?: PretendGoogle, linkedin?: PretendLinkedIn): Answer {
   const { host } = new URL(call.url)
+  if (linkedin && host.endsWith('linkedin.com')) return linkedin.answer(call)
   if (google && host.endsWith('googleapis.com')) return google.route(call)
   if (threads && host === 'graph.threads.com') return threads.answer(call)
   if (host === 'graph.facebook.com') return instagram.answer(call)

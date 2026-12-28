@@ -34,13 +34,13 @@ export function returnAddress(origin: string): string {
 export async function listConnections({ db }: EngineDeps, ownerId: string): Promise<ConnectionInfo[]> {
   const { results } = await db
     .prepare(
-      `SELECT c.id, c.name, c.connector, c.sign_in, c.state, c.problem, c.proven, c.details,
+      `SELECT c.id, c.name, c.connector, c.sign_in, c.state, c.problem, c.proven, c.details, CASE WHEN c.renew_at = c.expires_at THEN c.expires_at END AS ends_at,
          (SELECT json_group_array(w.name) FROM workflows w JOIN workflow_versions v ON v.workflow_id = w.id AND v.version = w.live_version
           WHERE w.owner_id = c.owner_id AND instr(v.definition, c.id) > 0) AS used_by
        FROM connections c WHERE c.owner_id = ? ORDER BY c.created_at`,
     )
     .bind(ownerId)
-    .all<{ id: string; name: string; connector: string; sign_in: string; state: ConnectionState; problem: string | null; proven: number; details: string; used_by: string }>()
+    .all<{ id: string; name: string; connector: string; sign_in: string; state: ConnectionState; problem: string | null; proven: number; details: string; ends_at: number | null; used_by: string }>()
   return results.map((row) => ({
     id: row.id,
     name: row.name,
@@ -49,6 +49,7 @@ export async function listConnections({ db }: EngineDeps, ownerId: string): Prom
     state: row.state,
     problem: row.problem,
     proven: row.proven === 1,
+    endsAt: row.ends_at,
     details: JSON.parse(row.details) as JsonObject,
     usedBy: JSON.parse(row.used_by) as string[],
   }))
@@ -158,7 +159,7 @@ async function prove(deps: EngineDeps, name: string, signIn: SignIn, values: Jso
   } catch (error) {
     if (!onlySignIn || !(error instanceof StepError) || error.kind === 'signIn') throw error
   }
-  return { values: all, state: 'ready', proven, ...lifetime(deps.now(), fresh?.lastsSeconds ?? null) }
+  return { values: all, state: 'ready', proven, ...lifetime(deps.now(), fresh) }
 }
 
 async function store(deps: EngineDeps, row: ConnectionRow, signIn: SignIn, tried: Tried, name = row.name): Promise<void> {

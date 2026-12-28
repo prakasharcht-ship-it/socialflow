@@ -20,7 +20,7 @@ export interface OutboundOptions {
 
 /** The only door to the internet. Every connector goes through here. */
 export async function request(options: OutboundOptions, address: string, init: OutboundInit = {}): Promise<OutboundResponse> {
-  const { response, url } = init.file === undefined ? await open(options, address, init) : await open(options, address, { ...init, body: await openFile(options, init.file) }, FILE_TIME_LIMIT_MS)
+  const { response, url } = init.file === undefined ? await open(options, address, init) : await open(options, address, { ...init, body: await passOn(options, init.file) }, FILE_TIME_LIMIT_MS)
   try {
     const { text, cutShort } = await readUpTo(response, SIZE_LIMIT)
     return { status: response.status, headers: response.headers, text, cutShort }
@@ -42,30 +42,55 @@ export async function getPicture(options: OutboundOptions, address: string): Pro
   return new Response(response.body, { headers: { 'content-type': kind } })
 }
 
-/** Opens a file on another site, to pass it on. Without the sign-in, because that belongs to the site it goes to. */
-async function openFile({ fetch, ownHost }: OutboundOptions, { address, kind }: NonNullable<OutboundInit['file']>): Promise<ReadableStream> {
-  const { response, url } = await open({ fetch, ownHost }, address, { headers: { accept: `${kind}/*` } }, FILE_TIME_LIMIT_MS).catch((error: unknown) => {
+const FILES = {
+  // The kinds that every network takes. Some sites would rather send newer ones.
+  picture: { asks: 'image/jpeg, image/png, image/gif', is: 'image/' },
+  video: { asks: 'video/*', is: 'video/' },
+}
+
+type File = NonNullable<OutboundInit['file']>
+
+/** Asks for the first byte only. The answer says how many there are. */
+export async function sizeOf(options: OutboundOptions, file: Omit<File, 'part'>): Promise<number> {
+  const response = await openFile(options, { ...file, part: { first: 0, last: 0 } })
+  await response.body.cancel()
+  const size = Number(/\/(\d+)$/.exec(response.headers.get('content-range') ?? '')?.[1])
+  if (!(size > 0)) throw new StepError('badData', `${new URL(file.address).host} does not say how large the ${file.kind} is.`)
+  return size
+}
+
+/** Opens a file on another site. Without the sign-in, because that belongs to the site it goes to. */
+async function openFile({ fetch, ownHost }: OutboundOptions, { address, kind, part }: File): Promise<{ headers: Headers; body: ReadableStream }> {
+  const { response, url } = await open({ fetch, ownHost }, address, { headers: { accept: FILES[kind].asks, ...(part && { range: `bytes=${part.first}-${part.last}` }) } }, FILE_TIME_LIMIT_MS).catch((error: unknown) => {
     // The site that should get the file has heard nothing yet.
     throw error instanceof StepError ? new StepError(error.kind, error.message) : error
   })
-  const problem = checkFile(response, url, kind)
+  const problem = checkFile(response, url, kind, part)
   if (problem || response.body === null) {
     await response.body?.cancel()
     throw problem ?? new StepError('badData', `The ${kind} at ${url.host} is empty.`)
   }
-  const size = response.headers.has('content-encoding') ? 0 : Number(response.headers.get('content-length'))
-  if (!(size > 0)) return response.body
+  return { headers: response.headers, body: response.body }
+}
+
+/** To pass it on piece by piece. */
+async function passOn(options: OutboundOptions, file: File): Promise<ReadableStream> {
+  const { headers, body } = await openFile(options, file)
+  const size = headers.has('content-encoding') ? 0 : Number(headers.get('content-length'))
+  if (!(size > 0)) return body
   // With the size known, the other site notices if a part of it gets lost.
   const { readable, writable } = new FixedLengthStream(size)
-  response.body.pipeTo(writable).catch(() => {})
+  body.pipeTo(writable).catch(() => {})
   return readable
 }
 
-function checkFile({ status, headers }: Response, { host }: URL, kind: string): StepError | undefined {
+function checkFile({ status, headers }: Response, { host }: URL, kind: File['kind'], part: File['part']): StepError | undefined {
   if (status === 429 || status >= 500) return new StepError('temporary', `${host} could not give the ${kind} right now (${status}).`)
-  if (status !== 200) return new StepError('badData', `The ${kind} is not at ${host} any more (${status}). Links to files often work for only a few days.`)
+  if (part && status === 200) return new StepError('badData', `${host} gives the ${kind} only as a whole, and not in parts.`)
+  if (part && status === 206 && !headers.get('content-range')?.startsWith(`bytes ${part.first}-${part.last}/`)) return new StepError('temporary', `${host} gave another part of the ${kind} than Lintel asked for.`)
+  if (status !== (part ? 206 : 200)) return new StepError('badData', `The ${kind} is not at ${host} any more (${status}). Links to files often work for only a few days.`)
   const is = headers.get('content-type')?.split(';')[0]!.trim().toLowerCase() ?? ''
-  if (!is.startsWith(`${kind}/`) && is !== 'application/octet-stream') return new StepError('badData', `There is no ${kind} at this address of ${host}, but something else (${is.slice(0, 60) || 'it does not say what'}).`)
+  if (!is.startsWith(FILES[kind].is) && is !== 'application/octet-stream') return new StepError('badData', `There is no ${kind} at this address of ${host}, but something else (${is.slice(0, 60) || 'it does not say what'}).`)
   return undefined
 }
 

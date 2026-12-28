@@ -4,6 +4,8 @@ import type { Attention } from '#shared'
 const MINUTE = 60_000
 /** Cloudflare may skip a minute now and then. */
 const TOO_QUIET = 10 * MINUTE
+/** An account that only the person can renew is no surprise then. */
+export const REMIND_BEFORE = 7 * 24 * 60 * MINUTE
 const TRY_THIS = 'Often something free of Cloudflare is used up for today, and it goes on by itself tomorrow. If not, open lintel in Cloudflare and look at its logs.'
 
 /** Whether the clock that starts everything still rings. Only the screens can tell, because without it there are no alerts. */
@@ -22,7 +24,7 @@ function lasting(ms: number): string {
 /** Everything that does not go on by itself. Shown on the first page, and sent as an alert. */
 export async function listAttention(deps: EngineDeps, ownerId: string): Promise<Attention[]> {
   const { db, now } = deps
-  const [approvals, connections, many, unclear, triggers, off, limited, limit] = await db.batch<Record<string, string | number>>([
+  const [approvals, connections, ending, many, unclear, triggers, off, limited, limit] = await db.batch<Record<string, string | number>>([
     // One by one, because each of them is something to look at.
     db
       .prepare(
@@ -31,6 +33,8 @@ export async function listAttention(deps: EngineDeps, ownerId: string): Promise<
       )
       .bind(ownerId),
     db.prepare(`SELECT id, name, problem FROM connections WHERE owner_id = ? AND state = 'needs reconnecting'`).bind(ownerId),
+    // The same time for both means that only the person can renew it.
+    db.prepare(`SELECT id, name, expires_at AS ends FROM connections WHERE owner_id = ? AND state = 'ready' AND renew_at = expires_at AND expires_at < ?`).bind(ownerId, now() + REMIND_BEFORE),
     db
       .prepare(`SELECT w.id, w.name, COUNT(*) AS held FROM workflows w JOIN runs r ON r.workflow_id = w.id AND r.hold = 'many' WHERE w.owner_id = ? GROUP BY w.id`)
       .bind(ownerId),
@@ -63,6 +67,7 @@ export async function listAttention(deps: EngineDeps, ownerId: string): Promise<
       href: `/history/${r['id']}`,
     })),
     ...connections!.results.map((c) => ({ key: `connection:${c['id']}`, title: `Reconnect “${c['name']}”`, detail: String(c['problem']), href: `/connections/${c['id']}` })),
+    ...ending!.results.map((c) => ({ key: `ending:${c['id']}:${c['ends']}`, title: `Approve “${c['name']}” again`, detail: `Its permission ends in ${lasting(Number(c['ends']) - now())}. Until then everything works.`, href: `/connections/${c['id']}` })),
     ...off!.results.map((w) => ({ key: `off:${w['id']}`, title: `${w['name']}: switched off`, detail: String(w['why']), href: `/workflows/${w['id']}` })),
     ...many!.results.map((w) => ({
       key: `many:${w['id']}`,

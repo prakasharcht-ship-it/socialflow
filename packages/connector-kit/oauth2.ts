@@ -83,5 +83,6 @@ async function askForToken(settings: OAuthSettings, what: Record<string, string>
     // Without a new refresh token the old one stays valid.
     secrets: { accessToken: token, ...(typeof refresh === 'string' && refresh !== '' ? { refreshToken: refresh } : {}) },
     lastsSeconds: Number.isFinite(seconds) && seconds > 0 ? seconds : null,
+    cannotRenew: refresh === undefined && what['grant_type'] === 'authorization_code',
   }
 }

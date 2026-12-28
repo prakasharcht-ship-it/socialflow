@@ -130,7 +130,7 @@ export function Connection({ id }: { id: string }) {
         {note && <p>{note}</p>}
         <p className="help">{describe(connection, connectors)}</p>
         <div className="buttons">
-          {connection.state !== 'ready' && signIn?.needsApproval && <Approve key={`${id}-${round}`} id={id} onReady={reload} />}
+          {(connection.state !== 'ready' || connection.endsAt !== null) && signIn?.needsApproval && <Approve key={`${id}-${round}-${connection.endsAt}`} id={id} endsAt={connection.state === 'ready' ? connection.endsAt : null} onReady={reload} />}
           {connection.state !== 'needs approval' && (
             <button
               disabled={busy}

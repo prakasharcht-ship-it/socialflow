@@ -1,6 +1,6 @@
-import { answerToError, readAnswer, StepError, text, type Request } from '#connector-kit'
+import { answerToError, harmless, readAnswer, StepError, text, type Request } from '#connector-kit'
 import type { JsonObject } from '#shared'
-import { harmless, KEY_PAGE, look, nodes, UPLOAD_SITE } from './api.ts'
+import { KEY_PAGE, look, nodes, UPLOAD_SITE } from './api.ts'
 
 /** Cloudflare lets a program talk to six sites at the same time. */
 const AT_ONCE = 5

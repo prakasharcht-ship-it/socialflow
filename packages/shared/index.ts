@@ -189,6 +189,8 @@ export interface ConnectionInfo {
   problem: string | null
   /** True when a test call proved that the app accepts it. */
   proven: boolean
+  /** When you have to approve it again, because the app offers no other way. Null if Lintel renews it by itself, or if it does not end. */
+  endsAt: number | null
   /** The boxes that are not secret. */
   details: JsonObject
   /** Names of the workflows that use it now. */

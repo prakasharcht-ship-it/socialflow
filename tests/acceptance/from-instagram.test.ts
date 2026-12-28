@@ -1,12 +1,14 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { decide, loadChoices, settleHold } from '#engine'
+import { decide, loadChoices, minuteTick, settleHold } from '#engine'
 import type { StepDefinition } from '#shared'
+import { listAttention } from '../../apps/api/attention.ts'
 import { createConnection, finishApproval, listConnections, startApproval } from '../../apps/api/connections.ts'
 import { cutTo } from '../../packages/engine/ai.ts'
 import { fromInstagram, type Answers } from '../../apps/web/src/recipes.ts'
 import { MINUTE, World } from '../helpers.ts'
-import { PretendBuffer, PretendGoogle, PretendInstagram, PretendThreads, route, type Answer } from '../pretend.ts'
+import { inLittle } from '../../connectors/linkedin/api.ts'
+import { PretendBuffer, PretendGoogle, PretendInstagram, PretendLinkedIn, PretendThreads, route, type Answer } from '../pretend.ts'
 
 const DAY = 24 * 60 * MINUTE
 const HOST = 'https://lintel.example.workers.dev'
@@ -15,6 +17,7 @@ let instagram: PretendInstagram
 let buffer: PretendBuffer
 let threads: PretendThreads
 let google: PretendGoogle
+let linkedin: PretendLinkedIn
 /** What the address of a video on Instagram gives. */
 let film: () => Response
 let accounts: { instagram: string; buffer: string }
@@ -64,6 +67,19 @@ function filmOf({ size = FILM_SIZE, breaksAt = Infinity, ...headers }: { size?: 
   return new Response(body, { headers: { 'content-type': 'video/mp4', 'content-length': String(size), ...(headers as Record<string, string>) } })
 }
 
+/** Only some bytes of it, as sites with files give them. */
+function partOf(whole: Response, first: number, last: number): Response {
+  const size = Number(whole.headers.get('content-length'))
+  if (whole.status !== 200 || !(size > 0)) return whole
+  return new Response(new Uint8Array(last - first + 1), { status: 206, headers: { 'content-type': whole.headers.get('content-type')!, 'content-length': String(last - first + 1), 'content-range': `bytes ${first}-${last}/${size}` } })
+}
+
+async function connectLinkedIn(): Promise<string> {
+  const id = await connect('linkedin', 'app', { clientId: linkedin.clientId, clientSecret: linkedin.clientSecret })
+  expect(await approve(id, linkedin)).toEqual({ name: 'My linkedin' })
+  return id
+}
+
 beforeEach(async () => {
   world = await World.create()
   instagram = new PretendInstagram()
@@ -72,8 +88,15 @@ beforeEach(async () => {
   buffer.channels.push({ id: 'chan-yt', name: 'studio', displayName: 'Studio films', service: 'youtube', descriptor: 'YouTube Channel', isDisconnected: false, isLocked: false, organizationId: 'org1' })
   google = new PretendGoogle()
   google.now = () => world.time
+  linkedin = new PretendLinkedIn()
   film = () => filmOf()
-  world.app = (call) => (new URL(call.url).host === 'scontent.example.net' ? film() : answer(route(call, instagram, buffer, threads, google)))
+  world.app = (call) => {
+    const { host, pathname } = new URL(call.url)
+    if (host !== 'scontent.example.net') return answer(route(call, instagram, buffer, threads, google, linkedin))
+    if (pathname.endsWith('.jpg')) return new Response(new Uint8Array(500), { headers: { 'content-type': 'image/jpeg' } })
+    const range = /^bytes=(\d+)-(\d+)$/.exec(call.headers.get('range') ?? '')
+    return range ? partOf(film(), Number(range[1]), Number(range[2])) : film()
+  }
   world.brain = () => says('A calm new library.')
   accounts = { instagram: await connect('instagram', 'token', { token: instagram.token }), buffer: await connect('buffer', 'key', { key: buffer.key }) }
   world.calls = []
@@ -386,6 +409,141 @@ describe('From Instagram to YouTube, without Buffer', () => {
     await decide(world.deps, 'owner', id, { text: 'My own title\n\nMy own words.' })
     await world.work()
     expect(google.videos).toMatchObject([{ snippet: { title: 'My own title', description: 'My own words.' }, status: { privacyStatus: 'private' } }])
+  })
+})
+
+describe('From Instagram to your own LinkedIn profile, without Buffer', () => {
+  const direct = async () => ({ place: 'linkedin', through: { connector: 'linkedin', connection: await connectLinkedIn() }, target: {} }) as const
+  const step = async (input: object = {}): Promise<StepDefinition> => ({ key: 'post', connector: 'linkedin', action: 'createPost', connection: await connectLinkedIn(), input: { text: 'Words', ...input } })
+  const pictures = (count: number) => Array.from({ length: count }, (_, i) => ({ url: `https://scontent.example.net/v/${i}.jpg`, alt: i === 0 ? 'A house' : '' }))
+
+  it('posts one picture, several, and only text', async () => {
+    const workflow = await switchOn(await direct())
+    world.calls = []
+    expect(await newPost(workflow, ['IMAGE'], { alt: 'A house' })).toMatchObject({
+      status: 'success',
+      steps: [{}, {}, { output: { id: 'urn:li:share:7001', link: 'https://www.linkedin.com/feed/update/urn:li:share:7001/', pictures: 1, videos: 0, picturesLeftOut: 0 } }],
+    })
+    await newPost(workflow, ['IMAGE', 'IMAGE', 'IMAGE'])
+    expect(linkedin.posts).toMatchObject([
+      { commentary: 'A calm new library.', content: { media: { id: 'urn:li:image:f1', altText: 'A house' } } },
+      { content: { multiImage: { images: [{ id: 'urn:li:image:f2' }, { id: 'urn:li:image:f3' }, { id: 'urn:li:image:f4' }] } } },
+    ])
+    expect([...linkedin.files.values()].every((file) => file.size === 500)).toBe(true)
+    expect(world.calls.some((c) => c.url.includes('buffer.com'))).toBe(false)
+    expect(await runStep(await step({ text: 'Only words' }))).toMatchObject({ status: 'success', steps: [{ output: { pictures: 0 } }] })
+    expect(linkedin.posts.at(-1)).not.toHaveProperty('content')
+  })
+
+  it('passes a reel on in parts, and waits until LinkedIn has prepared it', { timeout: 30_000 }, async () => {
+    const workflow = await switchOn(await direct())
+    film = () => filmOf({ size: 9_000_000 })
+    linkedin.states = ['PROCESSING', 'AVAILABLE']
+    expect(await newPost(workflow, ['VIDEO'])).toMatchObject({ status: 'success', steps: [{}, {}, { output: { videos: 1, pictures: 0 } }] })
+    expect([...linkedin.files.values()]).toEqual([{ kind: 'video', size: 9_000_000, wanted: 9_000_000, parts: 3, done: true }])
+    expect(linkedin.posts).toMatchObject([{ content: { media: { id: 'urn:li:video:f1' } } }])
+  })
+
+  it('the sign-in goes only to LinkedIn, and only to its addresses for programs', async () => {
+    expect(await runStep(await step({ pictures: pictures(2) }))).toMatchObject({ status: 'success' })
+    for (const call of world.calls) {
+      const { host, pathname } = new URL(call.url)
+      const may = host === 'api.linkedin.com' || (host === 'www.linkedin.com' && pathname.startsWith('/dms-uploads/'))
+      expect(new Headers(call.headers).has('authorization'), call.url).toBe(may || host.endsWith('buffer.com') || host.endsWith('facebook.com'))
+    }
+  })
+
+  it('stays under the number of requests that the free plan allows, also with very many pictures', async () => {
+    const one = await step({ pictures: pictures(20) })
+    world.calls = []
+    expect(await runStep(one)).toMatchObject({ status: 'success', steps: [{ output: { pictures: 15, picturesLeftOut: 5 } }] })
+    // Each picture is also fetched, which is a request of its own.
+    expect(world.calls.length).toBeLessThanOrEqual(50)
+    expect(linkedin.posts[0]!.content.multiImage.images[0]).toEqual({ id: 'urn:li:image:f1', altText: 'A house' })
+  })
+
+  it('writes signs and hashtags the way LinkedIn wants them', () => {
+    expect(inLittle('A (small) house_v2 *now* #Architecture #TamilNadu2027 at 50% <ok>')).toBe('A \\(small\\) house\\_v2 \\*now\\* {hashtag|\\#|Architecture} {hashtag|\\#|TamilNadu2027} at 50% \\<ok\\>')
+    expect(inLittle('No. #1 of a#b https://example.com/#top \\o/')).toBe('No. \\#1 of a\\#b https://example.com/\\#top \\\\o/')
+    expect(inLittle('#கட்டிடக்கலை')).toBe('{hashtag|\\#|கட்டிடக்கலை}')
+  })
+
+  it('takes another version of the interface when LinkedIn has switched one off', async () => {
+    // Three months before January 2027.
+    linkedin.hasVersion = (version) => version !== '202610'
+    expect(await runStep(await step({ pictures: pictures(1) }))).toMatchObject({ status: 'success' })
+    linkedin.hasVersion = () => false
+    expect(await runStep(await step())).toMatchObject({ status: 'error', message: expect.stringContaining('no longer has the versions') })
+    expect(linkedin.posts).toHaveLength(1)
+  })
+
+  it('a lost answer never leads to two posts. It asks you, because LinkedIn does not let it look', { timeout: 20_000 }, async () => {
+    linkedin.loses = 1
+    const run = await world.start(await world.workflow([await step({ pictures: pictures(1) })]))
+    await world.work()
+    await world.pass(200)
+    expect(await world.run(run)).toMatchObject({ hold: { why: 'unclear' } })
+    expect(linkedin.posts).toHaveLength(1)
+  })
+
+  it('a lost answer while a file is on its way is no reason to ask. It starts again', { timeout: 20_000 }, async () => {
+    const one = await step({ pictures: pictures(1) })
+    let broken = 0
+    linkedin.says = (method) => (method === 'PUT' && broken++ === 0 ? linkedin.no(500, 'INTERNAL_SERVER_ERROR', 'Oh') : null)
+    const run = await world.start(await world.workflow([one]))
+    await world.work()
+    expect(linkedin.posts).toEqual([])
+    await world.pass(5)
+    expect(await world.run(run)).toMatchObject({ status: 'success' })
+    expect(linkedin.posts).toHaveLength(1)
+  })
+
+  it('says in plain words what is wrong', { timeout: 20_000 }, async () => {
+    const one = await step()
+    const run = async (input: object) => (await runStep({ ...one, input: { ...one.input, ...input } })).message
+    expect(await run({ text: ' ' })).toContain('nothing to post')
+    expect(await run({ text: 'x'.repeat(3001) })).toContain('3001 characters')
+    expect(await run({ pictures: pictures(1), video: 'https://scontent.example.net/v/a.mp4' })).toContain('only have one of them')
+    expect(await run({ video: 'http://169.254.169.254/a.mp4' })).toContain('private')
+    film = () => filmOf({ size: 90_000_000 })
+    expect(await run({ video: 'https://scontent.example.net/v/a.mp4' })).toContain('86 MB')
+    film = () => filmOf({ 'content-length': '0' })
+    expect(await run({ video: 'https://scontent.example.net/v/a.mp4' })).toContain('only as a whole')
+    film = () => filmOf()
+    linkedin.states = ['PROCESSING_FAILED']
+    expect(await run({ video: 'https://scontent.example.net/v/a.mp4' })).toContain('UNSUPPORTED_CODEC')
+    expect(linkedin.posts).toEqual([])
+    await run({ text: 'The same' })
+    expect(await run({ text: 'The same' })).toContain('the same post is already there')
+    linkedin.says = (_, url) => (url.pathname === '/rest/posts' ? linkedin.no(403, 'ACCESS_DENIED', 'Not enough permissions') : null)
+    expect(await run({})).toContain('“Share on LinkedIn”')
+  })
+
+  it('the approval lasts its 60 days, you hear about it a week before, and one tap renews it', { timeout: 30_000 }, async () => {
+    const id = await connectLinkedIn()
+    const mine = async () => (await listConnections(world.deps, 'owner')).find((c) => c.id === id)!
+    const alerts = async () => (await listAttention(world.deps, 'owner')).filter(({ href }) => href === `/connections/${id}`).map(({ title }) => title)
+    const days = async (count: number) => {
+      for (let i = 0; i < count; i++) {
+        world.time += DAY
+        await minuteTick(world.deps)
+      }
+    }
+    expect((await mine()).endsAt).toBeGreaterThan(world.time + 59 * DAY)
+    await days(30)
+    expect(await mine()).toMatchObject({ state: 'ready' })
+    expect(await alerts()).toEqual([])
+    await days(24)
+    expect(await mine()).toMatchObject({ state: 'ready' })
+    expect(await alerts()).toEqual(['Approve “My linkedin” again'])
+    expect(await approve(id, linkedin)).toEqual({ name: 'My linkedin' })
+    expect(await alerts()).toEqual([])
+    await days(59)
+    expect(await mine()).toMatchObject({ state: 'ready' })
+    await days(2)
+    expect(await mine()).toMatchObject({ state: 'needs reconnecting', problem: expect.stringContaining('Approve it again') })
+    expect(await alerts()).toEqual(['Reconnect “My linkedin”'])
+    expect((await listConnections(world.deps, 'owner')).filter((c) => c.connector !== 'linkedin').every((c) => c.endsAt === null)).toBe(true)
   })
 })
 

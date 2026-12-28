@@ -73,6 +73,8 @@ export interface ActionContext {
   leftEmpty: (field: string) => boolean
   /** The same for every try of this step in this run, and never reused. */
   requestKey: string
+  /** How many bytes a file elsewhere has, for apps that take a large one only in parts. The sign-in does not go there. */
+  sizeOf: (file: Omit<NonNullable<OutboundInit['file']>, 'part'>) => Promise<number>
   /** The clock. A connector never looks at another one, so that tests can turn it. */
   now: number
   /** What this workflow remembers under a name. Undefined if there is nothing yet. */
@@ -87,7 +89,7 @@ export interface OutboundInit {
    * Instead of `body`: a file from another web address, however large. It is passed
    * on piece by piece and never kept. The sign-in does not go to that address.
    */
-  file?: { address: string; kind: 'video' }
+  file?: { address: string; kind: 'picture' | 'video'; part?: { first: number; last: number } }
 }
 
 export interface OutboundResponse {
@@ -207,6 +209,8 @@ export interface Fresh {
   secrets: Record<string, string>
   /** How long it works. Null if the app did not say, or if it does not expire. */
   lastsSeconds: number | null
+  /** The app offers no way to renew it, so the person has to approve again before it ends. */
+  cannotRenew?: boolean
 }
 
 export interface Action {
@@ -290,6 +294,18 @@ export { oauth2, type OAuthSettings } from './oauth2.ts'
 export { answerToError, readAnswer, wordsIn } from './answers.ts'
 export { checkRules, describeRule, firstThatFails, ruleFields } from './rules.ts'
 export { isTimeZone, localTime, momentOf, nextTime, readDate, spokenTime, WEEKDAYS, type LocalTime, type Rule } from './times.ts'
+
+/** For requests that do no harm if they are sent twice. Then a lost answer is no reason to worry. */
+export async function harmless<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof StepError && error.received === 'unknown') {
+      throw new StepError(error.kind, error.message, error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs })
+    }
+    throw error
+  }
+}
 
 export function defineConnector(connector: Connector): Connector {
   return connector

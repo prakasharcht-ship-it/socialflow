@@ -576,7 +576,7 @@ describe('What Claude can do', () => {
     const step = (change: object) => ({ steps: [{ key: 'step1', connector: 'formatter', action: 'text', input: {}, ...change }] })
     expect(await wrong(step({ input: { message: 'x' } }))).toContain('step1: There is no box “message”. The boxes: text, how,')
     expect(await wrong(step({ action: 'write' }))).toContain('“formatter” has no action “write”. It has: text, takeApart,')
-    expect(await wrong(step({ connector: 'linkedin' }))).toContain('There is no connector “linkedin”. There are:')
+    expect(await wrong(step({ connector: 'facebook' }))).toContain('There is no connector “facebook”. There are:')
     expect(await wrong(step({ key: 'first' }))).toContain('steps[0].key: has the wrong form')
     expect(await wrong(step({ colour: 'red' }))).toContain('“colour” is not known here')
     expect(await wrong({ steps: undefined })).toContain('steps: is missing')

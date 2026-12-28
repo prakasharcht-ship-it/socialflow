@@ -35,13 +35,13 @@ interface QuestionsProps {
 type Through = Answers['through']['connector']
 
 /** The places that let a small private program in, with what it takes to set that up. */
-const DIRECTLY: Partial<Record<PlaceKey, { through: Through; detail: string }>> = {
+const DIRECTLY: Partial<Record<PlaceKey, { through: Through; title?: string; detail: string }>> = {
+  linkedin: { through: 'linkedin', title: 'Directly, on your own profile', detail: 'Takes no place in Buffer. You make a free app at LinkedIn for it, on a computer, which takes about ten minutes. Every 60 days you approve it again with one tap.' },
   threads: { through: 'threads', detail: 'Takes no place in Buffer. You make a free app at Meta for it, which takes about ten minutes.' },
   youtube: { through: 'youtube', detail: 'Takes no place in Buffer. You make a free project at Google for it, on a computer, which takes about ten minutes.' },
 }
 
 const ONLY_BUFFER: Partial<Record<PlaceKey, string>> = {
-  linkedin: 'LinkedIn lets only registered companies post to pages by program. Buffer is allowed to, so the post goes through your free Buffer account.',
   x: 'X takes money from programs that post. Buffer does not, so the post goes through your free Buffer account, which has room for three places. Connect X there first.',
 }
 
@@ -121,12 +121,12 @@ function Questions({ place, connectors, accounts, onReload, onMade }: QuestionsP
           <AccountPicker connector={app('instagram')} needs="required" value={from} accounts={accounts} onReload={onReload} onChange={setFrom} />
           {place !== 'youtube' && <Fields fields={start.fields} values={which} onChange={setWhich} />}
         </Question>
-        <Question title={`Your ${name}`} detail={ONLY_BUFFER[place] ?? `${name} works in two ways. Both are free.`}>
+        <Question title={`Your ${name}`} detail={ONLY_BUFFER[place] ?? `There are two ways to ${name}. Both are free.`}>
           {directly && (
             <fieldset className="answers">
               <legend>How Lintel posts there</legend>
-              <Answer group={`${id}-way`} title="Through Buffer" detail={`Quick to set up. You connect ${name} in Buffer, and it takes one of the three places of a free account.`} checked={way === 'buffer'} onChoose={() => choose('buffer')} />
-              <Answer group={`${id}-way`} title="Directly" detail={directly.detail} checked={way !== 'buffer'} onChoose={() => choose(directly.through)} />
+              <Answer group={`${id}-way`} title={place === 'linkedin' ? 'Through Buffer, on your page' : 'Through Buffer'} detail={place === 'linkedin' ? 'LinkedIn lets only checked companies post on pages by program, and Buffer is one. It takes one of the three places of a free account.' : `Quick to set up. You connect ${name} in Buffer, and it takes one of the three places of a free account.`} checked={way === 'buffer'} onChoose={() => choose('buffer')} />
+              <Answer group={`${id}-way`} title={directly.title ?? 'Directly'} detail={directly.detail} checked={way !== 'buffer'} onChoose={() => choose(directly.through)} />
             </fieldset>
           )}
           <AccountPicker

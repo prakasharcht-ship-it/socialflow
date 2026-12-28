@@ -116,11 +116,12 @@ export function ConnectionForm({ connector, returnAddress, saved, onSaved, onCan
 }
 
 /** Leads to the approval page of the app. It opens in a new tab, so nothing here is lost. */
-export function Approve({ id, onReady }: { id: string; onReady?: () => void }) {
+export function Approve({ id, endsAt, onReady }: { id: string; /** Of an account that still works, when it ends without this. */ endsAt?: number | null; onReady?: () => void }) {
   const [address, setAddress] = useState('')
   const [problem, setProblem] = useState('')
   const { data, reload } = useAccounts(() => (address === '' ? null : 3000))
-  const ready = data?.connections.find((c) => c.id === id)?.state === 'ready'
+  const now = data?.connections.find((c) => c.id === id)
+  const ready = now?.state === 'ready' && now.endsAt !== (endsAt ?? undefined)
 
   useEffect(() => {
     if (ready) onReady?.()

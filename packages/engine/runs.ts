@@ -5,7 +5,7 @@ import { callWorkflow } from './calls.ts'
 import { openConnection, type OpenConnection } from './connections.ts'
 import { fill, isEmpty } from './fill.ts'
 import { findAction } from './find.ts'
-import { request } from './outbound.ts'
+import { request, sizeOf } from './outbound.ts'
 import { stopRun } from './control.ts'
 import { intoBranch, intoLoop, nextRound, onward, readPlace, roundName, roundsAround, type Loop, type Move } from './route.ts'
 import { holdBack, type EngineDeps } from './start.ts'
@@ -258,6 +258,7 @@ export async function equip(
       ai: makeAi(deps, ownerId),
       leftEmpty: (field) => isEmpty(step.input[field] ?? null),
       requestKey,
+      sizeOf: (file) => sizeOf({ fetch: deps.fetch, ownHost }, file),
       now: deps.now(),
       remembered: async (name) => {
         const value = await deps.db.prepare('SELECT value FROM storage WHERE workflow_id = ? AND name = ?').bind(workflowId, name).first<string>('value')

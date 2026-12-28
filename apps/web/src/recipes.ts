@@ -63,7 +63,7 @@ export const PLACES: Record<'linkedin' | 'x' | 'threads' | 'youtube', Place> = {
   linkedin: {
     path: '/setup/instagram-to-linkedin',
     name: 'LinkedIn',
-    detail: 'Each new Instagram post is rewritten and posted on your LinkedIn page, with its pictures or its video.',
+    detail: 'Each new Instagram post is rewritten and posted on your LinkedIn page or your own profile, with its pictures or its video.',
     most: 3000,
     task: ({ words, how }) => [
       `Turn this Instagram caption into a post for the LinkedIn page of a company. ${how}`,
@@ -130,8 +130,8 @@ export interface Answers {
   about: string
   /** Shows each text before it goes out. */
   askFirst: boolean
-  /** Threads and YouTube also work without Buffer. */
-  through: { connector: 'buffer' | 'threads' | 'youtube'; connection: string }
+  /** Your own LinkedIn profile, Threads and YouTube also work without Buffer. */
+  through: { connector: 'buffer' | 'linkedin' | 'threads' | 'youtube'; connection: string }
   /** The other boxes of the step that posts, such as the page and the time. */
   target: JsonObject
 }

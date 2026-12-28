@@ -42,7 +42,7 @@ export function Beginnings() {
     }
   }
   const templates = [
-    ...Object.values(PLACES).map(({ name, detail, path }) => ({ title: `From Instagram to ${name}`, detail, apps: ['instagram', 'ai-text', name === 'Threads' ? 'threads' : 'buffer'], do: () => go(path) })),
+    ...Object.values(PLACES).map(({ name, detail, path }) => ({ title: `From Instagram to ${name}`, detail, apps: ['instagram', 'ai-text', name === 'Threads' ? 'threads' : name === 'LinkedIn' ? 'linkedin' : name === 'YouTube' ? 'youtube' : 'buffer'], do: () => go(path) })),
     ...TEMPLATES.map(({ title, detail, definition, opens }) => ({ title, detail, apps: [definition.trigger.connector, ...definition.steps.map((step) => step.connector)], do: begin(title, definition, opens) })),
   ]
   return (

@@ -191,7 +191,7 @@ export function Answer({ group, title, detail, checked, onChoose }: { group: str
 }
 
 /** Something to copy into another app. */
-export function CopyBox({ label, value, help, children }: { label: string; value: string; help: string; children?: ReactNode }) {
+export function CopyBox({ label, value, help, copy = 'Copy address', children }: { label: string; value: string; help: string; copy?: string; children?: ReactNode }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="field">
@@ -207,7 +207,7 @@ export function CopyBox({ label, value, help, children }: { label: string; value
             setCopied(true)
           }}
         >
-          {copied ? 'Copied' : 'Copy address'}
+          {copied ? 'Copied' : copy}
         </button>
         {children}
       </div>

@@ -6,6 +6,8 @@ account. A free account can have one connector of its own, a paid one can have m
 **Never paste a key, token or password in a chat,** also not here. Claude never needs one
 for Lintel. You sign in on the page of Lintel itself.
 
+You use Codex, OpenCode or another agent? They have their [own guide](WORK-WITH-CODE-AGENTS.md).
+
 ## What is new
 
 You tell Claude in a chat what you want. Claude then does it in Lintel for you: it builds
@@ -27,14 +29,14 @@ wrong.
 2. Wait until it is green.
 3. Open Lintel, on the same address as before, and reload the page.
 
-**Check:** open **Settings**. There is a new part with the name **Claude**.
+**Check:** open **Settings**. There is a new part with the name **AI apps**.
 
 ## Part B. Connect Claude
 
 Do this once, in the browser of your computer or phone. Afterwards it also works in the
 Claude app.
 
-1. In Lintel, open **Settings**. Under **Claude**, choose **Copy address**.
+1. In Lintel, open **Settings**. Under **AI apps**, choose **Copy address**.
 2. Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors). Choose
    **Add**, then **Add custom connector**.
 3. Paste the address, and choose **Continue**. If Claude asks for a sign-in method, leave
@@ -42,7 +44,7 @@ Claude app.
 4. Lintel opens. If you are not signed in there, sign in first.
 5. Lintel asks "Claude wants to work in Lintel". Leave **Everything**, and choose **Allow**.
 
-**Check:** in Lintel, under **Settings > Claude**, Claude now stands in a list.
+**Check:** in Lintel, under **Settings > AI apps**, Claude now stands in a list.
 
 ## Part C. Try it
 
@@ -90,7 +92,7 @@ everything**.
   everything else that you write in a chat.
 - **Your workflows do not need Claude.** Once they are on, they run in Lintel, also while no
   chat is open.
-- **Remove it at any time** under **Settings > Claude**. It works at once. "Sign out on every
+- **Remove it at any time** under **Settings > AI apps**. It works at once. "Sign out on every
   device" and a new sign-in code do the same.
 - **After 90 days without a visit,** Claude has to ask you again.
 
@@ -98,9 +100,9 @@ everything**.
 
 | What you see | Do this |
 | --- | --- |
-| Claude can not reach the address | Copy it again from **Settings > Claude**. It ends with `/mcp`, and there is no space before or after it |
+| Claude can not reach the address | Copy it again from **Settings > AI apps**. It ends with `/mcp`, and there is no space before or after it |
 | "Something is missing in the address of this page" | Close the page. In Claude, connect Lintel again |
-| "Lintel could not check that this is really Claude" | Wait a few minutes, and choose **Try again** |
+| "Lintel could not check who asks" | Wait a few minutes, and choose **Try again** |
 | Claude says that Lintel is not connected, or asks you to connect again | In Claude, open the connectors, and connect Lintel again |
 | Claude does not use Lintel | Write "in Lintel" into your message, and look whether Lintel is on in this chat |
 | "Something inside Lintel broke", with a code | Send me the code |
@@ -117,7 +119,7 @@ everything**.
 | Nothing is sent twice, and nothing with made-up data | Automatic test |
 | Your workflows, history and waiting posts survive the update | Automatic test with a database of the version that you use now |
 
-There are 568 automatic tests, and all of them pass. The server was also really killed in the
+There are 600 automatic tests, and all of them pass. The server was also really killed in the
 middle of runs again, and nothing was done twice.
 
 ## What can still go wrong

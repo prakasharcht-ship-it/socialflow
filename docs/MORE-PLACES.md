@@ -22,8 +22,17 @@ whether it goes out by itself or waits for your OK.
 A free Buffer account has room for **three places**. LinkedIn, X and YouTube go through
 Buffer. Threads can also go directly, and then it takes no room in Buffer.
 
-**X and YouTube only work through Buffer here,** because X takes money for posting by
-program, and YouTube keeps videos from small private programs hidden from everybody.
+**Why not all of them directly?** Zapier and Buffer are big services that the places have let
+in. A small private program such as Lintel is treated like this:
+
+| Place | Directly from Lintel |
+| --- | --- |
+| **Threads** | Yes, free |
+| **YouTube** | Possible and free since November 2026. Before, Google kept such videos private. Lintel still uses Buffer for it |
+| **LinkedIn page** | No. LinkedIn gives this only to registered organizations, after a check |
+| **X** | Only for money: 1.5 cents for each post, 20 cents for one with a link |
+
+For you it makes no difference: you post on Instagram, and the rest happens by itself.
 
 ## Part A. X
 
@@ -105,6 +114,8 @@ app at Meta, as you did for Instagram. It takes about ten minutes.
 - Buffer: [posts and their rules](https://developers.buffer.com),
   [what X takes](https://support.buffer.com/articles/using-xtwitter-with-buffer-nA84XnWtuU),
   [what Threads takes](https://support.buffer.com/articles/using-threads-with-buffer-HN9ZUFnVZv)
-- X: [a post and its pictures](https://docs.x.com/x-api/posts/create-post)
+- LinkedIn: [who may post on pages by program](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review)
+- X: [a post and its pictures](https://docs.x.com/x-api/posts/create-post), [what it costs](https://docs.x.com/x-api/getting-started/pricing)
 - Meta: [posts on Threads](https://developers.facebook.com/docs/threads/posts)
-- Google: [uploading videos](https://developers.google.com/youtube/v3/docs/videos/insert)
+- Google: [uploading videos](https://developers.google.com/youtube/v3/docs/videos/insert),
+  [the change of November 2026](https://developers.google.com/youtube/v3/revision_history)

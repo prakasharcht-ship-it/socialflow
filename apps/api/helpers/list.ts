@@ -16,10 +16,10 @@ export interface Helper {
 
 export async function listHelpers({ db }: EngineDeps, ownerId: string): Promise<HelperInfo[]> {
   const { results } = await db
-    .prepare('SELECT id, name, client, may_change, created_at, used_at FROM helpers WHERE owner_id = ? ORDER BY created_at DESC')
+    .prepare('SELECT id, name, may_change, created_at, used_at FROM helpers WHERE owner_id = ? ORDER BY created_at DESC')
     .bind(ownerId)
-    .all<{ id: string; name: string; client: string; may_change: number; created_at: number; used_at: number | null }>()
-  return results.map((row) => ({ id: row.id, name: row.name, site: new URL(row.client).hostname, mayChange: row.may_change === 1, createdAt: row.created_at, usedAt: row.used_at }))
+    .all<{ id: string; name: string; may_change: number; created_at: number; used_at: number | null }>()
+  return results.map((row) => ({ id: row.id, name: row.name, mayChange: row.may_change === 1, createdAt: row.created_at, usedAt: row.used_at }))
 }
 
 export async function addHelper(deps: EngineDeps, ownerId: string, { id, name, client, mayChange }: { id: string; name: string; client: string; mayChange: boolean }): Promise<void> {
@@ -49,6 +49,11 @@ export async function removeHelper(deps: EngineDeps, ownerId: string, id: string
   const name = await db.prepare('DELETE FROM helpers WHERE id = ? AND owner_id = ? RETURNING name').bind(id, ownerId).first<string>('name')
   if (name !== null) await audit(deps, ownerId, `no longer lets “${name}” in`, null, now()).run()
   return name !== null
+}
+
+/** True if you said yes to this app, and did not remove it since. */
+export async function wasLetIn({ db }: EngineDeps, client: unknown): Promise<boolean> {
+  return typeof client === 'string' && (await db.prepare('SELECT 1 FROM helpers WHERE client = ? LIMIT 1').bind(client).first()) !== null
 }
 
 /** Notes that it came by, and says who it is. Null if you removed it. */

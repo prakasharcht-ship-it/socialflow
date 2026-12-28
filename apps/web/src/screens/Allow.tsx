@@ -3,7 +3,7 @@ import type { HelperWish } from '#shared'
 import { api, reasons, useTitle } from '../lib.ts'
 import { Answer, Loading, Logo, Problem, Problems } from '../parts.tsx'
 
-/** An app such as Claude stands at the door, and you say yes or no. */
+/** An app such as Claude or Codex stands at the door, and you say yes or no. */
 export function Allow() {
   useTitle('Let an app in')
   // Lintel checks everything in here again with each answer.
@@ -39,7 +39,7 @@ export function Allow() {
           <>
             <div className="lead">
               <h1>{wish.name} wants to work in Lintel</h1>
-              <p>{wish.isLocal ? `It is a program on this device, made by ${wish.site}.` : `Lintel checked that it really comes from ${wish.site}.`}</p>
+              <p>{!wish.isLocal ? `Lintel checked that it really comes from ${wish.site}.` : wish.site === '' ? 'It is a program on this device, and it gave itself this name.' : `It is a program on this device. It says that it comes from ${wish.site}.`}</p>
             </div>
             {wish.isLocal && <p className="note">Allow it only if you started this yourself just now. If you did not, choose “Do not allow”.</p>}
             <fieldset className="answers">

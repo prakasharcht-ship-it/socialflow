@@ -2,7 +2,8 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { HelperInfo, LogEntry, Settings as Values } from '#shared'
 import { readAlertState, stopHere, switchAlertsOff, switchAlertsOn, type AlertState } from '../alerts.ts'
 import { api, reasons, useLoad, useTitle, when } from '../lib.ts'
-import { CopyBox, Link, Loading, Problem, Problems, Question } from '../parts.tsx'
+import { Link, Loading, Problem, Problems, Question } from '../parts.tsx'
+import { ConnectApp } from './ConnectApp.tsx'
 
 export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; onSignedOut: () => void }) {
   useTitle('Settings')
@@ -16,7 +17,7 @@ export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; on
         <Question title="Alerts" detail="Lintel tells you when something waits for your OK, when a run fails, when an account needs you, and before something free is used up.">
           <Alerts settings={data} reload={reload} />
         </Question>
-        <Question title="Claude" detail="Tell Claude in a chat what you want, and it builds, tests and runs your workflows here for you.">
+        <Question title="AI apps" detail="Tell Claude, ChatGPT or a code agent such as Codex or OpenCode what you want, and it builds, tests and runs your workflows here for you.">
           <Helpers />
         </Question>
         <Question title="History" detail="Finished runs are deleted after some time, with all their data. What still runs or waits stays.">
@@ -36,7 +37,7 @@ export function Settings({ onSignOut, onSignedOut }: { onSignOut: () => void; on
   )
 }
 
-/** The apps that you let in, and how to bring in Claude. */
+/** The apps that you let in, and how to bring in one more. */
 function Helpers() {
   const { data, error, reload } = useLoad<{ helpers: HelperInfo[]; address: string }>('/helpers')
   const { act, busy, outcome } = useAct(reload)
@@ -47,23 +48,6 @@ function Helpers() {
     if (!confirm(`Remove ${name}? It can not get into Lintel any more. Your workflows stay as they are.`)) return
     void act(async () => (await api('DELETE', `/helpers/${id}`), `Removed. To let ${name} in again, connect Lintel there once more.`))
   }
-  const steps = (
-    <>
-      <CopyBox label="Address of Lintel for Claude" value={address} help="It is no secret. Whoever uses it still needs your OK here." />
-      <ol className="how">
-        <li>Copy the address above.</li>
-        <li>
-          Open{' '}
-          <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">
-            the connectors of Claude
-          </a>{' '}
-          in your browser. Choose “Add”, then “Add custom connector”.
-        </li>
-        <li>Paste the address, go on to the end, and connect it.</li>
-        <li>Lintel opens and asks you. Choose “Allow”.</li>
-      </ol>
-    </>
-  )
   return (
     <>
       {helpers.length > 0 && (
@@ -98,11 +82,13 @@ function Helpers() {
       )}
       {outcome}
       {helpers.length === 0 ? (
-        steps
+        <ConnectApp address={address} />
       ) : (
         <details className="found">
-          <summary>Connect Claude on another account</summary>
-          <div className="form">{steps}</div>
+          <summary>Connect another app</summary>
+          <div className="form">
+            <ConnectApp address={address} />
+          </div>
         </details>
       )}
     </>
@@ -124,7 +110,7 @@ function SignOutEverywhere({ onDone }: { onDone: () => void }) {
         Sign out on every device
       </button>
       <span className="help">
-        For a lost phone, or a sign-in in the list above that was not you. Every device needs your sign-in code again, and gets no alerts until you switch them on there. Claude has to ask you again too. Your workflows and connections stay as they are.
+        For a lost phone, or a sign-in in the list above that was not you. Every device needs your sign-in code again, and gets no alerts until you switch them on there. Claude and your other AI apps have to ask you again too. Your workflows and connections stay as they are.
       </span>
       {outcome}
     </div>

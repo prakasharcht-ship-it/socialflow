@@ -2,21 +2,16 @@ import { AuthorizationError, authorizationErrorRedirect, CimdFetchError, OAuthAu
 import type { HelperWish } from '#shared'
 import { makeDeps } from '../deps.ts'
 import { codeState } from '../session.ts'
-import { addHelper, FORGOTTEN_AFTER, useHelper, type Helper } from './list.ts'
+import { addHelper, FORGOTTEN_AFTER, useHelper, wasLetIn, type Helper } from './list.ts'
 import { serveTools } from './server.ts'
+import { introduce, isKnown, isOnThisDevice, mayAsk, programOf, tidyName } from './who.ts'
 
-/** The address that you give to Claude. */
+/** The address that you give to an app. */
 export const DOOR = '/mcp'
 /** The page of Lintel where you say yes or no. */
 const PAGE = '/allow'
 const TOKENS = '/oauth/token'
-
-/**
- * Only apps of these web sites can ask to be let in. An app proves that it is one
- * of theirs with a file on that site, so there is no list of apps that strangers
- * could fill up.
- */
-const KNOWN_SITES = ['claude.ai', 'claude.com']
+const INTRODUCE = '/oauth/register'
 
 const HOUR = 60 * 60
 const LONGEST_WISH = 4000
@@ -44,8 +39,11 @@ function doorwayAt(origin: string): Doorway {
     resources: [origin + DOOR],
     authorizeEndpoint: PAGE,
     tokenEndpoint: TOKENS,
+    // Only its address is used. Lintel answers there itself.
+    clientRegistrationEndpoint: INTRODUCE,
+    allowPrivateUseRedirectUris: true,
     clientIdMetadataDocumentEnabled: true,
-    // If the site of Claude is down for a moment, the proof from a few days ago still counts.
+    // If the site of the maker is down for a moment, the proof from a few days ago still counts.
     clientIdMetadataDocumentFallback: { maxAgeSeconds: 7 * 24 * HOUR, eligible: isKnown },
     accessTokenTTL: HOUR,
     refreshTokenTTL: FORGOTTEN_AFTER / 1000,
@@ -71,6 +69,18 @@ function doorwayAt(origin: string): Doorway {
   return doorway
 }
 
+/** Shows programs that introduced themselves to the library, as if they were stored. */
+function withPrograms(env: Env): Env {
+  const store = env.OAUTH_KV
+  const get = async (key: string, options: unknown) => {
+    const program = key.startsWith('client:') ? programOf(key.slice('client:'.length)) : null
+    if (!program) return store.get(key, options as never)
+    return { clientId: key.slice('client:'.length), clientName: program.name, redirectUris: program.back, grantTypes: ['authorization_code', 'refresh_token'], responseTypes: ['code'], tokenEndpointAuthMethod: 'none' }
+  }
+  const put = store.put.bind(store)
+  return { ...env, OAUTH_KV: { get, put, delete: store.delete.bind(store), list: store.list.bind(store) } as unknown as KVNamespace }
+}
+
 async function letIn(env: Env, { helper, under }: Ticket): Promise<Helper | null> {
   return under === (await markOf(env)) ? useHelper(await makeDeps(env), helper) : null
 }
@@ -87,7 +97,8 @@ export async function receiveHelper(request: Request, env: Env, ctx: ExecutionCo
   if (codeState(env.SIGN_IN_CODE) !== 'ready') return refuse(503, 'Lintel has no sign-in code yet.')
   const { tokens, tools } = doorwayAt(origin)
   if (pathname === '/.well-known/oauth-authorization-server') return tokens.fetch(request, env, ctx)
-  if (pathname === TOKENS) return handOut(request, (checked) => tokens.fetch(checked, env, ctx))
+  if (pathname === INTRODUCE) return meet(request)
+  if (pathname === TOKENS) return handOut(request, env, (checked) => tokens.fetch(checked, withPrograms(env), ctx))
   if (pathname === DOOR || pathname === `/.well-known/oauth-protected-resource${DOOR}`) {
     const from = request.headers.get('origin')
     if (from !== null && from !== origin && !isKnown(from)) return refuse(403, 'Requests from this web site are not allowed.')
@@ -96,12 +107,28 @@ export async function receiveHelper(request: Request, env: Env, ctx: ExecutionCo
   return refuse(404, 'There is nothing at this address.')
 }
 
+/** A program introduces itself. It gets no secret, because it could not keep one. */
+async function meet(request: Request): Promise<Response> {
+  if (request.method !== 'POST') return refuse(405, 'Programs introduce themselves with POST.')
+  if (Number(request.headers.get('content-length') ?? Infinity) > LONGEST_FORM) return refuse(413, 'This is too long.')
+  const said: unknown = await request.json().catch(() => null)
+  const met = introduce(said)
+  const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+  if (!met) return Response.json({ error: 'invalid_redirect_uri', error_description: 'Lintel lets in programs that wait for the answer on the same computer, and the web apps of Claude and ChatGPT.' }, { status: 400, headers })
+  const { id, program } = met
+  return Response.json(
+    { client_id: id, client_id_issued_at: Math.floor(Date.now() / 1000), client_name: program.name, redirect_uris: program.back, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' },
+    { status: 201, headers },
+  )
+}
+
 /** The library would look up every app that is named here, so a strange one is refused before that. */
-async function handOut(request: Request, next: (request: Request) => Promise<Response>): Promise<Response> {
+async function handOut(request: Request, env: Env, next: (request: Request) => Promise<Response>): Promise<Response> {
   if (request.method !== 'POST') return next(request)
   if (Number(request.headers.get('content-length') ?? Infinity) > LONGEST_FORM) return refuse(413, 'This is too long.')
   const form = await request.text()
-  if (!isKnown(clientOf(new URLSearchParams(form)))) return Response.json({ error: 'invalid_client' }, { status: 401, headers: { 'cache-control': 'no-store' } })
+  const client = clientOf(new URLSearchParams(form))
+  if (!isKnown(client) && !programOf(client) && !(await wasLetIn(await makeDeps(env), client))) return Response.json({ error: 'invalid_client' }, { status: 401, headers: { 'cache-control': 'no-store' } })
   return next(new Request(request.url, { method: 'POST', headers: { 'content-type': request.headers.get('content-type') ?? '' }, body: form }))
 }
 
@@ -117,12 +144,6 @@ function clientOf(form: URLSearchParams): unknown {
   }
 }
 
-function isKnown(address: unknown): boolean {
-  if (typeof address !== 'string' || !URL.canParse(address)) return false
-  const { protocol, host, username, password } = new URL(address)
-  return protocol === 'https:' && KNOWN_SITES.includes(host) && username === '' && password === ''
-}
-
 function refuse(status: number, message: string): Response {
   return Response.json({ message }, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 }
@@ -134,25 +155,31 @@ type Wish = { request: AuthRequest; shown: HelperWish; client: string } | { prob
 /** Reads and checks what stands in the address of the page. Never trust that it was checked before. */
 async function readWish(env: Env, origin: string, search: unknown): Promise<Wish> {
   if (typeof search !== 'string' || !search.startsWith('?') || search.length > LONGEST_WISH) return { problems: [INCOMPLETE] }
-  if (!isKnown(new URLSearchParams(search).get('client_id'))) return { problems: ['Lintel does not know the app that asks. At the moment, only Claude can work in Lintel.'] }
-  const api = doorwayAt(origin).tokens.getOAuthApi(env)
+  const named = new URLSearchParams(search)
+  const client = named.get('client_id')
+  if (!mayAsk(client, named.get('redirect_uri'))) return { problems: [isKnown(client) || programOf(client) ? INCOMPLETE : STRANGER] }
+  const api = doorwayAt(origin).tokens.getOAuthApi(withPrograms(env))
   try {
     const request = await api.parseAuthRequest(new Request(origin + PAGE + search))
     const about = await api.describeConsent(request)
-    if (!isKnown(request.clientId) || !(about.redirectIsLoopback || isKnown(request.redirectUri))) return { problems: [INCOMPLETE] }
-    const shown = { name: about.clientName.trim().slice(0, 60), site: new URL(request.clientId).hostname, back: about.redirectHost, isLocal: about.redirectIsLoopback }
+    if (!mayAsk(request.clientId, request.redirectUri)) return { problems: [INCOMPLETE] }
+    const isLocal = isOnThisDevice(request.redirectUri)
+    // A web app that only introduced itself is as good as the site that gets the answer.
+    const site = !programOf(request.clientId) ? new URL(request.clientId).hostname : isLocal ? '' : about.redirectHost
+    const shown = { name: tidyName(about.clientName) || 'An app', site, isLocal }
     return { request, shown, client: request.clientId }
   } catch (error) {
     if (error instanceof CimdFetchError) {
       console.error(JSON.stringify({ message: 'An app could not be checked', reason: error.reason }))
-      return { problems: ['Lintel could not check that this is really Claude, because its web site did not answer as expected. Try again in a few minutes.'] }
+      return { problems: ['Lintel could not check who asks, because the web site of the app did not answer as expected. Try again in a few minutes.'] }
     }
     if (error instanceof AuthorizationError) return { problems: [INCOMPLETE] }
     throw error
   }
 }
 
-const INCOMPLETE = 'Something is missing in the address of this page. Go back to Claude and connect Lintel again from there.'
+const STRANGER = 'Lintel does not know the app that asks. It lets in Claude, ChatGPT, and programs on your own computer.'
+const INCOMPLETE = 'Something is missing in the address of this page. Go back to the app and connect Lintel again from there.'
 
 export async function askAbout(env: Env, origin: string, search: unknown): Promise<HelperWish | { problems: string[] }> {
   const wish = await readWish(env, origin, search)
@@ -165,7 +192,7 @@ export async function allow(env: Env, origin: string, ownerId: string, search: u
   if ('problems' in wish) return wish
   const id = crypto.randomUUID()
   const ticket: Ticket = { helper: id, under: await markOf(env) }
-  const { redirectTo } = await doorwayAt(origin).tokens.getOAuthApi(env).completeAuthorization({ request: wish.request, userId: ownerId, metadata: {}, scope: [], props: ticket })
+  const { redirectTo } = await doorwayAt(origin).tokens.getOAuthApi(withPrograms(env)).completeAuthorization({ request: wish.request, userId: ownerId, metadata: {}, scope: [], props: ticket })
   await addHelper(await makeDeps(env), ownerId, { id, name: wish.shown.name, client: wish.client, mayChange })
   return { goTo: redirectTo }
 }

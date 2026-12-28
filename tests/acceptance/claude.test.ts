@@ -108,21 +108,21 @@ describe('Letting Claude in', () => {
     const desk = (await (await SELF.fetch(`${ORIGIN}/.well-known/oauth-authorization-server`)).json()) as any
     expect(desk).toMatchObject({ issuer: ORIGIN, authorization_endpoint: `${ORIGIN}/allow`, token_endpoint: `${ORIGIN}/oauth/token`, client_id_metadata_document_supported: true, code_challenge_methods_supported: ['S256'] })
     expect(desk.token_endpoint_auth_methods_supported).toContain('none')
-    expect(desk.registration_endpoint).toBeUndefined()
+    expect(desk.registration_endpoint).toBe(`${ORIGIN}/oauth/register`)
   })
 
   it('the person sees who asks, says yes, and Claude can work', async () => {
     const visitor = await knock()
     expect(visitor.page!.href.startsWith(`${ORIGIN}/allow?`)).toBe(true)
     await signIn()
-    expect((await call('POST', '/api/helpers/ask', { search: visitor.page!.search })).body).toEqual({ name: 'Claude', site: 'claude.ai', back: 'claude.ai', isLocal: false })
+    expect((await call('POST', '/api/helpers/ask', { search: visitor.page!.search })).body).toEqual({ name: 'Claude', site: 'claude.ai', isLocal: false })
     const { client, use } = await letIn()
     const { tools } = await client.listTools()
     expect(tools.length).toBeGreaterThan(20)
     expect(await use('list_workflows')).toEqual([])
     const { helpers, address } = (await call('GET', '/api/helpers')).body
     expect(address).toBe(`${ORIGIN}/mcp`)
-    expect(helpers).toMatchObject([{ name: 'Claude', site: 'claude.ai', mayChange: true }])
+    expect(helpers).toMatchObject([{ name: 'Claude', mayChange: true }])
     expect(helpers[0].usedAt).toBeGreaterThan(0)
   })
 
@@ -186,6 +186,142 @@ async function wish(change: Record<string, string | null> = {}) {
   return { search: `?${search}`, verifier }
 }
 
+const introduceTo = (body: unknown, more: RequestInit = {}) =>
+  SELF.fetch(`${ORIGIN}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body), ...(more as object) })
+
+/** A program without a proof on a web site: it introduces itself first. */
+class Agent extends Visitor {
+  override redirectUrl = 'http://127.0.0.1:19876/mcp/oauth/callback'
+  override clientMetadataUrl = undefined as never
+  override clientMetadata = { client_name: 'OpenCode', redirect_uris: [this.redirectUrl], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } as any
+}
+
+const idOf = (...parts: unknown[]) => `program.${btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(parts)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`
+
+describe('Letting code agents in', () => {
+  it('a program introduces itself, the person says yes, and it can work', async () => {
+    const agent = await knock(new Agent())
+    await signIn()
+    expect((await call('POST', '/api/helpers/ask', { search: agent.page!.search })).body).toEqual({ name: 'OpenCode', site: '', isLocal: true })
+    const { goTo } = (await call('POST', '/api/helpers/allow', { search: agent.page!.search, mayChange: true })).body
+    expect(goTo.startsWith(`${agent.redirectUrl}?`)).toBe(true)
+    await transportFor(agent).finishAuth(new URL(goTo).searchParams)
+    const client = new Client({ name: 'opencode', version: '1' })
+    await client.connect(transportFor(agent))
+    expect(await use(client, 'list_workflows')).toEqual([])
+    // It also gets a fresh token later.
+    agent.saved = { ...agent.saved!, access_token: 'owner:gone:gone' }
+    await new Client({ name: 'opencode', version: '1' }).connect(transportFor(agent))
+    expect((await call('GET', '/api/helpers')).body.helpers).toMatchObject([{ name: 'OpenCode', mayChange: true }])
+    expect(fetched).toEqual([])
+
+    const [{ id }] = (await call('GET', '/api/helpers')).body.helpers
+    await call('DELETE', `/api/helpers/${id}`)
+    await expect(client.listTools()).rejects.toThrow()
+  })
+
+  it('stores nothing for programs that only introduce themselves', async () => {
+    const before = (await env.OAUTH_KV.list()).keys.length
+    for (let i = 0; i < 20; i++) expect((await introduceTo({ client_name: `Agent ${i}`, redirect_uris: ['http://localhost/callback'] })).status).toBe(201)
+    expect((await env.OAUTH_KV.list()).keys).toHaveLength(before)
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM helpers').first<number>('n'))).toBe(0)
+  })
+
+  it('keeps only the addresses that stay on this device or belong to a known company', async () => {
+    const cursor = ['https://www.cursor.com/agents/mcp/oauth/callback', 'cursor://anysphere.cursor-mcp/oauth/callback', 'http://localhost:8787/callback', 'https://chatgpt.com/connector/oauth/abc', 'http://10.0.0.7/callback', 'http://localhost.evil.example/', 'https://user@chatgpt.com/x', 'http://127.0.0.1/#x', 'javascript:alert(1)', 7]
+    const answer = await introduceTo({ client_name: 'Cursor', redirect_uris: cursor, token_endpoint_auth_method: 'client_secret_basic' })
+    expect(await answer.json()).toMatchObject({ client_name: 'Cursor', redirect_uris: [cursor[1], cursor[2], cursor[3]], token_endpoint_auth_method: 'none' })
+    for (const said of [{ redirect_uris: ['https://evil.example/callback'] }, { redirect_uris: [] }, { redirect_uris: 'http://localhost/' }, { client_name: 'x' }, {}, [], null, 'no json', { redirect_uris: [`http://localhost/${'x'.repeat(300)}`] }]) {
+      const refused = await introduceTo(said)
+      expect(refused.status, JSON.stringify(said)).toBe(400)
+      expect(((await refused.json()) as any).error).toBe('invalid_redirect_uri')
+    }
+    expect((await introduceTo({ client_name: 'x'.repeat(100_000), redirect_uris: ['http://localhost/'] })).status).toBe(413)
+    expect((await SELF.fetch(`${ORIGIN}/oauth/register`)).status).toBe(405)
+  })
+
+  it('a name can not hide signs in it, and is never endless', async () => {
+    const said = async (client_name: unknown) => ((await (await introduceTo({ client_name, redirect_uris: ['http://localhost/'] })).json()) as any).client_name
+    expect(await said('  Claude\u202e\u200b\n from   Lintel ')).toBe('Claude from Lintel')
+    expect(await said('x'.repeat(500))).toHaveLength(60)
+    // With the longest name and addresses, it still fits next to a sign-in.
+    const long = (sign: string) => `http://localhost/${sign.repeat(180)}`
+    const most = (await (await introduceTo({ client_name: 'க'.repeat(60), redirect_uris: ['a', 'b', 'c'].map(long) })).json()) as any
+    expect(most.client_id.length).toBeLessThanOrEqual(700)
+    expect(most.redirect_uris).toEqual([long('a')])
+    await signIn()
+    const { search } = await wish({ client_id: most.client_id, redirect_uri: long('a') })
+    expect((await call('POST', '/api/helpers/allow', { search, mayChange: false })).status).toBe(200)
+    for (const nothing of ['', '\u200b', undefined, 5, {}]) expect(await said(nothing)).toBe('A program')
+  })
+
+  it('a made-up program can not send the answer somewhere else', async () => {
+    await signIn()
+    const evil = 'https://evil.example/callback'
+    const good = 'http://localhost/callback'
+    for (const client_id of [idOf('Claude', evil), idOf('Claude', good, evil), idOf('Claude'), idOf('Cla\u200bude', good), idOf(7, good), 'program.', 'program.x', 'program.%%%', `program.${btoa('{}')}`]) {
+      for (const redirect_uri of [evil, good]) {
+        const { search } = await wish({ client_id, redirect_uri })
+        for (const path of ['ask', 'allow', 'refuse']) expect((await call('POST', `/api/helpers/${path}`, { search, mayChange: true })).status, client_id).toBe(422)
+      }
+      expect((await tokenRequest({ grant_type: 'authorization_code', client_id, code: 'a:b:c' })).status).toBe(401)
+    }
+    // A program that is fine can not swap its address afterwards.
+    for (const redirect_uri of [evil, 'http://localhost/another', 'https://claude.ai/api/mcp/auth_callback', 'cursor://x/y']) {
+      const { search } = await wish({ client_id: idOf('Claude', good), redirect_uri })
+      expect((await call('POST', '/api/helpers/allow', { search, mayChange: true })).status, redirect_uri).toBe(422)
+    }
+    expect((await call('GET', '/api/helpers')).body.helpers).toEqual([])
+    expect(fetched).toEqual([])
+  })
+
+  it('a program needs its own secret for the code, and gets nothing with the one of another', async () => {
+    await signIn()
+    const redirect_uri = 'http://127.0.0.1:5000/callback'
+    const client_id = idOf('Codex', 'http://127.0.0.1/callback')
+    const { search, verifier } = await wish({ client_id, redirect_uri })
+    const { goTo } = (await call('POST', '/api/helpers/allow', { search, mayChange: true })).body
+    const form = { grant_type: 'authorization_code', client_id, code: new URL(goTo).searchParams.get('code')!, redirect_uri, resource: `${ORIGIN}/mcp`, code_verifier: verifier }
+    expect((await tokenRequest({ ...form, code_verifier: 'w'.repeat(64) })).status).toBe(400)
+    expect((await tokenRequest({ ...form, client_id: idOf('Other', 'http://127.0.0.1/callback') })).status).toBe(400)
+    expect((await tokenRequest(form)).status).toBe(200)
+  })
+
+  it('ChatGPT comes in from its own web site, and Codex with the proof there', async () => {
+    await signIn()
+    const { client_id } = (await (await introduceTo({ client_name: 'ChatGPT', redirect_uris: ['https://chatgpt.com/connector/oauth/abc'] })).json()) as any
+    const { search } = await wish({ client_id, redirect_uri: 'https://chatgpt.com/connector/oauth/abc' })
+    expect((await call('POST', '/api/helpers/ask', { search })).body).toEqual({ name: 'ChatGPT', site: 'chatgpt.com', isLocal: false })
+    expect((await call('POST', '/api/helpers/allow', { search, mayChange: false })).body.goTo).toMatch(/^https:\/\/chatgpt\.com\/connector\/oauth\/abc\?/)
+
+    const codex = 'https://chatgpt.com/oauth/codex/client.json'
+    internet[codex] = () => proof(codex, { client_name: 'Codex', redirect_uris: ['http://127.0.0.1/callback', BACK] })
+    const local = await wish({ client_id: codex, redirect_uri: 'http://127.0.0.1:40123/callback' })
+    expect((await call('POST', '/api/helpers/ask', { search: local.search })).body).toEqual({ name: 'Codex', site: 'chatgpt.com', isLocal: true })
+    // One company never sends the answer to another one.
+    const mixed = await wish({ client_id: codex, redirect_uri: BACK })
+    expect((await call('POST', '/api/helpers/ask', { search: mixed.search })).status).toBe(422)
+  })
+
+  it('a program with a proof from any other maker comes in, as long as the answer stays on this device', async () => {
+    const maker = 'https://editor.example/client.json'
+    internet[maker] = () => proof(maker, { client_name: 'Some editor', redirect_uris: ['http://127.0.0.1/callback', 'https://editor.example/redirect'] })
+    const redirect_uri = 'http://127.0.0.1:33418/callback'
+    const form = { grant_type: 'authorization_code', client_id: maker, code: 'a:b:c', redirect_uri, resource: `${ORIGIN}/mcp` }
+    // Nobody can make Lintel visit that site before you said yes.
+    expect((await tokenRequest(form)).status).toBe(401)
+    expect(fetched).toEqual([])
+    await signIn()
+    const web = await wish({ client_id: maker, redirect_uri: 'https://editor.example/redirect' })
+    expect((await call('POST', '/api/helpers/ask', { search: web.search })).body.message).toContain('does not know the app')
+    expect(fetched).toEqual([])
+    const { search, verifier } = await wish({ client_id: maker, redirect_uri })
+    expect((await call('POST', '/api/helpers/ask', { search })).body).toEqual({ name: 'Some editor', site: 'editor.example', isLocal: true })
+    const { goTo } = (await call('POST', '/api/helpers/allow', { search, mayChange: true })).body
+    expect((await tokenRequest({ ...form, code: new URL(goTo).searchParams.get('code')!, code_verifier: verifier })).status).toBe(200)
+  })
+})
+
 describe('Keeping everybody else out', () => {
   it('only the person who is signed in can say yes, and only on the page of Lintel', async () => {
     const { search } = await wish()
@@ -242,7 +378,7 @@ describe('Keeping everybody else out', () => {
     const { search } = await wish({ client_id: 'https://claude.ai/oauth/not-there' })
     const answer = await call('POST', '/api/helpers/ask', { search })
     expect(answer.status).toBe(422)
-    expect(answer.body.message).toContain('could not check that this is really Claude')
+    expect(answer.body.message).toContain('could not check who asks')
     quiet.mockRestore()
   })
 
@@ -318,7 +454,7 @@ describe('Keeping everybody else out', () => {
     expect((await ask(good, `{"x":"${'x'.repeat(400_000)}"}`)).status).toBe(413)
     expect((await SELF.fetch(`${ORIGIN}/oauth/token`, { method: 'POST', body: 'x'.repeat(100_000) })).status).toBe(413)
     expect((await SELF.fetch(`${ORIGIN}/mcp`, { headers: good })).status).toBe(405)
-    for (const path of ['/oauth/register', '/oauth/anything', '/.well-known/openid-configuration', '/.well-known/x']) expect((await SELF.fetch(ORIGIN + path)).status).toBe(404)
+    for (const path of ['/oauth/anything', '/.well-known/openid-configuration', '/.well-known/x']) expect((await SELF.fetch(ORIGIN + path)).status).toBe(404)
   })
 
   it('the token of Claude opens nothing else', async () => {

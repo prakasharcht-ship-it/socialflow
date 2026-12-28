@@ -374,7 +374,7 @@ api.post('/connections/:id/approve', async (c) => answerFor(c, await startApprov
 
 api.delete('/connections/:id', async (c) => answerFor(c, await deleteConnection(c.var.deps, c.var.userId, c.req.param('id'))))
 
-// ---- Apps that work in Lintel for you, such as Claude
+// ---- Apps that work in Lintel for you, such as an AI app
 
 api.get('/helpers', async (c) => c.json({ helpers: await listHelpers(c.var.deps, c.var.userId), address: new URL(c.req.url).origin + DOOR }))
 

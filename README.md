@@ -12,17 +12,18 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 - [Describe it in your own words](docs/PHASE-7.md), what Phase 7 adds
 - [From Instagram to X, Threads and YouTube](docs/MORE-PLACES.md), each as its own automation
 - [Let Claude work in Lintel](docs/WORK-WITH-CLAUDE.md), from a chat, in your own words
+- [Let code agents work in Lintel](docs/WORK-WITH-CODE-AGENTS.md), such as Codex, OpenCode and Claude Code
 - [The check after Phase 7](docs/CHECK.md), what was found and repaired
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
 
 All 7 phases are built: Run now, Webhook, Schedule, timed checks that never
 handle an item twice, Filter, Paths, Loop, Delay, Formatter, Storage, workflows that use
 each other, HTTP Request, Instagram, News and blogs, Google Sheets, Gmail, AI text,
-Approval, Buffer (LinkedIn, X, Threads and YouTube), Threads, encrypted connections (API key, login, OAuth 2), automatic retries, a
-history that you can search, sign-in, alerts on phones and by email, a monthly limit,
+Approval, Buffer (LinkedIn, X, Threads and YouTube), Threads, encrypted connections (API
+key, login, OAuth 2), automatic retries, a history that you can search, sign-in, alerts on phones and by email, a monthly limit,
 ready-made workflows, an editor with drafts, versions, folders, data to tap on and tests
-of one step, drafts from a description in your own words, and a connector for Claude, so
-that you can build and run everything from a chat.
+of one step, drafts from a description in your own words, and a connector for Claude,
+ChatGPT and code agents, so that you can build and run everything from a chat.
 
 ## For whoever works on the code
 
@@ -51,12 +52,16 @@ workflow. `connectors/paths`, `loop`, `delay`, `storage` and `another-workflow` 
 that, so the engine does not know any of them by name either. An action that asks nobody
 outside has `local: true`. Up to ten of those are done in one piece of work.
 
-`apps/api/helpers` lets Claude in. `/mcp` speaks the Model Context Protocol, and
-`sign-in.ts` is its OAuth 2.1 server, on top of `@cloudflare/workers-oauth-provider`. Only
-apps that prove with a file on claude.ai or claude.com who they are can ask. The tools in
+`apps/api/helpers` lets Claude and other AI apps in. `/mcp` speaks the Model Context
+Protocol, and `sign-in.ts` is its OAuth 2.1 server, on top of
+`@cloudflare/workers-oauth-provider`. `who.ts` decides who may ask and where the answer may
+go: only to the web sites of Claude and ChatGPT, or to a program on the device of the person
+who says yes. Programs without a proof on a web site introduce themselves first
+(RFC 7591). Everything about them stands in the id that they get, so nothing is stored
+before somebody says yes. The tools in
 `helpers/tools` do nothing of their own: they call the same functions as the screens, for
 the same owner, and take their texts about apps from the connectors. So a new connector can
-be used by Claude without any change there. A tool says with `does` whether it looks,
+be used by all of them without any change there. A tool says with `does` whether it looks,
 changes something in Lintel, or acts outside of it.
 
 `packages/drafting` turns a description into a draft. It asks the AI two questions, which

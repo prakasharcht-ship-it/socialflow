@@ -45,11 +45,11 @@ export function without(steps: StepDefinition[], key: string): StepDefinition[] 
 }
 
 /** Without a step that asks you. What it would have shown then goes on by itself, so the steps after it still get their text. */
-export function withoutAsking(steps: StepDefinition[], { key, input }: StepDefinition, { text, pictures }: Asks): StepDefinition[] {
+export function withoutAsking(steps: StepDefinition[], { key, input }: StepDefinition, { text, pictures, video }: Asks): StepDefinition[] {
   const shown = (box: string) => JSON.stringify(input[box] ?? '').replace(/^"|"$/g, '')
   return without(steps, key).map((step) => {
     let words = JSON.stringify(step.input)
-    for (const box of [text, pictures]) words = words.replace(new RegExp(`\\{\\{\\s*${key}\\.${box}\\s*\\}\\}`, 'g'), () => shown(box))
+    for (const box of [text, pictures, video]) words = words.replace(new RegExp(`\\{\\{\\s*${key}\\.${box}\\s*\\}\\}`, 'g'), () => shown(box))
     return { ...step, input: JSON.parse(words) as JsonObject }
   })
 }

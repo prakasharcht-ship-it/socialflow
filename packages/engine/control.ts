@@ -147,8 +147,8 @@ export async function decide(deps: EngineDeps, ownerId: string, runId: string, a
   if (answer !== 'no') {
     const { text } = answer
     if (review.most !== null && text.length > review.most) return { ok: false, why: `The text has ${text.length} characters. The most is ${review.most}.` }
-    if (text.trim() === '' && review.pictures.length === 0) return { ok: false, why: 'There is no text and no picture. Write something first.' }
-    output = { approved: true, text, pictures: review.pictures, changed: text !== review.text }
+    if (text.trim() === '' && review.pictures.length === 0 && !review.video) return { ok: false, why: 'There is no text and no picture. Write something first.' }
+    output = { approved: true, text, pictures: review.pictures, video: review.video ?? '', changed: text !== review.text }
   }
 
   // Two taps at the same moment: the second one finds nothing that waits.

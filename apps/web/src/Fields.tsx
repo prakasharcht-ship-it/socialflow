@@ -12,6 +12,10 @@ export interface Source {
   kind: 'action' | 'trigger'
   part: string
   connection: string | undefined
+  /** Only the choices of this kind, such as "LinkedIn". */
+  group?: string
+  /** What to do if there is none of this kind yet. */
+  ifNone?: string
 }
 
 /** What was filled in above a box, because its choices can depend on that. */
@@ -183,7 +187,7 @@ function Box({ field, value, secretsSaved, source, before, onChange }: BoxProps)
 function useChoices(field: string, source: Source | undefined, { fields, values }: Before) {
   const [round, setRound] = useState(0)
   const [found, setFound] = useState<{ choices?: Choice[]; problem?: string }>({})
-  const { connector, kind, part, connection } = source ?? {}
+  const { connector, kind, part, connection, group, ifNone } = source ?? {}
   const given = JSON.stringify(Object.fromEntries(fields.map(({ key }) => [key, values[key] ?? null])))
   const empty = fields.find((other) => other.required && String(values[other.key] ?? other.default ?? '').trim() === '')
   const missing = !connection ? 'Choose the account first.' : empty ? `First fill in “${empty.label}”.` : ''
@@ -195,7 +199,8 @@ function useChoices(field: string, source: Source | undefined, { fields, values 
     const load = async () => {
       try {
         const choices = await api<Choice[]>('POST', '/choices', { connector, kind, part, field, connection, input: JSON.parse(given) as JsonObject })
-        if (live) setFound({ choices })
+        const fitting = choices.filter((choice) => group === undefined || choice.group === group)
+        if (live) setFound(fitting.length > 0 || group === undefined ? { choices: fitting } : { problem: `There is no ${group} in this account yet. ${ifNone ?? ''}` })
       } catch (error) {
         if (live) setFound({ problem: (error as Error).message })
       }
@@ -207,7 +212,7 @@ function useChoices(field: string, source: Source | undefined, { fields, values 
       live = false
       clearTimeout(timer)
     }
-  }, [connector, kind, part, field, connection, given, missing, round])
+  }, [connector, kind, part, field, connection, group, ifNone, given, missing, round])
   return { ...found, missing, again: () => setRound((n) => n + 1) }
 }
 

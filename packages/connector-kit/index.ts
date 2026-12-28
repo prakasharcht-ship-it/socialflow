@@ -62,6 +62,8 @@ export interface Question {
   material: string | null
   /** The names of the answers, each with what belongs in it. */
   answers: Record<string, string>
+  /** The most characters that an answer may have, by its name. It never comes back longer. */
+  most?: Record<string, number>
 }
 
 export interface ActionContext {
@@ -117,20 +119,21 @@ interface AnyTrigger {
 }
 
 /**
- * Part of the data stops working after a while, such as links to pictures. The
+ * Parts of the data stop working after a while, such as links to pictures. The
  * action `again` of the same connector gives the same data with fresh ones. Its
  * boxes are filled from the old data: by the key of the box, the name of the part.
  */
 export interface Fades {
-  part: string
+  parts: string[]
   again: string
   from: Record<string, string>
 }
 
-/** The boxes with a text and with pictures, by their keys. */
+/** The boxes with a text, with pictures and with a video, by their keys. */
 export interface Shown {
   text: string
   pictures?: string
+  video?: string
   /** The most characters the text may have. */
   most?: number
 }

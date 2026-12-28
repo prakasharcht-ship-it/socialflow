@@ -11,13 +11,13 @@ import { BackFromApp, Connection, Connections, NewConnection } from './screens/C
 import { History } from './screens/History.tsx'
 import { Run } from './screens/Run.tsx'
 import { Setup, SignIn } from './screens/SignIn.tsx'
-import { InstagramToLinkedIn } from './screens/InstagramToLinkedIn.tsx'
+import { FromInstagram } from './screens/FromInstagram.tsx'
 import { WorkflowEditor } from './screens/WorkflowEditor.tsx'
 import { NewWorkflow } from './screens/NewWorkflow.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { Usage } from './screens/Usage.tsx'
 import { Workflows } from './screens/Workflows.tsx'
-import { SETUP } from './recipes.ts'
+import { placeAt } from './recipes.ts'
 
 function App() {
   const session = useLoad<{ signInCode: 'ready' | 'missing' | 'too short'; signedIn: boolean }>('/session')
@@ -58,6 +58,7 @@ function App() {
   }
   if (session.data.signInCode !== 'ready') return <Setup state={session.data.signInCode} onCheck={session.reload} />
   const [, section = '', id] = place.split('/')
+  const setup = placeAt(place)
   // An app sent you here, so there is nothing around its question that leads away from it.
   const isAsked = section === 'allow'
   if (!session.data.signedIn) return <SignIn onDone={session.reload} why={isAsked ? 'An app wants to work in Lintel. Sign in first, then you decide.' : ''} />
@@ -103,8 +104,8 @@ function App() {
           <WorkflowEditor key={id} id={id} />
         ) : section === 'new' ? (
           <NewWorkflow />
-        ) : path === SETUP ? (
-          <InstagramToLinkedIn />
+        ) : setup ? (
+          <FromInstagram key={setup} place={setup} />
         ) : section === 'connections' && id ? (
           id === 'new' ? <NewConnection app={new URLSearchParams(path.split('?')[1]).get('app') ?? ''} /> : <Connection key={id} id={id} />
         ) : section === 'connections' ? (

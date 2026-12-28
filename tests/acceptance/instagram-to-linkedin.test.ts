@@ -282,7 +282,7 @@ describe('Problems are explained, and nothing is lost', () => {
     ['a picture that Buffer can not load', () => (buffer.uploads = () => ({ status: 422, body: { error: 'It answered 403.' } })), { pictures: 'https://x.example/a.png' }, 'error', 'could not load picture 1'],
     ['too many pictures', () => {}, { pictures: Array.from({ length: 21 }, (_, i) => `https://x.example/${i}.jpg`).join('\n') }, 'error', 'at most 20'],
     ['too long a text', () => {}, { text: 'x'.repeat(3001) }, 'error', 'at most 3000'],
-    ['nothing to post', () => {}, { text: '' }, 'error', 'no text and no picture'],
+    ['nothing to post', () => {}, { text: '' }, 'error', 'no text, no picture'],
     ['too many requests', () => (world.app = () => answer({ status: 429, headers: { 'retry-after': '600' } })), {}, 'retrying', 'sending too much (429)'],
   ])('%s', async (_name, breakIt, input, status, words) => {
     breakIt()
@@ -388,12 +388,12 @@ describe('The accounts', () => {
 
   it('the pages of Buffer can be chosen from a list, with LinkedIn first', async () => {
     const from = { connector: 'buffer', kind: 'action' as const, part: 'createPost', field: 'channel', connection: accounts.buffer, input: {} }
-    expect(await loadChoices(world.deps, 'owner', from)).toEqual([{ value: 'chan-li', label: 'Studio Page (LinkedIn Page)' }, { value: 'chan-x', label: 'me (Twitter Profile, X)' }])
+    expect(await loadChoices(world.deps, 'owner', from)).toEqual([{ value: 'chan-li', label: 'Studio Page (LinkedIn Page)', group: 'LinkedIn' }, { value: 'chan-x', label: 'me (Twitter Profile, X)', group: 'X' }])
     expect(await loadChoices(world.deps, 'owner', { ...from, field: 'constructor' })).toBeNull()
     expect(await loadChoices(world.deps, 'owner', { ...from, connector: 'instagram' })).toBeNull()
     await expect(loadChoices(world.deps, 'someone-else', from)).rejects.toThrow()
     buffer.channels = []
-    await expect(loadChoices(world.deps, 'owner', from)).rejects.toThrow('no LinkedIn page yet')
+    await expect(loadChoices(world.deps, 'owner', from)).rejects.toThrow('no LinkedIn page, X or Threads yet')
     buffer.key = 'other'
     await expect(loadChoices(world.deps, 'owner', from)).rejects.toThrow('needs you')
     expect(await info(accounts.buffer)).toMatchObject({ state: 'needs reconnecting' })

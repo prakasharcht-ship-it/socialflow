@@ -87,11 +87,11 @@ describe('Where a step goes in the editor', () => {
 
 describe('Deleting a step that asks you', () => {
   it('lets the next steps have what it would have shown', () => {
-    const ask = step('step2', 'approval', { text: 'New: {{step1.text}}\n“{{trigger.title}}”', pictures: '{{trigger.pictures}}' })
-    const steps = [step('step1'), ask, step('step3', 'buffer', { text: '{{step2.text}} #new', pictures: '{{ step2.pictures }}', cells: { Text: '{{step2.text}}' } }), step('step4', 'gmail', { text: '{{step2.approved}} {{step22.text}}' })]
-    const left = withoutAsking(steps, ask, { text: 'text', pictures: 'pictures', most: 'most' })
+    const ask = step('step2', 'approval', { text: 'New: {{step1.text}}\n“{{trigger.title}}”', pictures: '{{trigger.pictures}}', video: '{{trigger.video}}' })
+    const steps = [step('step1'), ask, step('step3', 'buffer', { text: '{{step2.text}} #new', pictures: '{{ step2.pictures }}', video: '{{step2.video}}', cells: { Text: '{{step2.text}}' } }), step('step4', 'gmail', { text: '{{step2.approved}} {{step22.text}}' })]
+    const left = withoutAsking(steps, ask, { text: 'text', pictures: 'pictures', video: 'video', most: 'most' })
     expect(keys(left)).toBe('step1 step3 step4')
-    expect(left[1]!.input).toEqual({ text: 'New: {{step1.text}}\n“{{trigger.title}}” #new', pictures: '{{trigger.pictures}}', cells: { Text: 'New: {{step1.text}}\n“{{trigger.title}}”' } })
+    expect(left[1]!.input).toEqual({ text: 'New: {{step1.text}}\n“{{trigger.title}}” #new', pictures: '{{trigger.pictures}}', video: '{{trigger.video}}', cells: { Text: 'New: {{step1.text}}\n“{{trigger.title}}”' } })
     expect(left[2]!.input).toEqual({ text: '{{step2.approved}} {{step22.text}}' })
   })
 })

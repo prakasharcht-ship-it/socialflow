@@ -43,11 +43,12 @@ export function askFirst(connectors: Connector[], { trigger, steps: given }: Wor
     if (!shown) continue
     const words = text(step.input, shown.text)
     const pictures = shown.pictures === undefined ? '' : text(step.input, shown.pictures)
+    const video = shown.video === undefined ? '' : text(step.input, shown.video)
     const above = askedBefore(step)
 
     let ask = above.find((key) => words.trim() === `{{${key}.${asks.text}}}`)
     if (ask === undefined) {
-      const sources = [...new Set(usedPaths([words, pictures]).map(sourceOf))]
+      const sources = [...new Set(usedPaths([words, pictures, video]).map(sourceOf))]
       ask = above.find((key) => {
         const place = steps.find((other) => other.key === key)!
         const known = ['trigger', ...inReach(steps, place.inside, key)]
@@ -62,8 +63,9 @@ export function askFirst(connectors: Connector[], { trigger, steps: given }: Wor
     }
     settled.set(ask, text(inputOf(ask), asks.text))
     if (pictures !== '' && !usedPaths(pictures).some((path) => sourceOf(path) === ask)) change(ask, { [asks.pictures]: pictures })
+    if (video !== '' && !usedPaths(video).some((path) => sourceOf(path) === ask)) change(ask, { [asks.video]: video })
     if (shown.most !== undefined && text(inputOf(ask), asks.most) === '') change(ask, { [asks.most]: shown.most })
-    if (shown.pictures !== undefined) refresh(step.key, shown.pictures)
+    refresh(step.key, [shown.pictures, shown.video].filter((box) => box !== undefined))
   }
   for (const { key } of steps.filter((step) => !isAsking(step.key))) useApproved(key)
   return renumber({ trigger, steps }, added)
@@ -88,20 +90,27 @@ export function askFirst(connectors: Connector[], { trigger, steps: given }: Wor
   }
 
   /** Days can pass before you tap. Links that stop working by then are got again right before they are needed. */
-  function refresh(key: string, box: string): void {
-    const [path] = usedPaths(inputOf(key)[box] ?? null)
-    // What you approved has the same links as what you were shown.
-    const original = path !== undefined && isAsking(sourceOf(path)) ? usedPaths(inputOf(sourceOf(path))[asks.pictures] ?? null)[0] : path
-    if (original === undefined) return
-    const from = sourceOf(original)
-    const source = from === 'trigger' ? trigger : steps.find((step) => step.key === from)
-    const fades = source && fadesOf(connectors, source)
-    if (!fades || original.slice(from.length + 1) !== fades.part) return
-    const again = findAction(connectors, source.connector, fades.again)
-    if (!again) return
-    const input = { ...startValues(again.fields, timeZone), ...Object.fromEntries(Object.entries(fades.from).map(([field, part]) => [field, `{{${from}.${part}}}`])) }
-    const fresh = put({ key: newKey(), connector: source.connector, action: fades.again, ...(source.connection ? { connection: source.connection } : {}), input }, steps.find((step) => step.key === key)!)
-    change(key, { [box]: `{{${fresh}.${fades.part}}}` })
+  function refresh(key: string, boxes: string[]): void {
+    /** The step that gets them again, by where they came from. One is enough for the pictures and the video. */
+    const got = new Map<string, string>()
+    for (const box of boxes) {
+      const [path] = usedPaths(inputOf(key)[box] ?? null)
+      // What you approved has the same links as what you were shown.
+      const original = path !== undefined && isAsking(sourceOf(path)) ? usedPaths(inputOf(sourceOf(path))[path.slice(sourceOf(path).length + 1)] ?? null)[0] : path
+      if (original === undefined) continue
+      const from = sourceOf(original)
+      const part = original.slice(from.length + 1)
+      const source = from === 'trigger' ? trigger : steps.find((step) => step.key === from)
+      const fades = source && fadesOf(connectors, source)
+      if (!fades?.parts.includes(part)) continue
+      const again = findAction(connectors, source!.connector, fades.again)
+      if (!again) continue
+      if (!got.has(from)) {
+        const input = { ...startValues(again.fields, timeZone), ...Object.fromEntries(Object.entries(fades.from).map(([field, name]) => [field, `{{${from}.${name}}}`])) }
+        got.set(from, put({ key: newKey(), connector: source!.connector, action: fades.again, ...(source!.connection ? { connection: source!.connection } : {}), input }, steps.find((step) => step.key === key)!))
+      }
+      change(key, { [box]: `{{${got.get(from)}.${part}}}` })
+    }
   }
 }
 

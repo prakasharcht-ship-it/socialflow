@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { prepareDatabase } from '#database'
 import type { RunDetail, WorkflowDetail } from '#shared'
 import { readSession, sessionCookie } from '../../apps/api/session.ts'
-import { instagramToLinkedIn } from '../../apps/web/src/recipes.ts'
+import { fromInstagram, PLACES, type Answers } from '../../apps/web/src/recipes.ts'
 import { filter, http } from '../helpers.ts'
 
 const ORIGIN = 'https://lintel.example.workers.dev'
@@ -377,16 +377,29 @@ describe('Waiting for a tap', () => {
 describe('Help for the forms', () => {
   beforeEach(signIn)
 
-  it('the setup form builds a workflow that the server accepts', async () => {
-    const definition = instagramToLinkedIn({ instagram: 'x', buffer: 'y', channel: 'z', tone: 'warm', about: 'We build houses.', when: 'next' })
-    const { problems } = (await call('POST', '/api/workflows', { name: 'Ready', definition })).body
-    // Only the accounts are missing here.
-    expect(problems.every((p: string) => p.includes('no longer exists')), problems.join()).toBe(true)
-    expect(problems).toHaveLength(3)
-    expect(JSON.stringify(definition)).toContain('We build houses.')
-    const task = (tone: string) => String(instagramToLinkedIn({ instagram: 'x', buffer: 'y', channel: 'z', tone, about: '', when: 'next' }).steps[0]!.input['task'])
-    expect(new Set(['warm', 'factual', 'story'].map(task)).size).toBe(3)
-    for (const tone of ['warm', 'factual', 'story']) expect(task(tone)).toMatch(/Every fact, name, number and reason stays[^]*Add nothing[^]*empty line between two paragraphs/)
+  const answers: Answers = { place: 'linkedin', instagram: 'x', which: 'all', tone: 'warm', about: 'We build houses.', askFirst: true, through: { connector: 'buffer', connection: 'y' }, target: { channel: 'z', when: 'next' } }
+
+  it('the setup forms build workflows that the server accepts', async () => {
+    const forms = (Object.keys(PLACES) as Answers['place'][]).flatMap((place) => [true, false].map((askFirst): Answers => ({ ...answers, place, askFirst })))
+    forms.push(...[true, false].map((askFirst): Answers => ({ ...answers, place: 'threads', askFirst, through: { connector: 'threads', connection: 'y' }, target: {} })))
+    for (const form of forms) {
+      const definition = fromInstagram(form)
+      const { problems } = (await call('POST', '/api/workflows', { name: 'Ready', definition })).body
+      // Only the accounts are missing here.
+      expect(problems.every((p: string) => p.includes('no longer exists')), problems.join()).toBe(true)
+      expect(problems).toHaveLength(3)
+      expect(JSON.stringify(definition)).toContain('We build houses.')
+      expect(definition.steps.map((step) => step.connector)).toEqual(['ai-text', ...(form.askFirst ? ['approval'] : []), 'instagram', form.through.connector])
+    }
+  })
+
+  it('each tone gives its own instructions, and none of them may invent or lose facts', () => {
+    for (const place of Object.keys(PLACES) as Answers['place'][]) {
+      const tasks = ['warm', 'factual', 'story'].map((tone) => String(fromInstagram({ ...answers, place, tone }).steps[0]!.input['task']))
+      expect(new Set(tasks).size).toBe(3)
+      for (const task of tasks) expect(task).toMatch(/Every fact, name, number and reason[^]*Add nothing[^]*Take out emojis/)
+      if (place === 'linkedin' || place === 'youtube') for (const task of tasks) expect(task).toMatch(/reason stays[^]*empty line between two paragraphs/)
+    }
   })
 
   it('choices and pictures say calmly what is wrong', async () => {

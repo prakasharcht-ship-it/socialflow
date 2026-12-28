@@ -10,6 +10,7 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 - [Branches, waits and loops](docs/PHASE-5.md), what Phase 5 adds
 - [Alerts, more apps and your limits](docs/PHASE-6.md), what Phase 6 adds
 - [Describe it in your own words](docs/PHASE-7.md), what Phase 7 adds
+- [From Instagram to X, Threads and YouTube](docs/MORE-PLACES.md), each as its own automation
 - [Let Claude work in Lintel](docs/WORK-WITH-CLAUDE.md), from a chat, in your own words
 - [The check after Phase 7](docs/CHECK.md), what was found and repaired
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
@@ -17,7 +18,7 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 All 7 phases are built: Run now, Webhook, Schedule, timed checks that never
 handle an item twice, Filter, Paths, Loop, Delay, Formatter, Storage, workflows that use
 each other, HTTP Request, Instagram, News and blogs, Google Sheets, Gmail, AI text,
-Approval, Buffer, encrypted connections (API key, login, OAuth 2), automatic retries, a
+Approval, Buffer (LinkedIn, X, Threads and YouTube), Threads, encrypted connections (API key, login, OAuth 2), automatic retries, a
 history that you can search, sign-in, alerts on phones and by email, a monthly limit,
 ready-made workflows, an editor with drafts, versions, folders, data to tap on and tests
 of one step, drafts from a description in your own words, and a connector for Claude, so

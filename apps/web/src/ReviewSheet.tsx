@@ -15,7 +15,7 @@ export function ReviewSheet({ review, busy, onApprove, onRefuse }: Props) {
   const [text, setText] = useState(review.text)
   const changed = text !== review.text
   const over = review.most === null ? 0 : text.length - review.most
-  const empty = text.trim() === '' && review.pictures.length === 0
+  const empty = text.trim() === '' && review.pictures.length === 0 && !review.video
 
   useEffect(() => {
     unsaved.current = changed
@@ -32,6 +32,14 @@ export function ReviewSheet({ review, busy, onApprove, onRefuse }: Props) {
       <h2 id={`${id}-title`}>This waits for your OK</h2>
       {review.pictures.length > 0 && <Pictures list={review.pictures} />}
       <div className="review-words">
+        {review.video && (
+          <p>
+            A video goes out with this text.{' '}
+            <a href={review.video} target="_blank" rel="noopener noreferrer">
+              Watch the video
+            </a>
+          </p>
+        )}
         <div className="field">
           <label className="label" htmlFor={id}>
             Text

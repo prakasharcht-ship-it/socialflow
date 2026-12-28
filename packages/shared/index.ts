@@ -104,6 +104,8 @@ export interface Field {
 export interface Choice {
   value: string
   label: string
+  /** What kind of thing it is, if a list has several, such as "LinkedIn" for a page there. */
+  group?: string
 }
 
 export interface Picture {
@@ -116,6 +118,8 @@ export interface Picture {
 export interface Review {
   text: string
   pictures: Picture[]
+  /** The address of a video that belongs to it. */
+  video?: string
   /** The most characters the text may have. */
   most: number | null
 }
@@ -125,6 +129,7 @@ export interface Approved {
   approved: true
   text: string
   pictures: Picture[]
+  video: string
   /** True when the person changed the text. */
   changed: boolean
 }
@@ -149,6 +154,7 @@ export interface Gives {
 export interface Asks {
   text: string
   pictures: string
+  video: string
   /** The box with the most characters. */
   most: string
 }

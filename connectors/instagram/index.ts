@@ -26,10 +26,11 @@ const sample = {
     { url: 'https://example.com/1.jpg', alt: '' },
     { url: 'https://example.com/2.jpg', alt: '' },
   ],
+  video: '',
   videosLeftOut: 0,
 }
 
-const FADES = { part: 'pictures', again: 'getPost', from: { post: 'id' } }
+const FADES = { parts: ['pictures', 'video'], again: 'getPost', from: { post: 'id' } }
 
 export default defineConnector({
   key: 'instagram',
@@ -72,20 +73,33 @@ export default defineConnector({
   triggers: {
     newPost: {
       name: 'When you post on Instagram',
-      description: 'Starts for each new post with one or more pictures. Reels and videos do not start anything yet.',
+      description: 'Starts for each new post with pictures. You can also choose reels and other videos.',
       kind: 'check',
       connection: 'required',
-      fields: [],
+      fields: [
+        {
+          key: 'which',
+          label: 'Which posts',
+          type: 'dropdown',
+          default: 'pictures',
+          options: [
+            { value: 'pictures', label: 'Posts with pictures' },
+            { value: 'videos', label: 'Reels and other videos' },
+            { value: 'all', label: 'Every post' },
+          ],
+          help: 'YouTube takes only videos. LinkedIn, X and Threads take both.',
+        },
+      ],
       sample,
       tells: ['caption'],
       fades: FADES,
-      look: async (_input, request) => {
+      look: async (input, request) => {
         const answer = await read(request, `${API}/${await findAccount(request)}/media?${new URLSearchParams({ fields: POST_FIELDS, limit: String(NEWEST) })}`)
         const list = Array.isArray(answer['data']) ? (answer['data'] as JsonObject[]) : []
         return list
           .map(readPost)
-          .filter((post) => post.pictures.length > 0 || post.missing > 0)
-          .map(({ missing: _, ...post }): Item => ({ key: post.id, data: post as unknown as Json }))
+          .filter(({ kind }) => input['which'] === 'all' || kind === (input['which'] === 'videos' ? 'video' : 'pictures'))
+          .map(({ missing: _, kind: __, ...post }): Item => ({ key: post.id, data: post as unknown as Json }))
           .reverse()
       },
     },
@@ -93,7 +107,7 @@ export default defineConnector({
   actions: {
     getPost: {
       name: 'Get a post again',
-      description: 'Links to pictures on Instagram stop working after a while. This step gets fresh ones, so put it right before the step that uses the pictures.',
+      description: 'Links to pictures and videos on Instagram stop working after a while. This step gets fresh ones, so put it right before the step that uses them.',
       connection: 'required',
       fields: [{ key: 'post', label: 'ID of the post', type: 'text', required: true, default: '{{trigger.id}}' }],
       sample,
@@ -101,7 +115,8 @@ export default defineConnector({
       repeat: () => 'safe',
       really: () => null,
       run: async (input, { request }) => {
-        const { missing, ...post } = readPost(await read(request, `${API}/${encodeURIComponent(text(input, 'post').trim())}?${new URLSearchParams({ fields: POST_FIELDS })}`))
+        const { missing, kind, ...post } = readPost(await read(request, `${API}/${encodeURIComponent(text(input, 'post').trim())}?${new URLSearchParams({ fields: POST_FIELDS })}`))
+        if (missing > 0 && kind === 'video') throw new StepError('temporary', 'Instagram does not give out this video. Most often that is because of the music in it. Then you have to upload the video by hand.')
         // Better late than a post without one of its pictures.
         if (missing > 0) throw new StepError('temporary', `Instagram does not give ${missing === 1 ? 'one of the pictures' : `${missing} of the pictures`} of this post right now.`)
         return { do: 'next', output: post as unknown as Json }
@@ -116,9 +131,12 @@ interface Post {
   link: string
   time: string
   pictures: Picture[]
+  /** The address of the video, if the post is one. Empty if there are pictures. */
+  video: string
   videosLeftOut: number
-  /** Pictures without an address. */
+  /** Pictures without an address, or the video. */
   missing: number
+  kind: 'pictures' | 'video'
 }
 
 function readPost(post: JsonObject): Post {
@@ -126,14 +144,19 @@ function readPost(post: JsonObject): Post {
   const media = post['media_type'] === 'CAROUSEL_ALBUM' && Array.isArray(children) ? (children as JsonObject[]) : [post]
   const images = media.filter((item) => item['media_type'] === 'IMAGE')
   const found = images.filter((item) => text(item, 'media_url') !== '')
+  // A post of videos alone has one that stands for it. Next to pictures, videos are left out.
+  const film = images.length === 0 ? media[0] : undefined
+  const video = film ? text(film, 'media_url') : ''
   return {
     id: text(post, 'id'),
     caption: text(post, 'caption'),
     link: text(post, 'permalink'),
     time: text(post, 'timestamp'),
     pictures: found.map((item) => ({ url: text(item, 'media_url'), alt: text(item, 'alt_text') })),
-    videosLeftOut: media.length - images.length,
-    missing: images.length - found.length,
+    video,
+    videosLeftOut: media.length - images.length - (film ? 1 : 0),
+    missing: film ? Number(video === '') : images.length - found.length,
+    kind: film ? 'video' : 'pictures',
   }
 }
 

@@ -5,7 +5,7 @@ import { Describe } from '../Describe.tsx'
 import { appsOf } from '../editor/Panels.tsx'
 import { api, go, reasons, useConnectors, useTitle } from '../lib.ts'
 import { Link, Loading, Problems, SmallBeam } from '../parts.tsx'
-import { EMPTY, SETUP, TEMPLATES } from '../recipes.ts'
+import { EMPTY, PLACES, TEMPLATES } from '../recipes.ts'
 
 export function NewWorkflow() {
   useTitle('New workflow')
@@ -42,7 +42,7 @@ export function Beginnings() {
     }
   }
   const templates = [
-    { title: 'From Instagram to your LinkedIn page', detail: 'A form with a few questions. Each new post is rewritten, shown to you, and posted after your tap.', apps: ['instagram', 'ai-text', 'approval', 'buffer'], do: () => go(SETUP) },
+    ...Object.values(PLACES).map(({ name, detail, path }) => ({ title: `From Instagram to ${name}`, detail, apps: ['instagram', 'ai-text', name === 'Threads' ? 'threads' : 'buffer'], do: () => go(path) })),
     ...TEMPLATES.map(({ title, detail, definition, opens }) => ({ title, detail, apps: [definition.trigger.connector, ...definition.steps.map((step) => step.connector)], do: begin(title, definition, opens) })),
   ]
   return (

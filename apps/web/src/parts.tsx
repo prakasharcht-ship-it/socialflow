@@ -177,6 +177,19 @@ export function Question({ title, detail, children }: { title: string; detail: s
   )
 }
 
+/** One of a few answers that need a word of explanation. */
+export function Answer({ group, title, detail, checked, onChoose }: { group: string; title: string; detail: string; checked: boolean; onChoose: () => void }) {
+  return (
+    <label className="answer">
+      <input type="radio" name={group} checked={checked} onChange={onChoose} />
+      <span>
+        <b>{title}</b>
+        <span className="help">{detail}</span>
+      </span>
+    </label>
+  )
+}
+
 /** Something to copy into another app. */
 export function CopyBox({ label, value, help, children }: { label: string; value: string; help: string; children?: ReactNode }) {
   const [copied, setCopied] = useState(false)

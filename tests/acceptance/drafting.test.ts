@@ -59,7 +59,7 @@ describe('a description in your own words becomes a draft', () => {
     )
     const { name, trigger, steps, isOn, version, live, described } = await draft('When I post on Instagram, add it to my sheet and send me an email.')
     expect({ name, isOn, version, live }).toEqual({ name: 'Posts into my sheet', isOn: false, version: 0, live: null })
-    expect(trigger).toEqual({ connector: 'instagram', trigger: 'newPost', every: 60, input: {} })
+    expect(trigger).toEqual({ connector: 'instagram', trigger: 'newPost', every: 60, input: { which: 'pictures' } })
     expect(kinds(steps)).toEqual(['google-sheets.addRow', 'gmail.send'])
     expect(steps[0]!.input).toMatchObject({ cells: { Date: '{{trigger.time}}', Text: '{{trigger.caption}}' } })
     expect(steps[1]!.input).toMatchObject({ subject: 'A new post', text: 'It is online: {{trigger.link}}' })

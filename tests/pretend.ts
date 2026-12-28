@@ -67,7 +67,11 @@ export interface PretendPost {
 export class PretendBuffer {
   key = 'buffer-key-1'
   posts: PretendPost[] = []
-  assets = new Map<string, { id: string; status: string; url: string }>()
+  assets = new Map<string, { id: string; status: string; url: string; video?: { width: number; height: number; durationMs: number } }>()
+  /** How large and long each video is. */
+  film = { width: 1080, height: 1920, durationMs: 32_000 }
+  /** How many pictures X takes. */
+  mostOnX = 20
   channels: any[] = [
     { id: 'chan-x', name: 'me', displayName: null, service: 'twitter', descriptor: 'Twitter Profile', isDisconnected: false, isLocked: false, organizationId: 'org1' },
     { id: 'chan-ig', name: 'studio', displayName: 'Studio', service: 'instagram', descriptor: 'Instagram Business', isDisconnected: false, isLocked: false, organizationId: 'org1' },
@@ -93,9 +97,10 @@ export class PretendBuffer {
       if (key !== `Bearer ${this.key}`) return { status: 401, body: { error: 'Unauthorized' } }
       const special = this.uploads(body.url)
       if (special !== null && special !== 'later') return special
-      const asset = { id: `asset${this.assets.size + 1}`, status: special === 'later' ? 'processing' : 'ready', url: body.url }
+      const isVideo = body.metadata.filename.endsWith('.mp4')
+      const asset = { id: `asset${this.assets.size + 1}`, status: special === 'later' ? 'processing' : 'ready', url: body.url, ...(isVideo ? { video: this.film } : {}) }
       this.assets.set(asset.id, asset)
-      return { status: special === 'later' ? 202 : 200, body: { id: asset.id, status: asset.status, type: 'image' } }
+      return { status: special === 'later' ? 202 : 200, body: { id: asset.id, status: asset.status, type: isVideo ? 'video' : 'image', ...(isVideo && special !== 'later' ? { video: this.film } : {}) } }
     }
     if (key !== `Bearer ${this.key}`) return this.no('UNAUTHORIZED', 'Not authorized')
     const { query, variables } = body
@@ -128,21 +133,117 @@ export class PretendBuffer {
   private create(input: any): Answer {
     const instead = this.beforeCreate()
     if (instead) return instead
-    for (const { image } of input.assets) {
-      const asset = this.assets.get(image.id)
-      if (asset?.status !== 'ready') return { body: { data: { createPost: { __typename: 'InvalidInputError', message: `Asset ${image.id} is still processing.` } } } }
+    const no = (message: string) => ({ body: { data: { createPost: { __typename: 'InvalidInputError', message } } } })
+    const { service } = this.channels.find((channel) => channel.id === input.channelId)
+    for (const { image, video } of input.assets) {
+      const asset = this.assets.get((image ?? video).id)
+      if (asset?.status !== 'ready') return no(`Asset ${(image ?? video).id} is still processing.`)
+      if (Boolean(video) !== Boolean(asset.video)) return no('The kind of the asset is wrong.')
+    }
+    if (service === 'twitter' && input.text.length > 280) return no('Text is too long. The maximum length is 280 characters.')
+    if (service === 'twitter' && input.assets.length > this.mostOnX) return no(`You can attach at most ${this.mostOnX} images.`)
+    if (service === 'youtube') {
+      const about = input.metadata?.youtube
+      if (input.assets.length !== 1 || !input.assets[0].video) return no('YouTube posts require exactly one video.')
+      if (!about?.title || about.title.length > 100 || !about.categoryId || /[<>]/.test(about.title + input.text)) return no('Title and category are required.')
     }
     const now = new Date(this.now()).toISOString()
-    const post = { id: `post${this.posts.length + 1}`, text: input.text, status: input.saveToDraft ? 'draft' : input.mode === 'shareNow' ? 'sending' : 'scheduled', dueAt: now, createdAt: now, assets: input.assets.map((a: any) => ({ id: a.image.id })), sent: input }
+    const post = { id: `post${this.posts.length + 1}`, text: input.text, status: input.saveToDraft ? 'draft' : input.mode === 'shareNow' ? 'sending' : 'scheduled', dueAt: now, createdAt: now, assets: input.assets.map((a: any) => ({ id: (a.image ?? a.video).id })), sent: input }
     this.posts.push(post)
     const { sent: _, ...node } = post
     return this.afterCreate() ?? { body: { data: { createPost: { __typename: 'PostActionSuccess', post: node } } } }
   }
 }
 
+/** Threads, as Meta's documentation describes it. */
+export class PretendThreads {
+  appId = '1234567890123456'
+  appSecret = 'threads-app-secret-1'
+  code = 'AQB-pretend-code'
+  token = ''
+  private made = 0
+  private containers = new Map<string, { status: string; fields: Record<string, string>; asked: number; post?: string }>()
+  posts: { id: string; text: string; time: string; media: string[]; permalink: string }[] = []
+  /** How often it says that a thing is still being fetched. */
+  slow = 0
+  /** What it says about a file that it can not use. */
+  broken = ''
+  problem: Answer | null = null
+  /** Set it to let the next post appear, while the answer gets lost. */
+  loses = 0
+  now: () => number
+
+  constructor(now: () => number) {
+    this.now = now
+  }
+
+  /** What you do on the page of Threads. Gives the address that it sends you back to. */
+  approve(page: string): string {
+    const { searchParams: q, origin, pathname } = new URL(page)
+    if (origin + pathname !== 'https://threads.com/oauth/authorize' || q.get('client_id') !== this.appId || q.get('response_type') !== 'code' || q.get('scope') !== 'threads_basic,threads_content_publish') throw new Error(`Threads shows an error page for ${page}`)
+    return `${q.get('redirect_uri')}?${new URLSearchParams({ code: this.code, state: q.get('state')! })}#_`
+  }
+
+  answer(call: Call): Answer {
+    const url = new URL(call.url)
+    const form = new URLSearchParams(call.method === 'POST' ? call.body : url.search)
+    if (url.pathname === '/oauth/access_token') {
+      const good = form.get('client_id') === this.appId && form.get('client_secret') === this.appSecret && form.get('code') === this.code && form.get('grant_type') === 'authorization_code'
+      return good ? { body: { access_token: 'THQ-short', user_id: 17841400000000000 } } : { status: 400, body: { error_type: 'OAuthException', code: 400, error_message: 'Invalid platform app' } }
+    }
+    if (url.pathname === '/access_token' || url.pathname === '/refresh_access_token') {
+      const good = url.pathname === '/access_token' ? form.get('access_token') === 'THQ-short' && form.get('client_secret') === this.appSecret : form.get('access_token') === this.token
+      if (!good) return this.no(190, 'Error validating access token')
+      this.token = `THQ-long-${++this.made}`
+      return { body: { access_token: this.token, token_type: 'bearer', expires_in: 5_183_944 } }
+    }
+    if (new Headers(call.headers).get('authorization') !== `Bearer ${this.token}`) return this.no(190, 'Error validating access token: Session has expired')
+    if (this.problem) return this.problem
+    const [, version, id, edge] = url.pathname.split('/')
+    if (version !== 'v1.0') return this.no(100, 'Unknown version')
+    if (call.method === 'GET') {
+      if (id === 'me' && edge === 'threads') return { body: { data: [...this.posts].reverse().map(({ id, text, time, permalink }) => ({ id, text, timestamp: time, permalink })) } }
+      if (id === 'me') return { body: { id: '99', username: 'studio' } }
+      const container = this.containers.get(id!)
+      if (container) {
+        if (container.status === 'IN_PROGRESS' && ++container.asked > this.slow) container.status = this.broken ? 'ERROR' : 'FINISHED'
+        return { body: { id, status: container.status, ...(container.status === 'ERROR' ? { error_message: this.broken } : {}) } }
+      }
+      const post = this.posts.find((one) => one.id === id)
+      return post ? { body: { id, permalink: post.permalink } } : this.no(100, 'Unsupported get request')
+    }
+    if (id !== '99') return this.no(100, 'Unsupported post request')
+    const fields = Object.fromEntries(form)
+    if (edge === 'threads') {
+      const children = fields['children']?.split(',') ?? []
+      if (fields['media_type'] === 'CAROUSEL' && (children.length < 2 || children.length > 20 || children.some((child) => this.containers.get(child)?.fields['is_carousel_item'] !== 'true'))) return this.no(100, 'Param children is invalid')
+      if (fields['media_type'] === 'TEXT' && !fields['text']) return this.no(100, 'Param text is required')
+      if ((fields['text'] ?? '').length > 500) return this.no(100, 'Param text must be at most 500 characters long.')
+      const made = `c${this.containers.size + 1}`
+      this.containers.set(made, { status: 'IN_PROGRESS', fields, asked: 0 })
+      return { body: { id: made } }
+    }
+    const container = this.containers.get(fields['creation_id'] ?? '')
+    if (edge !== 'threads_publish' || !container) return this.no(24, 'The requested resource does not exist')
+    if (container.post) return { body: { id: container.post } }
+    if (container.status !== 'FINISHED') return this.no(24, 'The media is not ready')
+    const { media_type, image_url, video_url, children, text = '' } = container.fields
+    const media = media_type === 'CAROUSEL' ? children!.split(',').map((child) => this.containers.get(child)!.fields['image_url']!) : [image_url ?? video_url ?? []].flat()
+    container.post = `t${this.posts.length + 1}`
+    this.posts.push({ id: container.post, text, time: new Date(this.now()).toISOString().replace('.000Z', '+0000'), media, permalink: `https://www.threads.com/@studio/post/${container.post}` })
+    if (this.loses-- > 0) return { status: 500, body: { error: { message: 'An unknown error occurred', code: 1 } } }
+    return { body: { id: container.post } }
+  }
+
+  no(code: number, message: string): Answer {
+    return { status: 400, body: { error: { message, type: 'OAuthException', code } } }
+  }
+}
+
 /** Lets each address reach its own pretend app. */
-export function route(call: Call, instagram: PretendInstagram, buffer: PretendBuffer): Answer {
+export function route(call: Call, instagram: PretendInstagram, buffer: PretendBuffer, threads?: PretendThreads): Answer {
   const { host } = new URL(call.url)
+  if (threads && host === 'graph.threads.com') return threads.answer(call)
   if (host === 'graph.facebook.com') return instagram.answer(call)
   if (host === 'api.buffer.com' || host === 'uploads.buffer.com') return buffer.answer(call)
   throw new Error(`Nobody lives at ${host}`)

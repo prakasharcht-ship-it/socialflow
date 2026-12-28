@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { HelperWish } from '#shared'
 import { api, reasons, useTitle } from '../lib.ts'
-import { Loading, Logo, Problem, Problems } from '../parts.tsx'
+import { Answer, Loading, Logo, Problem, Problems } from '../parts.tsx'
 
 /** An app such as Claude stands at the door, and you say yes or no. */
 export function Allow() {
@@ -45,12 +45,13 @@ export function Allow() {
             <fieldset className="answers">
               <legend>What it may do</legend>
               <Answer
+                group="may"
                 title="Everything"
                 detail="Build and change workflows, test them, switch them on and off, run them, delete them, and give the OK for what waits."
                 checked={mayChange}
                 onChoose={() => setMayChange(true)}
               />
-              <Answer title="Only look" detail="Read your workflows and what happened in them. It can not change or send anything." checked={!mayChange} onChoose={() => setMayChange(false)} />
+              <Answer group="may" title="Only look" detail="Read your workflows and what happened in them. It can not change or send anything." checked={!mayChange} onChoose={() => setMayChange(false)} />
             </fieldset>
             <p className="help">It can read the texts in your workflows and runs. It never gets your sign-in code or the keys of your accounts. You can remove it at any time in the settings of Lintel.</p>
             <div aria-live="polite" className="outcome">
@@ -75,17 +76,5 @@ export function Allow() {
         )}
       </div>
     </main>
-  )
-}
-
-function Answer({ title, detail, checked, onChoose }: { title: string; detail: string; checked: boolean; onChoose: () => void }) {
-  return (
-    <label className="answer">
-      <input type="radio" name="may" checked={checked} onChange={onChoose} />
-      <span>
-        <b>{title}</b>
-        <span className="help">{detail}</span>
-      </span>
-    </label>
   )
 }

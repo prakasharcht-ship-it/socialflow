@@ -1,4 +1,4 @@
-import { checkNames, defineConnector, rows, text } from '#connector-kit'
+import { checkNames, defineConnector, hasData, number, rows, text } from '#connector-kit'
 import type { JsonObject } from '#shared'
 
 export default defineConnector({
@@ -30,6 +30,7 @@ export default defineConnector({
           fields: [
             { key: 'name', label: 'Name', type: 'text', required: true, typed: true, placeholder: 'headline' },
             { key: 'what', label: 'What belongs in it', type: 'text', required: true, placeholder: 'A headline of at most 8 words' },
+            { key: 'most', label: 'Most characters', type: 'number', help: 'Lintel makes sure that it is never longer. X takes 280 and Threads 500.' },
           ],
         },
       ],
@@ -39,16 +40,31 @@ export default defineConnector({
       // Asking twice costs a little of the free allowance and does no harm.
       repeat: () => 'safe',
       really: () => null,
-      problems: (input) => checkNames(rows(input, 'answers').map((row) => text(row, 'name')), 'answers'),
+      problems: (input) => {
+        const wrong = rows(input, 'answers').some((row) => text(row, 'most').trim() !== '' && !hasData(row['most']) && readMost(row) === null)
+        return [...checkNames(rows(input, 'answers').map((row) => text(row, 'name')), 'answers'), ...(wrong ? [`“Most characters” has to be a whole number from ${SHORTEST}.`] : [])]
+      },
       run: async (input, { ai, leftEmpty }) => {
         const answers = readAnswers(input)
         const material = leftEmpty('text') ? null : text(input, 'text').trim()
         if (material === '') return { do: 'next', output: Object.fromEntries(Object.keys(answers).map((name) => [name, ''])) }
-        return { do: 'next', output: await ai({ task: text(input, 'task'), material, answers }) }
+        return { do: 'next', output: await ai({ task: text(input, 'task'), material, answers, most: readLimits(input) }) }
       },
     },
   },
 })
+
+/** Nothing useful fits into less. */
+const SHORTEST = 20
+
+const readMost = (row: JsonObject): number | null => {
+  const most = number(row, 'most')
+  return most !== null && Number.isInteger(most) && most >= SHORTEST ? most : null
+}
+
+function readLimits(input: JsonObject): Record<string, number> {
+  return Object.fromEntries(rows(input, 'answers').flatMap((row) => (readMost(row) === null ? [] : [[text(row, 'name').trim(), readMost(row)!]])))
+}
 
 function readAnswers(input: JsonObject): Record<string, string> {
   return Object.fromEntries(rows(input, 'answers').map((row) => [text(row, 'name').trim(), text(row, 'what').trim()]))

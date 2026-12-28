@@ -4,6 +4,7 @@ import {
   sampleOf,
   typedExample,
   type Approved,
+  type Review,
   type Example,
   type Examples,
   type Json,
@@ -278,8 +279,8 @@ async function callOnce(deps: EngineDeps, ownerId: string, { workflow, data }: E
   }
 }
 
-function approvedAsItIs({ text, pictures }: { text: string; pictures: Approved['pictures'] }): Json {
-  const answer: Approved = { approved: true, text, pictures, changed: false }
+function approvedAsItIs({ text, pictures, video = '' }: Review): Json {
+  const answer: Approved = { approved: true, text, pictures, video, changed: false }
   return answer as unknown as Json
 }
 

@@ -1,3 +1,4 @@
+import { DRAWN, FILLED } from '../symbols.ts'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 /**
@@ -49,12 +50,8 @@ const NARROW: Plan = {
   isStairs: false,
 }
 
-const WORDS = [
-  ['Instagram', 'You post something new'],
-  ['AI text', 'It writes the text again'],
-  ['Your OK', 'You read it and say yes'],
-  ['LinkedIn', 'It is posted, with pictures'],
-] as const
+/** What stands below each of the four beams. */
+export type Bays = readonly (readonly [symbol: string, name: string, words: string])[]
 
 const BALL = 13
 const THICK = 14
@@ -113,7 +110,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const roomy = matchMedia('(min-width: 52rem)')
 const watchRoom = (tell: () => void) => (roomy.addEventListener('change', tell), () => roomy.removeEventListener('change', tell))
 
-export function MarbleRun() {
+export function MarbleRun({ bays, tells }: { bays: Bays; tells: string }) {
   const plan = useSyncExternalStore(watchRoom, () => roomy.matches) ? WIDE : NARROW
   const [isMoving, setMoving] = useState(!calm.matches)
   const { size, beams, ground, isStairs } = plan
@@ -159,21 +156,23 @@ export function MarbleRun() {
     return () => (eyes.disconnect(), cancelAnimationFrame(frame))
   }, [plan, gateFoot, isMoving])
 
-  const text = { x: writer.words[0], y: writer.words[1] + 42 }
+  const text = { x: writer.words[0], y: writer.words[1] + 50 }
   return (
     <figure className="run">
-      <svg ref={picture} viewBox={`0 24 ${size[0]} ${size[1] - 24}`} role="img" aria-label="A ball rolls from Instagram to the AI that writes the text, waits for your OK, and becomes a post on LinkedIn.">
+      <svg ref={picture} viewBox={`0 24 ${size[0]} ${size[1] - 24}`} role="img" aria-label={tells}>
         <path className="run-ground" d={`M0 ${ground}H${size[0]}`} />
         {!isStairs && <path className="run-post" d={`M9 40V${ground}M${size[0] - 9} 40V${ground}`} />}
         {beams.map(({ from, to, words }, i) => (
           <g key={i}>
             {isStairs && <path className="run-post" d={`M${from[0] + 18} ${from[1] + THICK}V${ground}M${to[0] - 18} ${to[1] + THICK}V${ground}`} />}
             <path className="run-beam" d={`M${from[0]} ${from[1]}L${to[0]} ${to[1]}V${to[1] + THICK}L${from[0]} ${from[1] + THICK}Z`} />
-            <text className="run-name" x={words[0]} y={words[1]}>
-              {WORDS[i]![0]}
+            <rect className="run-tile" x={words[0]} y={words[1] - 17} width={42} height={42} rx={4} />
+            <path className={FILLED[bays[i]![0]] ? 'run-sign' : 'run-sign drawn'} transform={`translate(${words[0] + 9} ${words[1] - 8})`} d={FILLED[bays[i]![0]] ?? DRAWN[bays[i]![0]]} />
+            <text className="run-name" x={words[0] + 52} y={words[1]}>
+              {bays[i]![1]}
             </text>
-            <text className="run-words" x={words[0]} y={words[1] + 21}>
-              {WORDS[i]![1]}
+            <text className="run-words" x={words[0] + 52} y={words[1] + 21}>
+              {bays[i]![2]}
             </text>
           </g>
         ))}
@@ -183,7 +182,7 @@ export function MarbleRun() {
         <g data-part="gate">
           <path className="run-gate" d="M0 0v-40" />
         </g>
-        <path data-part="tick" className="run-tick" pathLength={1} strokeDasharray="1 1" d={`M${asker.words[0] + 2} ${asker.words[1] + 48}l10 11l22 -24`} />
+        <path data-part="tick" className="run-tick" pathLength={1} strokeDasharray="1 1" d={`M${asker.words[0] + 2} ${asker.words[1] + 56}l10 11l22 -24`} />
         <g data-part="post">
           <path className="run-card" d="M-42 -118h84v117h-84z" />
           <path className="run-photo" d="M-34 -110h68v56h-68z" />

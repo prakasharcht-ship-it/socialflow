@@ -3,7 +3,7 @@ import type { ConnectorInfo } from '#shared'
 import { useConnectors, useTitle } from '../lib.ts'
 import { Link, Loading } from '../parts.tsx'
 import { Builder } from '../screens/Builder.tsx'
-import { TemplateRow } from '../screens/Templates.tsx'
+import { TemplateBox } from '../screens/Templates.tsx'
 import { templateAt } from '../templates.ts'
 import { PART_OF_EACH } from '../twoApps.ts'
 
@@ -323,7 +323,7 @@ function Help() {
           <ul className="templates">
             {FIRST.flatMap((key) => {
               const template = templateAt(key)
-              return template ? [<li key={key}><TemplateRow template={template} connectors={connectors} /></li>] : []
+              return template ? [<li key={key}><TemplateBox template={template} connectors={connectors} /></li>] : []
             })}
           </ul>
         </div>

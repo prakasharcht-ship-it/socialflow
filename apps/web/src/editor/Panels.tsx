@@ -1,3 +1,4 @@
+import { foldersChanged } from '../Menu.tsx'
 import { useEffect, useState } from 'react'
 import type { ConnectorInfo, Example, Folder, Json, Remembered, RunSummary, VersionInfo, WorkflowDetail } from '#shared'
 import { api, go, reasons, unsaved, useLoad, useOnce, when } from '../lib.ts'
@@ -92,6 +93,7 @@ export function Settings({ workflow, onReload }: { workflow: WorkflowDetail; onR
   }
   const move = (folderId: string | null) =>
     tell(async () => {
+      foldersChanged()
       await api('PATCH', `/workflows/${workflow.id}`, { folderId })
       setAdding(false)
       onReload()
@@ -101,7 +103,7 @@ export function Settings({ workflow, onReload }: { workflow: WorkflowDetail; onR
     void tell(async () => {
       await api('DELETE', `/workflows/${workflow.id}`)
       unsaved.current = false
-      go('/')
+      go('/workflows')
     })
   }
   return (
@@ -119,7 +121,7 @@ export function Settings({ workflow, onReload }: { workflow: WorkflowDetail; onR
           ))}
           <option value={NEW}>New folder…</option>
         </select>
-        <span className="help">Folders only sort your first page. They change nothing about what runs.</span>
+        <span className="help">Folders only sort your list of workflows. They change nothing about what runs.</span>
       </div>
       {adding && (
         <form

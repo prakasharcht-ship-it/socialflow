@@ -341,7 +341,13 @@ describe('Folders', () => {
     await describeWorkflow(world.deps, 'owner', id, { folderId: folder })
     await describeWorkflow(world.deps, 'owner', id, { name: 'Renamed' })
     expect(await listWorkflows(world.deps, 'owner')).toMatchObject([{ id, name: 'Renamed', folderId: folder, isOn: true }])
-    // Neither the name nor the folder is something that runs.
+    await describeWorkflow(world.deps, 'owner', id, { isFavorite: true })
+    // A new name leaves the star and the folder where they are, and the other way round.
+    await describeWorkflow(world.deps, 'owner', id, { name: (await listWorkflows(world.deps, 'owner'))[0]!.name })
+    expect(await listWorkflows(world.deps, 'owner')).toMatchObject([{ folderId: folder, isFavorite: true }])
+    await describeWorkflow(world.deps, 'owner', id, { isFavorite: false })
+    expect(await listWorkflows(world.deps, 'owner')).toMatchObject([{ folderId: folder, isFavorite: false }])
+    // None of these is something that runs.
     expect(await world.workflowNow(id)).toMatchObject({ version: 1, draft: null, revision: 1 })
     await renameFolder(world.deps, 'owner', folder, 'Office')
     expect(await listFolders(world.deps, 'owner')).toEqual([{ id: folder, name: 'Office' }])
@@ -362,6 +368,8 @@ describe('Folders', () => {
     expect((await listWorkflows(world.deps, 'owner'))[0]!.folderId).toBeNull()
 
     expect(await describeWorkflow(world.deps, 'other', id, { name: 'Taken' })).toBe(false)
+    expect(await describeWorkflow(world.deps, 'other', id, { isFavorite: true })).toBe(false)
+    expect((await listWorkflows(world.deps, 'owner'))[0]!.isFavorite).toBe(false)
     expect(await saveDraft(world.deps, 'other', id, revision, live!)).toBeNull()
     expect(await openVersion(world.deps, 'other', id, revision, 1)).toBe(false)
     expect(await listVersions(world.deps, 'other', id)).toEqual([])

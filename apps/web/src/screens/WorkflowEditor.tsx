@@ -23,7 +23,7 @@ export function WorkflowEditor({ id }: { id: string }) {
   const { data, error, reload } = workflow
   useTitle(data?.name)
   if (error && !data) {
-    return <NotLoaded error={error} what="This workflow is gone" why="It was deleted, or the address is not complete." href="/" back="All workflows" onAgain={reload} />
+    return <NotLoaded error={error} what="This workflow is gone" why="It was deleted, or the address is not complete." href="/workflows" back="All workflows" onAgain={reload} />
   }
   if (!data || !connectors) return <Loading what="Opening the workflow" />
   return <Editor workflow={data} connectors={connectors} accounts={accounts.data} onReloadAccounts={accounts.reload} reload={reload} />
@@ -369,7 +369,7 @@ function Editor({ workflow, connectors, accounts, onReloadAccounts, reload }: Ed
   return (
     <>
       <div className="wide-part stack" inert={!wide && opened !== null}>
-        <Link href="/" className="back">
+        <Link href="/workflows" className="back">
           All workflows
         </Link>
         <Head workflow={workflow} kind={kind?.kind} busy={busy} open={open} onFlip={flip} onOpen={toggle} onRenamed={reload} />

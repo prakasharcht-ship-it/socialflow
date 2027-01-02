@@ -48,9 +48,20 @@
   stroke: var(--ink);
   stroke-width: 3;
 }
+.run-tile {
+  fill: var(--ink);
+}
+.run-sign {
+  fill: var(--paper);
+}
+.run-sign.drawn {
+  fill: none;
+  stroke: var(--paper);
+}
 .run-name {
   font-size: 20px;
   font-weight: 700;
+  fill: var(--ink);
 }
 .run-words {
   font-size: 15px;
@@ -62,7 +73,13 @@
 .library {
   width: 100%;
   display: grid;
+  gap: 2rem;
+}
+.results {
+  display: grid;
   gap: 2.5rem;
+  align-content: start;
+  min-width: 0;
 }
 main > .library {
   max-width: none;
@@ -80,6 +97,12 @@ main > .library {
   color: var(--on-main);
   background: var(--main);
   border-color: var(--main);
+}
+.count {
+  color: var(--graphite);
+}
+[aria-pressed='true'] .count {
+  color: inherit;
 }
 .kind h2 {
   margin-bottom: 0.25rem;
@@ -104,10 +127,63 @@ main > .library {
 
 /* ---- One app, and two of them together */
 
-.app-head {
+/* A drawing board behind things that are shown. */
+.wall {
+  background-color: var(--wall);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 2rem 2rem;
+  background-position: -1px -1px;
+  border-radius: 8px;
+  padding: 1.25rem;
+  --grid: #dedede;
+}
+.wall-card {
   display: grid;
   gap: 1rem;
-  justify-items: start;
+  padding: 1.25rem;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+}
+.app-head {
+  display: grid;
+  gap: 1.75rem;
+}
+.app-head .wall {
+  display: grid;
+  align-content: center;
+}
+.app-intro {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1rem;
+}
+.app-intro > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+.app-intro .lead {
+  font-size: 1.25rem;
+}
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2.5rem;
+  padding: 1rem 0;
+  border-block: 1px solid var(--line);
+}
+.counts > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.counts dd {
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-weight: 700;
+}
+.pair-head {
+  display: flex;
+  gap: 0.5rem;
 }
 .two-sides {
   display: grid;
@@ -120,25 +196,36 @@ main > .library {
   min-width: 0;
 }
 .ability {
-  border-top: 1.5px solid var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0 1.125rem;
 }
 .ability > summary {
   cursor: pointer;
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.1rem 1rem;
-  padding: 0.75rem 0;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.125rem 0.875rem;
+  padding: 1rem 0;
   list-style: none;
 }
 .ability > summary::-webkit-details-marker {
   display: none;
 }
-.ability > summary .help {
-  grid-column: 1;
+.ability > summary .tile {
+  grid-row: 1 / 4;
+}
+.ability > summary > :is(b, .help, .sort) {
+  grid-column: 2;
+}
+.ability > summary .sort {
+  margin-top: 0.375rem;
+}
+.ability.plain > summary > :is(b, .help) {
+  grid-column: 1 / 3;
 }
 .ability > summary::after {
   content: '+';
-  grid-area: 1 / 2;
+  grid-area: 1 / 3;
   font-size: 1.375rem;
   line-height: 1;
   font-weight: 500;
@@ -164,20 +251,6 @@ main > .library {
   display: grid;
   gap: 0.375rem;
 }
-.pairs {
-  columns: 15rem;
-  column-gap: 2rem;
-  margin-top: 0.75rem;
-}
-.pairs li {
-  break-inside: avoid;
-}
-.pairs a {
-  display: inline-block;
-  padding: 0.45rem 0;
-  color: var(--ink);
-}
-
 .builder {
   width: 100%;
   display: grid;
@@ -207,14 +280,11 @@ main > section:is(.two-sides, .part, .wide-part) {
   margin-top: 1.25rem;
 }
 section.wide-part > h2 + .templates,
+section.wide-part > h2 + .app-boxes,
 .wide-part > h2 + .asked,
 .two-sides h2 + .templates {
   margin-top: 0.75rem;
 }
-.two-sides .template {
-  grid-template-columns: 1fr;
-}
-
 /* ---- The pages that explain */
 
 .say {
@@ -448,6 +518,25 @@ section.wide-part > h2 + .templates,
 .drop-sheet a + a {
   border-top: 1px solid var(--line);
 }
+.of-group .drop-sheet:has(.drop-apps) {
+  left: -14rem;
+  width: 40rem;
+  grid-template-columns: 12rem 1fr;
+  gap: 2rem;
+}
+.drop-apps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1rem;
+  align-content: start;
+}
+.places .drop-apps a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0;
+  border: 0;
+}
 .site main:not(.front) {
   max-width: 78rem;
   padding-bottom: 4rem;
@@ -477,7 +566,7 @@ section.wide-part > h2 + .templates,
 }
 
 .opening h1 {
-  font-size: clamp(2.75rem, 12.6vw, 7rem);
+  font-size: clamp(2.75rem, 12vw, 6.75rem);
   line-height: 0.96;
   letter-spacing: -0.045em;
 }
@@ -491,14 +580,101 @@ section.wide-part > h2 + .templates,
 .front > .opening {
   gap: 1.5rem;
 }
+.stage {
+  width: 100%;
+  display: grid;
+  gap: 0.875rem;
+}
+.stage .wall {
+  --ink: #fff;
+  --paper: #000;
+  --graphite: #c6c6c6;
+  --wall: #000;
+  --grid: #1f1f1f;
+  color: var(--ink);
+  border-radius: 8px 8px 0 0;
+}
+.stage-foot {
+  margin-top: -0.875rem;
+  padding: 0.875rem;
+  text-align: center;
+  font-weight: 600;
+  background: var(--wall);
+  border-radius: 0 0 8px 8px;
+}
 
+.neighbours h2 {
+  font-size: 1.25rem;
+}
+.neighbours ul {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.25rem 1rem;
+}
+.neighbours a {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0;
+  color: inherit;
+  font-weight: 550;
+  text-decoration: none;
+}
+.neighbours a:hover {
+  text-decoration: underline;
+}
+
+/* Three steps, each with its picture. They follow one another, so they have numbers. */
+.three {
+  counter-reset: step;
+}
+.front > .three {
+  gap: 2.5rem;
+}
+.step {
+  width: 100%;
+  display: grid;
+  gap: 1.25rem;
+}
+.step > * {
+  min-width: 0;
+}
+.step > :first-child {
+  display: grid;
+  gap: 0.875rem;
+  align-content: start;
+  justify-items: start;
+}
+.step h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.step h3::before {
+  counter-increment: step;
+  content: counter(step);
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  display: grid;
+  place-items: center;
+  font-size: 1.125rem;
+  color: var(--on-main);
+  background: var(--main);
+  border-radius: 4px;
+}
+.step .points {
+  gap: 0.625rem;
+}
 .wishes {
   width: 100%;
-  margin: 0.5rem 0 1rem;
 }
 .wishes button {
   width: 100%;
-  padding: 0.875rem 0 0.875rem 1rem;
+  padding: 0.75rem 0 0.75rem 1rem;
   border: 0;
   border-left: 2px solid var(--line);
   border-radius: 0;
@@ -511,15 +687,188 @@ section.wide-part > h2 + .templates,
   border-left: 6px solid var(--main);
   padding-left: 0.75rem;
 }
-.steps {
-  list-style: decimal;
-  padding-left: 1.5rem;
+.wall.low {
+  padding-bottom: 0;
   display: grid;
-  gap: 0.75rem;
-  max-width: 34rem;
+  align-content: end;
 }
-.steps li::marker {
-  font-weight: 700;
+/* A piece of a screen of Lintel. Its lower edge lies below the picture. */
+.window {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 1.125rem;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+.window-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--line);
+}
+.window-head b {
+  flex: 1;
+}
+.fake-box {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1.5px solid var(--graphite);
+  border-radius: 3px;
+}
+.fake-box .chip {
+  display: inline-block;
+}
+.fake-button,
+.fake-switch {
+  padding: 0.3rem 0.75rem;
+  font-weight: 600;
+  color: var(--on-main);
+  background: var(--main);
+  border-radius: 3px;
+}
+.fake-button {
+  margin-top: 0.375rem;
+}
+.fake-out {
+  width: 100%;
+  margin-top: 0.375rem;
+  padding: 0.75rem;
+  background: var(--wall);
+  border-radius: 4px;
+}
+.fake-out b {
+  display: block;
+}
+.fake-run {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 0.5rem 0;
+}
+.fake-run + .fake-run {
+  border-top: 1px solid var(--line);
+}
+
+/* A grey part as wide as the screen */
+.front > .band {
+  position: relative;
+  padding: 3.5rem 0;
+}
+.band::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -50vw;
+  background: var(--wall);
+}
+.card {
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 1.25rem;
+  background: var(--paper);
+  border-radius: 8px;
+}
+
+.two-cards,
+.job-boxes {
+  width: 100%;
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 1rem;
+}
+.start-card {
+  display: grid;
+  gap: 0.875rem;
+  align-content: start;
+  padding: 1.25rem;
+  color: inherit;
+  text-decoration: none;
+  background: var(--wall);
+  border-radius: 8px;
+}
+.start-card .sort {
+  background: var(--paper);
+}
+.start-card > b {
+  font-size: 1.375rem;
+  line-height: 1.25;
+}
+.start-card:hover > b {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.chain {
+  display: grid;
+  gap: 1rem;
+}
+.chain > span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.chain > span + span::before {
+  content: '';
+  position: absolute;
+  left: 1.25rem;
+  bottom: 100%;
+  height: 1rem;
+  border-left: 1.5px solid var(--ink);
+}
+.chain-name {
+  font-weight: 600;
+}
+.job-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.job-box h3 {
+  font-size: 1.25rem;
+}
+.job-box li a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  color: inherit;
+  text-decoration: none;
+}
+.job-box li a:hover {
+  text-decoration: underline;
+}
+.job-box li + li {
+  border-top: 1px solid var(--line);
+}
+.job-box .tile {
+  width: 2rem;
+  height: 2rem;
+}
+.job-box .tile svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.job-box .tiles {
+  flex: none;
+  min-width: 4rem;
+}
+.more {
+  margin-top: auto;
+  padding: 0.4rem 0;
+  font-weight: 600;
+}
+.front > .ending {
+  padding: 2.5rem 1.25rem;
 }
 
 /* The beams come down one after another. */
@@ -593,12 +942,15 @@ section.wide-part > h2 + .templates,
   inset: 0 -50vw;
   background: var(--ink);
 }
+.trouble .button {
+  color: var(--paper);
+  border-color: var(--paper);
+}
 .trouble .intro,
 .promises dd {
   color: #c9c9c9;
 }
-.promises,
-.partners {
+.promises {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
@@ -607,20 +959,10 @@ section.wide-part > h2 + .templates,
 .promises {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 }
-.promises dt,
-.partners a {
+.promises dt {
   display: block;
   font-size: 1.0625rem;
   font-weight: 650;
-}
-.partners a {
-  color: var(--ink);
-}
-.partners span {
-  color: var(--graphite);
-}
-.partners {
-  margin: 1rem 0;
 }
 .asked {
   width: 100%;
@@ -724,14 +1066,79 @@ section.wide-part > h2 + .templates,
     justify-content: space-between;
     align-items: end;
   }
-  .say-it {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  .site .top {
+    max-width: none;
+    padding-inline: max(2rem, (100vw - 74rem) / 2);
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+  }
+  .wall {
+    padding: 2rem;
+  }
+  .sided {
+    grid-template-columns: 13.5rem minmax(0, 1fr);
     gap: 3rem;
   }
-  .say-it-words {
-    display: grid;
-    gap: 1rem;
+  .sided .finder {
     align-content: start;
+    position: sticky;
+    top: 5.5rem;
+    align-self: start;
+  }
+  .sided .kinds {
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+  .sided .kinds button {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem;
+    border-color: transparent;
+    text-align: left;
+  }
+  .app-head {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 3rem;
+  }
+  .step {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    gap: 3rem;
+  }
+  .step > :first-child {
+    align-content: center;
+  }
+  .step > .wall {
+    min-height: 26rem;
+    display: grid;
+    align-content: center;
+    padding-inline: 4rem;
+  }
+  .step > .wall.low {
+    align-content: end;
+  }
+  .front > .band {
+    padding: 5rem 0;
+  }
+  .card {
+    padding: 2.5rem;
+  }
+  .two-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .start-card {
+    padding: 2rem;
+  }
+  .job-boxes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .questions-part {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  }
+  .front > .ending {
+    padding: 5rem 4rem;
   }
   .exhibit {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);

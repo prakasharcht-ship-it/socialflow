@@ -1,5 +1,6 @@
 import { useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 import type { ConnectorInfo, Json, RunStatus, RunStepDetail } from '#shared'
+import { DRAWN, FILLED } from './symbols.ts'
 import { go, look, reasons, useTitle, type ApiError } from './lib.ts'
 
 export function Link({ href, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
@@ -23,6 +24,33 @@ export function Logo() {
         <path d="M0 0h24v6H0zM4 6h4v12H4zM16 6h4v12h-4z" />
       </svg>
       Lintel
+    </span>
+  )
+}
+
+/** The symbol of an app. Its name always stands next to it, so it says nothing by itself. */
+export function Tile({ app, sign, className = '' }: { app: string; sign?: string | undefined; className?: string }) {
+  const path = FILLED[app] ?? DRAWN[app]
+  return (
+    <span className={`tile ${className}`} aria-hidden="true">
+      {path ? (
+        <svg viewBox="0 0 24 24" className={FILLED[app] ? 'filled' : 'drawn'}>
+          <path d={path} />
+        </svg>
+      ) : (
+        sign
+      )}
+    </span>
+  )
+}
+
+/** The symbols of a whole workflow, each app once, in the order of the work. */
+export function Tiles({ apps }: { apps: string[] }) {
+  return (
+    <span className="tiles" aria-hidden="true">
+      {[...new Set(apps)].map((app) => (
+        <Tile key={app} app={app} />
+      ))}
     </span>
   )
 }

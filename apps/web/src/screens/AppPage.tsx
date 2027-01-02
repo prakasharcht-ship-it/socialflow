@@ -1,11 +1,11 @@
 import type { ConnectorInfo } from '#shared'
 import { useAccounts } from '../ConnectionForm.tsx'
 import { useConnectors, useTitle } from '../lib.ts'
-import { Data, Gone, Link, Loading, WithLinks } from '../parts.tsx'
+import { Data, Gone, Link, Loading, Tile, WithLinks } from '../parts.tsx'
 import { templatesWith } from '../templates.ts'
-import { needsAccount } from './Apps.tsx'
+import { AppBox, KINDS, needsAccount } from './Apps.tsx'
 import { Builder } from './Builder.tsx'
-import { TemplateRow } from './Templates.tsx'
+import { TemplateBox } from './Templates.tsx'
 
 interface PageProps {
   id: string
@@ -35,18 +35,43 @@ function One({ app, connectors, signedIn }: { app: ConnectorInfo; connectors: Co
         All apps
       </Link>
       <div className="app-head wide-part">
-        <h1>{name}</h1>
-        <p className="lead">{description}</p>
-        {signedIn ? signIns.length > 0 && <Accounts app={app} /> : <SignInFirst to={`/apps/${key}`} words={needsAccount(app) ? `Sign in to connect ${name}` : 'Sign in to use it'} />}
+        <div className="app-intro">
+          <Tile app={key} sign={app.icon} className="big" />
+          <div>
+            <h1>{name}</h1>
+            <p className="help">{KINDS[app.facts!.kind]}</p>
+          </div>
+          <p className="lead">{description}</p>
+          <dl className="counts">
+            <Count of={templates.length} one="template" many="templates" />
+            <Count of={triggers.length} one="way to start" many="ways to start" />
+            <Count of={actions.length} one="thing it can do" many="things it can do" />
+          </dl>
+        </div>
+        <div className="wall">
+          <div className="wall-card">
+            <h2>{needsAccount(app) ? `Connect ${name}` : `${name} is ready to use`}</h2>
+            <p>{needsAccount(app) ? 'You do this once. After that, every workflow of yours can use it.' : 'You need no account for it. Just choose it in a workflow.'}</p>
+            {!signedIn ? (
+              <SignInFirst to={`/apps/${key}`} words={needsAccount(app) ? `Sign in to connect ${name}` : 'Sign in to use it'} />
+            ) : signIns.length > 0 ? (
+              <Accounts app={app} />
+            ) : (
+              <Link href="/build" className="button main">
+                Put two apps together
+              </Link>
+            )}
+          </div>
+        </div>
       </div>
 
       {templates.length > 0 && (
         <section className="wide-part">
-          <h2>Ready to use with {name}</h2>
+          <h2>Templates with {name}</h2>
           <ul className="templates">
             {templates.map((template) => (
               <li key={template.key}>
-                <TemplateRow template={template} connectors={connectors} />
+                <TemplateBox template={template} connectors={connectors} />
               </li>
             ))}
           </ul>
@@ -55,13 +80,11 @@ function One({ app, connectors, signedIn }: { app: ConnectorInfo; connectors: Co
 
       {/* The AI goes between any two apps, so it is a box to tick there. */}
       {key !== 'ai-text' && <section className="wide-part">
-        <h2>Together with another app</h2>
-        <ul className="pairs">
+        <h2>Connect {name} with another app</h2>
+        <ul className="app-boxes small">
           {partnersOf(app, connectors).map((partner) => (
             <li key={partner.key}>
-              <Link href={`/apps/${key}/${partner.key}`}>
-                {name} and {partner.name}
-              </Link>
+              <AppBox app={partner} title={`${name} and ${partner.name}`} detail={KINDS[partner.facts!.kind]} href={`/apps/${key}/${partner.key}`} />
             </li>
           ))}
         </ul>
@@ -104,7 +127,7 @@ function One({ app, connectors, signedIn }: { app: ConnectorInfo; connectors: Co
           <h2>{signIns.length > 0 ? 'How you connect it' : 'Nothing to connect'}</h2>
           {signIns.length === 0 && <p>You need no account for it. Choose it in a workflow, and it is there.</p>}
           {signIns.map((signIn) => (
-            <details key={signIn.key} className="ability" open={signIns.length === 1}>
+            <details key={signIn.key} className="ability plain" open={signIns.length === 1}>
               <summary>
                 <b>{signIn.name}</b>
                 <span className="help">{signIn.description}</span>
@@ -138,12 +161,21 @@ function One({ app, connectors, signedIn }: { app: ConnectorInfo; connectors: Co
   )
 }
 
+const Count = ({ of, one, many }: { of: number; one: string; many: string }) => (
+  <div>
+    <dt>{of === 1 ? one : many}</dt>
+    <dd>{of}</dd>
+  </div>
+)
+
 const Starts = ({ app }: { app: ConnectorInfo }) =>
   app.triggers.map((part) => (
     <details key={part.key} className="ability">
       <summary>
+        <Tile app={app.key} sign={app.icon} />
         <b>{part.name}</b>
         <span className="help">{part.description}</span>
+        <span className="sort">Starts a workflow</span>
       </summary>
       <h3>What the next steps can use, for example</h3>
       <Data value={part.sample} />
@@ -154,8 +186,10 @@ const Does = ({ app }: { app: ConnectorInfo }) =>
   app.actions.map((part) => (
     <details key={part.key} className="ability">
       <summary>
+        <Tile app={app.key} sign={app.icon} />
         <b>{part.name}</b>
         <span className="help">{part.description}</span>
+        <span className="sort">Does something</span>
       </summary>
       <h3>What you fill in</h3>
       <ul className="boxes">
@@ -210,6 +244,10 @@ function Two({ a, b, connectors, signedIn }: { a: ConnectorInfo; b: ConnectorInf
       <Link href={`/apps/${a.key}`} className="back">
         All about {a.name}
       </Link>
+      <div className="pair-head">
+        <Tile app={a.key} sign={a.icon} className="big" />
+        <Tile app={b.key} sign={b.icon} className="big" />
+      </div>
       <h1>
         {a.name} and {b.name}
       </h1>
@@ -223,11 +261,11 @@ function Two({ a, b, connectors, signedIn }: { a: ConnectorInfo; b: ConnectorInf
       <Builder apps={[a, b]} connectors={connectors} signedIn={signedIn} />
       {templates.length > 0 && (
         <section className="wide-part">
-          <h2>Ready to use with both</h2>
+          <h2>Templates with both</h2>
           <ul className="templates">
             {templates.map((template) => (
               <li key={template.key}>
-                <TemplateRow template={template} connectors={connectors} />
+                <TemplateBox template={template} connectors={connectors} />
               </li>
             ))}
           </ul>

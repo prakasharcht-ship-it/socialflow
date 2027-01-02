@@ -187,13 +187,14 @@ api.get('/workflows/:id', async (c) => {
   return workflow ? c.json(workflow) : c.json(NOT_FOUND, 404)
 })
 
-/** The name and the folder. Both work right away. */
+/** The name, the folder and the star. They work right away. */
 api.patch('/workflows/:id', async (c) => {
   const body = (await readJson(c.req.raw)) ?? {}
   const name = body['name'] === undefined ? undefined : readName(body['name'])
   if (name === '') return refuse(c, ['Give the workflow a name.'])
   const folderId = body['folderId'] === undefined ? undefined : typeof body['folderId'] === 'string' ? body['folderId'] : null
-  const done = await describeWorkflow(c.var.deps, c.var.userId, c.req.param('id'), { ...(name === undefined ? {} : { name }), ...(folderId === undefined ? {} : { folderId }) })
+  const isFavorite = typeof body['isFavorite'] === 'boolean' ? body['isFavorite'] : undefined
+  const done = await describeWorkflow(c.var.deps, c.var.userId, c.req.param('id'), { ...(name === undefined ? {} : { name }), ...(folderId === undefined ? {} : { folderId }), ...(isFavorite === undefined ? {} : { isFavorite }) })
   return done ? c.json({ ok: true }) : c.json(NOT_FOUND, 404)
 })
 

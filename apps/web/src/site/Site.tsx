@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { useConnectors, useTitle } from '../lib.ts'
-import { Gone, Link, Loading, Logo } from '../parts.tsx'
+import { Gone, Link, Loading, Logo, Tile } from '../parts.tsx'
 import { AppPage } from '../screens/AppPage.tsx'
 import { AppList, KINDS } from '../screens/Apps.tsx'
 import { TemplatePage, Templates } from '../screens/Templates.tsx'
@@ -100,6 +100,7 @@ function DropDown({ name, className, isHere = false, children }: { name: string;
 
 function Frame({ signedIn, current, children }: { signedIn: boolean; current: string; children: ReactNode }) {
   const connectors = useConnectors()
+  const apps = connectors?.filter((app) => app.facts !== null).toSorted((a, b) => a.name.localeCompare(b.name)) ?? []
   const here = (href: string) => (href === `/${current}` ? 'page' : undefined)
   return (
     <div className="site">
@@ -111,12 +112,24 @@ function Frame({ signedIn, current, children }: { signedIn: boolean; current: st
           <div className="in-line">
             {MENU.map(({ name, sections, links }) => (
               <DropDown key={name} name={name} className="of-group" isHere={sections.includes(current)}>
-                {links.map(([href, title, detail]) => (
-                  <Link key={href} href={href}>
-                    {title}
-                    {detail && <span className="help">{detail}</span>}
-                  </Link>
-                ))}
+                <div>
+                  {links.map(([href, title, detail]) => (
+                    <Link key={href} href={href}>
+                      {title}
+                      {detail && <span className="help">{detail}</span>}
+                    </Link>
+                  ))}
+                </div>
+                {name === 'Apps' && (
+                  <div className="drop-apps">
+                    {apps.map(({ key, name: appName, icon }) => (
+                      <Link key={key} href={`/apps/${key}`}>
+                        <Tile app={key} sign={icon} />
+                        {appName}
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </DropDown>
             ))}
             <Link href="/cost" aria-current={here('/cost')}>
@@ -164,14 +177,11 @@ function Frame({ signedIn, current, children }: { signedIn: boolean; current: st
         </nav>
         <nav aria-label="Apps" className="foot-apps">
           <h2>Apps</h2>
-          {connectors
-            ?.filter((app) => app.facts !== null)
-            .toSorted((a, b) => a.name.localeCompare(b.name))
-            .map((app) => (
-              <Link key={app.key} href={`/apps/${app.key}`}>
-                {app.name}
-              </Link>
-            ))}
+          {apps.map((app) => (
+            <Link key={app.key} href={`/apps/${app.key}`}>
+              {app.name}
+            </Link>
+          ))}
         </nav>
       </footer>
     </div>

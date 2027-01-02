@@ -2,7 +2,7 @@ import { useId } from 'react'
 import type { ConnectorInfo, WorkflowDefinition } from '#shared'
 import { useAccounts } from '../ConnectionForm.tsx'
 import { look, usePath } from '../lib.ts'
-import { Problems } from '../parts.tsx'
+import { Problems, Tile } from '../parts.tsx'
 import { definitionOf, type Part } from '../twoApps.ts'
 import { SignInFirst } from './AppPage.tsx'
 import { useBegin } from './Templates.tsx'
@@ -61,6 +61,7 @@ export function Builder({ apps, connectors, signedIn, usual }: BuilderProps) {
           {parts.map((part) => (
             <li key={part.key} className="beam">
               <div className="beam-head">
+                <Tile app={part.app.key} sign={part.app.icon} />
                 <span className="beam-title">{part.name}</span>
                 <span className="beam-key">{part.app.name}</span>
               </div>

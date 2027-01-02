@@ -273,15 +273,16 @@ export async function openVersion({ db, now }: EngineDeps, ownerId: string, id: 
   return opened !== null
 }
 
-/** The name and the folder change nothing about what runs, so they need no publishing. */
-export async function describeWorkflow({ db }: EngineDeps, ownerId: string, id: string, { name, folderId }: { name?: string; folderId?: string | null }): Promise<boolean> {
+/** The name, the folder and the star change nothing about what runs, so they need no publishing. */
+export async function describeWorkflow({ db }: EngineDeps, ownerId: string, id: string, { name, folderId, isFavorite }: { name?: string; folderId?: string | null; isFavorite?: boolean }): Promise<boolean> {
   const changed = await db
     .prepare(
       `UPDATE workflows SET name = COALESCE(?1, name),
-         folder_id = CASE WHEN ?2 = 1 THEN (SELECT id FROM folders WHERE id = ?3 AND owner_id = ?4) ELSE folder_id END
+         folder_id = CASE WHEN ?2 = 1 THEN (SELECT id FROM folders WHERE id = ?3 AND owner_id = ?4) ELSE folder_id END,
+         is_favorite = COALESCE(?6, is_favorite)
        WHERE id = ?5 AND owner_id = ?4 RETURNING id`,
     )
-    .bind(name ?? null, folderId === undefined ? 0 : 1, folderId ?? null, ownerId, id)
+    .bind(name ?? null, folderId === undefined ? 0 : 1, folderId ?? null, ownerId, id, isFavorite === undefined ? null : Number(isFavorite))
     .first()
   return changed !== null
 }
@@ -301,7 +302,7 @@ type Outline = Pick<WorkflowSummary, 'trigger' | 'steps'>
 export async function listWorkflows({ db }: EngineDeps, ownerId: string): Promise<WorkflowSummary[]> {
   const { results } = await db
     .prepare(
-      `SELECT w.id, w.name, w.folder_id, w.is_on, w.live_version, w.draft IS NOT NULL AS has_draft, ${outline('COALESCE(v.definition, w.draft)')},
+      `SELECT w.id, w.name, w.folder_id, w.is_favorite, w.is_on, w.live_version, w.draft IS NOT NULL AS has_draft, ${outline('COALESCE(v.definition, w.draft)')},
          t.next_at, r.id AS run_id, r.status AS run_status, r.created_at AS run_at
        FROM workflows w
        JOIN trigger_state t ON t.workflow_id = w.id
@@ -314,6 +315,7 @@ export async function listWorkflows({ db }: EngineDeps, ownerId: string): Promis
       id: string
       name: string
       folder_id: string | null
+      is_favorite: number
       is_on: number
       live_version: number
       has_draft: number
@@ -327,6 +329,7 @@ export async function listWorkflows({ db }: EngineDeps, ownerId: string): Promis
     id: row.id,
     name: row.name,
     folderId: row.folder_id,
+    isFavorite: row.is_favorite === 1,
     isOn: row.is_on === 1,
     published: row.live_version > 0,
     hasDraft: row.has_draft === 1,

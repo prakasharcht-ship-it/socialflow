@@ -5,6 +5,7 @@ import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { SessionInfo } from '#shared'
 import { api, go, useLoad, usePath } from './lib.ts'
+import { More, SideMenu, Tabs } from './Menu.tsx'
 import { Gone, Link, Loading, Logo, Problem } from './parts.tsx'
 import { forgetThisDevice } from './alerts.ts'
 import { Allow } from './screens/Allow.tsx'
@@ -12,6 +13,7 @@ import { AppPage } from './screens/AppPage.tsx'
 import { Apps } from './screens/Apps.tsx'
 import { BackFromApp, Connection, Connections, NewConnection } from './screens/Connections.tsx'
 import { History } from './screens/History.tsx'
+import { Home } from './screens/Home.tsx'
 import { Join } from './screens/Join.tsx'
 import { People } from './screens/People.tsx'
 import { Run } from './screens/Run.tsx'
@@ -20,7 +22,7 @@ import { FromInstagram } from './screens/FromInstagram.tsx'
 import { WorkflowEditor } from './screens/WorkflowEditor.tsx'
 import { NewWorkflow } from './screens/NewWorkflow.tsx'
 import { TemplatePage, Templates } from './screens/Templates.tsx'
-import { Settings } from './screens/Settings.tsx'
+import { AiApps, Settings } from './screens/Settings.tsx'
 import { Usage } from './screens/Usage.tsx'
 import { Workflows } from './screens/Workflows.tsx'
 import { placeAt } from './recipes.ts'
@@ -75,7 +77,6 @@ function App() {
   if (section === 'sign-in') return <GoOn />
   if (isAsked) return <Allow />
 
-  const tab = section === 'apps' || section.startsWith('connect') ? 'connections' : section === 'people' ? 'settings' : ['history', 'usage', 'settings'].includes(section) ? section : 'workflows'
   const signOut = async () => {
     await forgetThisDevice().catch(() => {})
     await api('POST', '/sign-out').catch(() => {})
@@ -83,26 +84,14 @@ function App() {
   }
 
   return (
-    <>
+    <div className="inside">
+      <SideMenu section={setup ? 'instagram' : section} isOwner={person.isOwner} />
       <header className="top">
-        <Link href="/" className="home" aria-label="Lintel, all workflows">
+        <Link href="/" className="home" aria-label="Lintel, Home">
           <Logo />
         </Link>
-        <nav className="tabs" aria-label="Main">
-          <Link href="/" aria-current={tab === 'workflows' ? 'page' : undefined}>
-            Workflows
-          </Link>
-          <Link href="/connections" aria-current={tab === 'connections' ? 'page' : undefined}>
-            Connections
-          </Link>
-          <Link href="/history" aria-current={tab === 'history' ? 'page' : undefined}>
-            History
-          </Link>
-          <Link href="/usage" aria-current={tab === 'usage' ? 'page' : undefined}>
-            Usage
-          </Link>
-        </nav>
-        <Link href="/settings" className="to-settings" aria-current={tab === 'settings' ? 'page' : undefined}>
+        <Tabs section={setup ? 'instagram' : section} />
+        <Link href="/settings" className="to-settings" aria-current={section === 'settings' ? 'page' : undefined}>
           Settings
         </Link>
       </header>
@@ -137,13 +126,19 @@ function App() {
           <Settings person={person} onSignOut={() => void signOut()} onSignedOut={session.reload} />
         ) : section === 'people' && person.isOwner ? (
           <People />
-        ) : section === '' || section === 'workflows' ? (
-          <Workflows />
+        ) : section === 'ai' ? (
+          <AiApps />
+        ) : section === 'more' ? (
+          <More isOwner={person.isOwner} />
+        ) : section === 'workflows' ? (
+          <Workflows search={path.split('?')[1] ?? ''} />
+        ) : section === '' ? (
+          <Home />
         ) : (
-          <Gone what="There is no such page" why="The address is not complete, or it is from an older version of Lintel." href="/" back="All workflows" />
+          <Gone what="There is no such page" why="The address is not complete, or it is from an older version of Lintel." href="/" back="To Home" />
         )}
       </main>
-    </>
+    </div>
   )
 }
 

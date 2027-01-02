@@ -50,6 +50,20 @@ export function Settings({ person, onSignOut, onSignedOut }: { person: NonNullab
   )
 }
 
+/** The same as in the settings, on a page of its own. */
+export function AiApps() {
+  useTitle('Claude and other AI')
+  return (
+    <>
+      <h1>Claude and other AI</h1>
+      <p className="lead">Tell Claude, ChatGPT or a code agent what you want, and it builds, tests and runs your workflows here for you. They never see your keys.</p>
+      <div className="stack">
+        <Helpers />
+      </div>
+    </>
+  )
+}
+
 /** The apps that you let in, and how to bring in one more. */
 function Helpers() {
   const { data, error, reload } = useLoad<{ helpers: HelperInfo[]; address: string }>('/helpers')

@@ -348,6 +348,8 @@ export interface WorkflowSummary {
   id: string
   name: string
   folderId: string | null
+  /** It has a star. */
+  isFavorite: boolean
   isOn: boolean
   /** False until it was published for the first time. */
   published: boolean

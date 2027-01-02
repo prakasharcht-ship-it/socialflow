@@ -76,7 +76,7 @@ export function History({ search }: { search: string }) {
           <h2>{search ? 'No runs match' : 'Nothing has run yet'}</h2>
           <p>{search ? 'Choose “All” above and empty the search box to see everything.' : 'Open a workflow and press Run now. Every run shows up here, with the data of each step.'}</p>
           {!search && (
-            <button className="main" onClick={() => go('/')}>
+            <button className="main" onClick={() => go('/workflows')}>
               Go to workflows
             </button>
           )}

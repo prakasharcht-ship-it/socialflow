@@ -9,7 +9,7 @@ export function NewWorkflow() {
   useTitle('New workflow')
   return (
     <>
-      <Link href="/" className="back">
+      <Link href="/workflows" className="back">
         All workflows
       </Link>
       <h1>New workflow</h1>

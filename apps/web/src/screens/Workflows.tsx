@@ -1,14 +1,21 @@
 import { useState, type ReactNode } from 'react'
 import { startsByItself, type Attention, type ConnectorInfo, type Folder, type TriggerKind, type WorkflowSummary } from '#shared'
-import { api, go, reasons, upcoming, useConnectors, useLoad, useTitle, when } from '../lib.ts'
-import { appsOf, Link, Loading, Problem, Problems, SmallBeam, statusLabel, tone } from '../parts.tsx'
+import { api, go, look, reasons, upcoming, useConnectors, useLoad, useTitle, when } from '../lib.ts'
+import { appsOf, Link, Loading, Problem, Problems, SearchBox, SmallBeam, statusLabel, tone } from '../parts.tsx'
+import { foldersChanged, MenuSign } from '../Menu.tsx'
 import { Beginnings } from './NewWorkflow.tsx'
 
-export function Workflows() {
+type Show = 'on' | 'off' | 'favorites'
+const SHOW: Record<Show, { name: string; fits: (workflow: WorkflowSummary) => boolean; none: string }> = {
+  favorites: { name: 'Favorites', fits: ({ isFavorite }) => isFavorite, none: 'Tap the star next to a workflow, and you find it here.' },
+  on: { name: 'On', fits: ({ isOn }) => isOn, none: 'No workflow is switched on.' },
+  off: { name: 'Off', fits: ({ isOn }) => !isOn, none: 'All of your workflows are switched on.' },
+}
+
+export function Workflows({ search }: { search: string }) {
   useTitle('Workflows')
   const { data, error, reload } = useLoad<WorkflowSummary[]>('/workflows')
   const folders = useLoad<Folder[]>('/folders')
-  const attention = useLoad<Attention[]>('/attention', () => 60_000).data ?? []
   const connectors = useConnectors()
   const [adding, setAdding] = useState(false)
 
@@ -28,49 +35,56 @@ export function Workflows() {
     )
   }
 
-  const known = folders.data ?? []
-  const loose = data.filter((workflow) => !known.some((folder) => folder.id === workflow.folderId))
-  const reloadAll = () => (folders.reload(), reload())
+  const asked = new URLSearchParams(search)
+  const show = (asked.get('show') ?? '') in SHOW ? (asked.get('show') as Show) : null
+  const words = (asked.get('q') ?? '').trim().toLowerCase()
+  const list = data.filter((workflow) => (show === null || SHOW[show].fits(workflow)) && [workflow.name, ...appsOf(workflow, connectors)].join(' ').toLowerCase().includes(words))
+  const isPart = show !== null || words !== ''
+  const all = folders.data ?? []
+  const folder = all.find(({ id }) => id === asked.get('folder'))
+  // An empty folder is only worth a place if you look at everything.
+  const known = (folder ? [folder] : all).filter(({ id }) => !isPart || list.some(({ folderId }) => folderId === id))
+  const loose = folder ? [] : list.filter((workflow) => !all.some((one) => one.id === workflow.folderId))
+  const reloadAll = () => (folders.reload(), reload(), foldersChanged())
   const rows = (list: WorkflowSummary[]) => (
     <ul className="rows">
       {list.map((workflow) => (
-        <li key={workflow.id}>
-          <Row workflow={workflow} connectors={connectors} />
-        </li>
+        <WorkflowRow key={workflow.id} workflow={workflow} connectors={connectors} onChanged={reload} />
       ))}
     </ul>
   )
 
   return (
     <>
-      {attention.length > 0 && (
-        <section className="attention" aria-label="Needs you">
-          <h2>Needs you</h2>
-          <ul>
-            {attention.map((item) => (
-              <li key={item.key}>
-                <Link href={item.href}>{item.title}</Link>
-                <span className="message">{item.detail}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       <div className="heading wide-part">
         <h1>Workflows</h1>
         <div className="buttons">
           <button onClick={() => setAdding(!adding)} aria-expanded={adding}>
             New folder
           </button>
-          <button className="main" onClick={() => go('/new')}>
+          <button className="main in-side" onClick={() => go('/new')}>
             New workflow
           </button>
         </div>
       </div>
       {adding && <FolderForm button="Make the folder" onCancel={() => setAdding(false)} onSave={async (name) => (await api('POST', '/folders', { name }), setAdding(false), reloadAll())} />}
-      {(loose.length > 0 || known.length === 0) && <section className="wide-part">{rows(loose)}</section>}
+      <div className="finder wide-part">
+        <div className="kinds" role="group" aria-label="Which workflows">
+          <button aria-pressed={show === null && !folder} onClick={() => look('')}>
+            All <span className="count">{data.length}</span>
+          </button>
+          {(Object.keys(SHOW) as Show[]).map((key) => (
+            <button key={key} aria-pressed={show === key} onClick={() => look(`?show=${key}`)}>
+              {SHOW[key].name} <span className="count">{data.filter(SHOW[key].fits).length}</span>
+            </button>
+          ))}
+        </div>
+        {data.length > 5 && <SearchBox label="Find a workflow" value={asked.get('q') ?? ''} />}
+      </div>
+      {isPart && list.length === 0 && <p>{words !== '' ? 'No workflow fits. Look for its name, or for the name of an app in it.' : SHOW[show!].none}</p>}
+      {(loose.length > 0 || (known.length === 0 && !isPart)) && <section className="wide-part">{rows(loose)}</section>}
       {known.map((folder) => {
-        const inside = data.filter((workflow) => workflow.folderId === folder.id)
+        const inside = list.filter((workflow) => workflow.folderId === folder.id)
         return (
           <FolderSection key={folder.id} folder={folder} empty={inside.length === 0} onChanged={reloadAll}>
             {rows(inside)}
@@ -78,6 +92,45 @@ export function Workflows() {
         )
       })}
     </>
+  )
+}
+
+/** What waits for you, above everything else. */
+export function NeedsYou({ list }: { list: Attention[] }) {
+  if (list.length === 0) return null
+  return (
+    <section className="attention" aria-label="Needs you">
+      <h2>Needs you</h2>
+      <ul>
+        {list.map((item) => (
+          <li key={item.key}>
+            <Link href={item.href}>{item.title}</Link>
+            <span className="message">{item.detail}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** A line of a list, with a star to tap. */
+export function WorkflowRow({ workflow, connectors, onChanged }: { workflow: WorkflowSummary; connectors: ConnectorInfo[]; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const { id, name, isFavorite } = workflow
+  const flip = async () => {
+    setBusy(true)
+    // If it did not work, the star stays as it was.
+    await api('PATCH', `/workflows/${id}`, { isFavorite: !isFavorite }).catch(() => {})
+    setBusy(false)
+    onChanged()
+  }
+  return (
+    <li className="with-star">
+      <button className="star" aria-pressed={isFavorite} aria-label={`${name}, favorite`} disabled={busy} onClick={() => void flip()}>
+        <MenuSign sign="star" isFull={isFavorite} />
+      </button>
+      <Row workflow={workflow} connectors={connectors} />
+    </li>
   )
 }
 

@@ -3,7 +3,7 @@ import type { ConnectionInfo, ConnectorInfo, StepDefinition, WorkflowDefinition 
 import { branchesOf } from '#shared'
 import { useAccounts } from '../ConnectionForm.tsx'
 import { api, go, look, reasons, useConnectors, usePath, useTitle } from '../lib.ts'
-import { appsOf, Gone, Link, Loading, Problems, SearchBox, SmallBeam } from '../parts.tsx'
+import { appsOf, Gone, Link, Loading, Problems, SearchBox, Tile, Tiles } from '../parts.tsx'
 import { GROUPS, templateAt, TEMPLATES, type Group, type Template } from '../templates.ts'
 
 /** All of them, sorted by what you want to get done. */
@@ -12,7 +12,7 @@ export function Templates() {
   return (
     <>
       <h1>Templates</h1>
-      <p className="lead">Whole workflows that are ready to use. Open one to see every step of it and what you need for it.</p>
+      <p className="lead">Ready-made workflows. Choose one, connect your apps, and switch it on.</p>
       <Library />
     </>
   )
@@ -33,20 +33,21 @@ export function Library() {
     .map((group) => ({ group, templates: TEMPLATES.filter((template) => template.group === group && fits(template)) }))
     .filter(({ templates }) => templates.length > 0)
   return (
-    <div className="library">
+    <div className="library sided">
       <div className="finder">
         <SearchBox label="Find a template" value={asked.get('q') ?? ''} />
         <div className="kinds" role="group" aria-label="What it is for">
           <button aria-pressed={chosen === null} onClick={show(null)}>
-            All
+            All templates <span className="count">{TEMPLATES.length}</span>
           </button>
           {(Object.keys(GROUPS) as Group[]).map((group) => (
             <button key={group} aria-pressed={chosen === group} onClick={show(group)}>
-              {GROUPS[group].name}
+              {GROUPS[group].name} <span className="count">{TEMPLATES.filter((template) => template.group === group).length}</span>
             </button>
           ))}
         </div>
       </div>
+      <div className="results">
       {groups.length === 0 && (
         <div className="nothing-found">
           <h2>No template fits</h2>
@@ -65,22 +66,26 @@ export function Library() {
           <ul className="templates">
             {templates.map((template) => (
               <li key={template.key}>
-                <TemplateRow template={template} connectors={connectors} />
+                <TemplateBox template={template} connectors={connectors} />
               </li>
             ))}
           </ul>
         </section>
       ))}
+      </div>
     </div>
   )
 }
 
-export function TemplateRow({ template: { key, title, detail, definition }, connectors }: { template: Template; connectors: ConnectorInfo[] | undefined }) {
+/** A box with the apps, what it does, and which apps they are in words. */
+export function TemplateBox({ template: { key, title, detail, definition }, connectors }: { template: Template; connectors: ConnectorInfo[] | undefined }) {
+  const apps = [definition.trigger.connector, ...definition.steps.map((step) => step.connector)]
   return (
     <Link href={`/templates/${key}`} className="template">
+      <Tiles apps={apps} />
       <b>{title}</b>
       <span className="help">{detail}</span>
-      {connectors && <SmallBeam apps={appsOf({ trigger: definition.trigger, steps: definition.steps.map((step) => step.connector) }, connectors)} state="off" />}
+      <span className="template-apps">{connectors && [...new Set(apps)].map((app) => connectors.find((one) => one.key === app)?.name).join(', ')}</span>
     </Link>
   )
 }
@@ -179,7 +184,7 @@ function Steps({ definition: { trigger, steps }, connectors }: { definition: Wor
   return (
     <div className="structure grounded">
       <ol>
-        <Part app={start?.name} what={partOf(start, trigger.trigger)?.name} detail={partOf(start, trigger.trigger)?.description} />
+        <Part symbol={trigger.connector} app={start?.name} what={partOf(start, trigger.trigger)?.name} detail={partOf(start, trigger.trigger)?.description} />
         {steps.filter((step) => !step.inside).map(draw)}
       </ol>
       <div className="ground" aria-hidden="true" />
@@ -191,7 +196,7 @@ function Steps({ definition: { trigger, steps }, connectors }: { definition: Wor
     const action = app?.actions.find((one) => one.key === step.action)
     const task = step.connector === 'ai-text' ? String(step.input['task'] ?? '') : ''
     return (
-      <Part key={step.key} app={app?.name} what={action?.name} detail={action?.description}>
+      <Part key={step.key} symbol={step.connector} app={app?.name} what={action?.name} detail={action?.description}>
         {task !== '' && (
           <details className="told">
             <summary>What the AI is told</summary>
@@ -212,10 +217,11 @@ function Steps({ definition: { trigger, steps }, connectors }: { definition: Wor
   }
 }
 
-function Part({ app = '', what = '', detail = '', children }: { app?: string | undefined; what?: string | undefined; detail?: string | undefined; children?: React.ReactNode }) {
+function Part({ symbol, app = '', what = '', detail = '', children }: { symbol: string; app?: string | undefined; what?: string | undefined; detail?: string | undefined; children?: React.ReactNode }) {
   return (
     <li className="beam">
       <div className="beam-head">
+        <Tile app={symbol} />
         <span className="beam-title">{what}</span>
         <span className="beam-key">{app}</span>
       </div>

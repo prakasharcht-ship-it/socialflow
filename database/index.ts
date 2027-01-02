@@ -8,6 +8,7 @@ import described from './migrations/0007_described.sql'
 import sessionsAndLog from './migrations/0008_sessions_and_log.sql'
 import helpers from './migrations/0009_helpers.sql'
 import people from './migrations/0010_people.sql'
+import favorites from './migrations/0011_favorites.sql'
 
 /** Add new files at the end. Never change one that has been deployed. */
 const migrations: { id: number; sql: string }[] = [
@@ -21,6 +22,7 @@ const migrations: { id: number; sql: string }[] = [
   { id: 8, sql: sessionsAndLog },
   { id: 9, sql: helpers },
   { id: 10, sql: people },
+  { id: 11, sql: favorites },
 ]
 
 let ready: Promise<void> | undefined

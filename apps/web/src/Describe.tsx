@@ -12,7 +12,7 @@ const EXAMPLES = [
 ]
 
 /** Say it in your own words, and get a draft to look through. The empty frame is what Lintel fills with steps. */
-export function Describe({ onBusy }: { onBusy: (busy: boolean) => void }) {
+export function Describe({ onBusy, isShort = false }: { onBusy: (busy: boolean) => void; isShort?: boolean }) {
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
   const [wish, setWish] = useState('')
@@ -49,7 +49,7 @@ export function Describe({ onBusy }: { onBusy: (busy: boolean) => void }) {
         <textarea
           id={id}
           ref={box}
-          rows={4}
+          rows={isShort ? 3 : 4}
           maxLength={LONGEST}
           readOnly={busy}
           aria-describedby={`${id}-help`}
@@ -68,7 +68,7 @@ export function Describe({ onBusy }: { onBusy: (busy: boolean) => void }) {
             Use your own words. Say what starts it, and what should happen then. You get a draft to look through, and nothing runs before you publish it. Do not write passwords or keys here.
           </p>
           <button className="main">Make a draft</button>
-          <div className="examples">
+          {!isShort && <div className="examples">
             <h3>For example</h3>
             <ul>
               {EXAMPLES.map((example) => (
@@ -85,7 +85,7 @@ export function Describe({ onBusy }: { onBusy: (busy: boolean) => void }) {
                 </li>
               ))}
             </ul>
-          </div>
+          </div>}
         </>
       )}
     </form>

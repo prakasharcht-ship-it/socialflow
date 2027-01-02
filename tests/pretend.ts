@@ -225,6 +225,8 @@ export class PretendThreads {
     if (edge === 'threads') {
       const children = fields['children']?.split(',') ?? []
       if (fields['media_type'] === 'CAROUSEL' && (children.length < 2 || children.length > 20 || children.some((child) => this.containers.get(child)?.fields['is_carousel_item'] !== 'true'))) return this.no(100, 'Param children is invalid')
+      const loading = children.find((child) => this.containers.get(child)!.status !== 'FINISHED')
+      if (loading) return this.no(100, `The children with IDs ${loading} are invalid, non-existent or expired.`)
       if (fields['media_type'] === 'TEXT' && !fields['text']) return this.no(100, 'Param text is required')
       if ((fields['text'] ?? '').length > 500) return this.no(100, 'Param text must be at most 500 characters long.')
       const made = `c${this.containers.size + 1}`

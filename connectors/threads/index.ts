@@ -151,6 +151,8 @@ async function prepare(request: Request, me: string, words: string, all: Picture
   const children: string[] = []
   // One after the other, so that their order is certain and Meta is not flooded.
   for (const one of all) children.push(await make({ ...picture(one), is_carousel_item: 'true' }))
+  // Threads says that a picture does not exist while it is still loading it.
+  for (const child of children) await ready(request, child, 'picture')
   return ready(request, await make({ media_type: 'CAROUSEL', children: children.join(','), ...saying }), 'picture')
 }
 

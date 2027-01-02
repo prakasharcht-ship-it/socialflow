@@ -1,4 +1,5 @@
 import type { Settings } from '#shared'
+import { deviceName } from './device.ts'
 import { api } from './lib.ts'
 
 /** Whether alerts come to this phone or computer, or what is in the way. */
@@ -33,7 +34,7 @@ export async function switchAlertsOn(pushKey: string): Promise<void> {
     throw new Error('The browser could not switch alerts on. Check your internet connection and try again. Private windows do not allow them.')
   }
   const { endpoint, keys } = found.toJSON()
-  await api('POST', '/devices', { endpoint, p256dh: keys?.['p256dh'], auth: keys?.['auth'], name: deviceName(navigator.userAgent) })
+  await api('POST', '/devices', { endpoint, p256dh: keys?.['p256dh'], auth: keys?.['auth'], name: thisDevice() })
 }
 
 export async function switchAlertsOff(id: string): Promise<void> {
@@ -68,20 +69,7 @@ function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (letter) => letter.charCodeAt(0))
 }
 
-export function deviceName(agent: string): string {
-  const device = /iPhone/.test(agent)
-    ? 'iPhone'
-    : /iPad/.test(agent)
-      ? 'iPad'
-      : /Android/.test(agent)
-        ? /Mobile/.test(agent)
-          ? 'Android phone'
-          : 'Android tablet'
-        : /Windows/.test(agent)
-          ? 'Windows computer'
-          : /Mac OS/.test(agent)
-            ? 'Mac'
-            : 'Computer'
-  const browser = /Edg/.test(agent) ? 'Edge' : /SamsungBrowser/.test(agent) ? 'Samsung Internet' : /Firefox|FxiOS/.test(agent) ? 'Firefox' : /OPR/.test(agent) ? 'Opera' : /Chrome|CriOS/.test(agent) ? 'Chrome' : /Safari/.test(agent) ? 'Safari' : ''
-  return browser ? `${device}, ${browser}` : device
+/** A phone that shows the “desktop site” calls itself a computer. Its small touch screen gives it away. */
+export function thisDevice(): string {
+  return deviceName(navigator.userAgent, navigator.maxTouchPoints > 1, Math.min(screen.width, screen.height) < 600)
 }

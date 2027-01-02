@@ -7,7 +7,7 @@ const TOO_QUIET = 10 * MINUTE
 /** An account that only the person can renew is no surprise then. */
 export const REMIND_BEFORE = 7 * 24 * 60 * MINUTE
 /** Only the owner can look into Cloudflare. */
-const TRY_THIS = 'Often something free of Cloudflare is used up for today, and it goes on by itself tomorrow. If not, open lintel in Cloudflare and look at its logs.'
+const TRY_THIS = 'Often something free of Cloudflare is used up for today, and it goes on by itself tomorrow. If not, open Workers & Pages in Cloudflare, then the project that Lintel runs in, and look at its logs.'
 
 /** Whether the clock that starts everything still rings. Only the screens can tell, because without it there are no alerts. */
 export async function watchClock(deps: EngineDeps, ownerId: string): Promise<Attention[]> {

@@ -295,7 +295,17 @@ function ThisDevice({ state, busy, onSwitch }: { state: AlertState; busy: boolea
   }
   if (state === 'not possible') return <p>This browser can not show alerts. Try Chrome, Edge, Firefox or Safari in its newest version, and not a private window.</p>
   if (state === 'refused') {
-    return <p>You once said no when the browser asked. To change that, tap the sign to the left of the web address, open its settings for notifications, and allow them. Then load this page again.</p>
+    return (
+      <>
+        <p>This browser blocks notifications from Lintel. You can change that:</p>
+        <ol className="how">
+          <li>Tap the small sign to the left of the web address. In Chrome it shows two sliders.</li>
+          <li>Open Permissions or Notifications, and allow notifications.</li>
+          <li>Load this page again. Then there is a switch here.</li>
+        </ol>
+        <span className="help">If you find nothing about notifications there, open the settings of the browser, then Notifications, and allow them. On a phone, they can also be off for the whole browser in the settings of the phone.</span>
+      </>
+    )
   }
   return (
     <>

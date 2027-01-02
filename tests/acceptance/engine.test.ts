@@ -36,6 +36,22 @@ describe('Webhook data, then Filter, then HTTP Request', () => {
   })
 })
 
+describe('A workflow that is deleted in the moment its run starts', () => {
+  it('ends quietly, and nothing is sent', async () => {
+    const workflow = await world.workflow([http('step1', { method: 'POST' })])
+    const id = await world.start(workflow)
+    const db = {
+      prepare: (sql: string) => world.deps.db.prepare(sql),
+      batch: async (all: D1PreparedStatement[]) => {
+        await world.deps.db.prepare('DELETE FROM workflows WHERE id = ?').bind(workflow).run()
+        return world.deps.db.batch(all)
+      },
+    } as unknown as D1Database
+    await advance({ ...world.deps, db }, id)
+    expect(world.calls).toHaveLength(0)
+  })
+})
+
 describe('An app that is down', () => {
   it('causes retries for 10 minutes, then success', async () => {
     const start = world.time

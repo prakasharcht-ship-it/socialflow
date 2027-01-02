@@ -29,6 +29,9 @@ it belongs.
    | Build command | `npm run build` |
    | Deploy command | `npx wrangler deploy` |
 
+   The box for the name may already say something else, such as `socialflow`. Both work. The
+   guides say `lintel`, so open the name that you have.
+
    If you do not see a box for the branch, go on. You can check it afterwards in
    **Settings > Build**.
 6. Choose **Save and Deploy**, and wait a few minutes.
@@ -65,7 +68,8 @@ The log does not contain your keys.
    **Copy code**.
 3. Save that code in your password manager. It is the only key to Lintel.
 4. In another tab, go to **Workers & Pages > lintel > Settings**. Under **Variables
-   and Secrets**, choose **Add**.
+   and Secrets**, choose **Add**. The **Build** part has a list with nearly the same name.
+   Lintel can not read that one.
 5. Set:
    - Type: **Secret**
    - Variable name: `SIGN_IN_CODE`

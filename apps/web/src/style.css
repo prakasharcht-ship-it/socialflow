@@ -2402,3 +2402,9 @@ h4 {
     transition: none !important;
   }
 }
+
+.causes {
+  margin-top: 0.5rem;
+  padding-left: 1.2rem;
+  list-style: square;
+}

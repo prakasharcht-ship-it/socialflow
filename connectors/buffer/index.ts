@@ -81,7 +81,7 @@ export default defineConnector({
       description: 'A key from your own Buffer account. The free plan of Buffer includes one.',
       how: [
         'In Buffer, connect your LinkedIn page, X, Threads or YouTube under “Channels”. The free plan has room for three.',
-        'Open https://publish.buffer.com/settings/api and make a new key.',
+        'Open https://publish.buffer.com/settings/api and make a new key. Let it expire as late as possible, such as after 1 year. After that day you need a new one.',
         'Allow it to read your account, to read and write posts, and to read and write assets. Assets are your pictures and videos.',
         'Copy the key, and paste it below. Buffer shows it only once.',
       ],

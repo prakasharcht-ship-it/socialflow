@@ -82,12 +82,14 @@ Older guides name "API setup with Instagram login". New apps no longer have that
 
 1. Choose **API setup with Unified login**, and open **Configure your app**.
 2. Choose **Create new configuration**.
-3. Lintel only needs to read your posts. With **Edit permissions** you can remove the
-   ones for publishing, comments and ads. Two always stay: `instagram_basic`, which is the
+3. Lintel only needs to read your posts. With **Edit permissions**, remove the two for ads,
+   `ads_management` and `ads_read`. You can also remove the ones for publishing and comments.
+   Two always stay: `instagram_basic`, which is the
    one Lintel uses, and `instagram_manage_messages`.
 4. If the preview shows when the access token ends, "never" saves you work later.
 5. Choose **Use this configuration**.
-6. If Meta asks for a **Redirect URL**, enter the address of your Lintel, and save.
+6. Leave the box **Redirect URL** empty, even if it is red. It is only for apps that other
+   people log in to.
 
 ### 4. Get the access token
 
@@ -97,10 +99,20 @@ Older guides name "API setup with Instagram login". New apps no longer have that
    **Settings > Website permissions > Apps and websites > Tester Invites**, and accept.
 4. Go back to Meta and reload the page. Your account is in the list now. Choose
    **Generate token** next to it.
-5. Log in, and choose your business portfolio and **only this one Instagram account**. If
-   Meta offers an ad account, skip it. Then agree.
+5. Log in, and choose your business portfolio and **only this one Instagram account**. Then
+   agree.
 6. Copy the long text. Meta shows it only once. Keep the page open until Lintel has
    accepted it.
+
+**If Meta wants an ad account and does not go on without one,** you have two ways:
+
+- **Take it out.** Close the window. In the menu on the left of your app, open **Facebook
+  Login for Business > Configurations**, and choose **Edit**. Under **Assets**, remove the
+  ticks at **Ad accounts** and **Pixels**. Under **Permissions**, remove `ads_management`
+  and `ads_read` if they came back. Save, reload the page with **Generate token**, and try
+  again.
+- **Let Meta make an empty one.** In the box **Website**, enter the address of your
+  Instagram profile. It costs nothing as long as you add no card and run no ads.
 
 You can ignore the other parts of that page: webhooks, the login URL and app review. The
 app can stay unpublished.
@@ -111,7 +123,8 @@ app can stay unpublished.
 2. Under **Channels**, connect your **LinkedIn page**. LinkedIn asks which one: choose
    the page, not your own profile.
 3. Open [publish.buffer.com/settings/api](https://publish.buffer.com/settings/api) and
-   make a new key.
+   make a new key. If it asks when the key should expire, choose the latest day, such as
+   **1 year**. After that day Lintel asks you for a new one.
 4. Give it these permissions:
 
    | For | Choose |

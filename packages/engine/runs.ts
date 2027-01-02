@@ -72,7 +72,9 @@ export async function advance(deps: EngineDeps, runId: string): Promise<void> {
     countMessage(deps),
     ...(isInvited ? [countStep(deps, run.owner_id), readSteps(deps, run.owner_id)] : []),
   ])
-  const { steps } = JSON.parse(String(versions!.results[0]!['definition'])) as WorkflowDefinition
+  // The workflow was deleted in this very moment, and its runs with it.
+  if (!versions!.results[0]) return
+  const { steps } = JSON.parse(String(versions!.results[0]['definition'])) as WorkflowDefinition
   const ownHost = (settings!.results[0]?.['value'] as string | undefined) ?? null
   const trigger = JSON.parse(run.trigger_data) as Json
   // Runs that go on at the same moment can pass it by a few. Good enough for a limit that is yours.

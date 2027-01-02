@@ -160,6 +160,15 @@ export interface Asks {
 }
 
 /** What the screens may know about a connector. Never any code or secrets. */
+/** What people look for an app for: networks, messages, places for lists and notes, or the web in general. */
+export type AppKind = 'social' | 'messages' | 'lists' | 'web'
+export interface AppFacts {
+  kind: AppKind
+  cost: string
+  approval: string
+  limits: string
+}
+
 export interface ConnectorInfo {
   key: string
   name: string
@@ -169,7 +178,7 @@ export interface ConnectorInfo {
   actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null; holds: Holds | null; asks: Asks | null }[]
   signIns: { key: string; name: string; description: string; fields: Field[]; how: string[]; needsApproval: boolean }[]
   /** For an app outside of Lintel. */
-  facts: { cost: string; approval: string; limits: string } | null
+  facts: AppFacts | null
 }
 
 export type TriggerKind = 'manual' | 'webhook' | 'clock' | 'check' | 'call'

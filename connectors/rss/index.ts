@@ -8,6 +8,7 @@ export default defineConnector({
   version: '1.0.0',
   description: 'Watches a website, blog or podcast that has a feed (RSS or Atom).',
   facts: {
+    kind: 'web',
     cost: 'Free.',
     approval: 'Nothing. A feed is made for programs to read.',
     limits: 'Not every website has a feed. Some refuse to be read by programs, or shorten their articles.',

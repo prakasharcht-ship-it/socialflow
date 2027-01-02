@@ -26,6 +26,7 @@ export default defineConnector({
   description: 'Sends a request to any web address. Use it for an app that has no connector yet.',
   onlyIfSaid: /https?:|\bapi\b|\bhttp\b|\brequest\b/i,
   facts: {
+    kind: 'web',
     cost: 'Free in Lintel. The other app may ask for money.',
     approval: 'What the other app asks for, such as an API key.',
     limits: 'What the other app allows. Addresses inside a private network are blocked.',

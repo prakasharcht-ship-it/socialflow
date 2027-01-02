@@ -14,6 +14,7 @@ export default defineConnector({
   description: 'Writes into a channel of your Slack.',
   onlyIfSaid: /\bslack\b/i,
   facts: {
+    kind: 'messages',
     cost: 'Free.',
     approval: 'A small Slack app of your own, which works only in your workspace. If somebody else manages the workspace, they may have to allow it.',
     limits: 'One message a second. A message has up to 4,000 characters and 10 pictures. Each connection writes into one channel, and can not read anything.',

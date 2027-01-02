@@ -8,6 +8,7 @@ import { api, go, useLoad, usePath } from './lib.ts'
 import { Gone, Link, Loading, Logo, Problem } from './parts.tsx'
 import { forgetThisDevice } from './alerts.ts'
 import { Allow } from './screens/Allow.tsx'
+import { AppPage } from './screens/AppPage.tsx'
 import { Apps } from './screens/Apps.tsx'
 import { BackFromApp, Connection, Connections, NewConnection } from './screens/Connections.tsx'
 import { History } from './screens/History.tsx'
@@ -23,7 +24,7 @@ import { Settings } from './screens/Settings.tsx'
 import { Usage } from './screens/Usage.tsx'
 import { Workflows } from './screens/Workflows.tsx'
 import { placeAt } from './recipes.ts'
-import { isPublic, Site } from './site/Site.tsx'
+import { isForAll, isPublic, Site } from './site/Site.tsx'
 
 function App() {
   const session = useLoad<SessionInfo>('/session')
@@ -63,13 +64,13 @@ function App() {
     )
   }
   if (session.data.signInCode !== 'ready') return <Setup state={session.data.signInCode} onCheck={session.reload} />
-  const [, section = '', id = ''] = place.split('/')
+  const [, section = '', id = '', other = ''] = place.split('/')
   const setup = placeAt(place)
   // An app sent you here, so there is nothing around its question that leads away from it.
   const isAsked = section === 'allow'
   const { signedIn, person } = session.data
   if (section === 'join') return <Join person={person} onDone={session.reload} />
-  if ((!signedIn && isPublic(section)) || section === 'welcome' || section === 'privacy') return <Site section={section} id={id} signedIn={signedIn} />
+  if (isForAll(section) || (!signedIn && isPublic(section))) return <Site section={section} id={id} other={other} signedIn={signedIn} />
   if (!person) return <SignIn onDone={session.reload} why={isAsked ? 'An app wants to work in Lintel. Sign in first, then you decide.' : ''} />
   if (section === 'sign-in') return <GoOn />
   if (isAsked) return <Allow />
@@ -126,6 +127,8 @@ function App() {
           <Connections />
         ) : section === 'connect' ? (
           <BackFromApp />
+        ) : section === 'apps' && id ? (
+          <AppPage key={place} id={id} other={other} signedIn />
         ) : section === 'apps' ? (
           <Apps />
         ) : section === 'usage' ? (

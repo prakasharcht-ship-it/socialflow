@@ -28,6 +28,7 @@ export default defineConnector({
   description: 'Uploads videos to your own YouTube channel, directly and without Buffer.',
   onlyIfSaid: /\byou ?tube\b/i,
   facts: {
+    kind: 'social',
     cost: 'Free. It takes no place in your Buffer account.',
     approval: 'A free Google Cloud project that only you can use. Google does not have to check it.',
     limits: 'YouTube allows 100 uploads a day by program. A channel can have a lower limit of its own.',

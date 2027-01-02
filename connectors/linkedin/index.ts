@@ -19,6 +19,7 @@ export default defineConnector({
   // Without these words, a post for LinkedIn goes through Buffer, because only that can reach a page.
   onlyIfSaid: /\bwithout buffer\b|\bdirectly (on|to) linked ?in\b/i,
   facts: {
+    kind: 'social',
     cost: 'Free. It takes no place in your Buffer account.',
     approval: 'A free LinkedIn app of your own. LinkedIn does not check it, because it posts only on your own profile. For a company page, LinkedIn wants a registered organization and checks a request.',
     limits: `The approval lasts 60 days, then you approve again with one tap. A post has up to 3,000 characters, and up to ${MOST.pictures} pictures or one video of up to ${(MOST.videoParts * PART) / MB} MB.`,

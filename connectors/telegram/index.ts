@@ -19,6 +19,7 @@ export default defineConnector({
   description: 'Writes to you, to a group or to a channel, and starts when somebody writes to your bot.',
   onlyIfSaid: /\btelegram\b/i,
   facts: {
+    kind: 'messages',
     cost: 'Free.',
     approval: 'A bot of your own, which you make in Telegram in a minute. Nobody has to check it.',
     limits: 'One message a second for each chat, and 20 a minute for a group. A message has up to 4,096 characters, and 10 pictures or one video of up to 20 MB.',

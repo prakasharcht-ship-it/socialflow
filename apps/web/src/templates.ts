@@ -448,3 +448,6 @@ export const TEMPLATES: Template[] = [
 ]
 
 export const templateAt = (key: string): Template | undefined => TEMPLATES.find((template) => template.key === key)
+
+/** The templates in which all of these apps work. */
+export const templatesWith = (...apps: string[]): Template[] => TEMPLATES.filter(({ definition: { trigger, steps } }) => apps.every((app) => trigger.connector === app || steps.some((step) => step.connector === app)))

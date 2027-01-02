@@ -47,6 +47,7 @@ export default defineConnector({
   description: 'Adds pages to a database, fills in their columns, and starts when a page is ready.',
   onlyIfSaid: /\bnotion\b/i,
   facts: {
+    kind: 'lists',
     cost: 'Free.',
     approval: 'A connection of your own, which sees only the pages that you add it to. In most workspaces only an owner can make one. Nobody has to check it.',
     limits: 'About three requests a second. On a free workspace, a picture can have up to 5 MB.',

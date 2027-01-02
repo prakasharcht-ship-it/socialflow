@@ -1,6 +1,6 @@
 import { useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 import type { ConnectorInfo, Json, RunStatus, RunStepDetail } from '#shared'
-import { go, reasons, useTitle, type ApiError } from './lib.ts'
+import { go, look, reasons, useTitle, type ApiError } from './lib.ts'
 
 export function Link({ href, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   return (
@@ -257,4 +257,14 @@ export function useAct(reload: () => void) {
     </div>
   )
   return { act, busy, outcome }
+}
+
+/** What you look for stands in the address, so that Back brings you to the same list. */
+export function SearchBox({ label, value }: { label: string; value: string }) {
+  return (
+    <label className="search-box">
+      <span className="label">{label}</span>
+      <input type="search" value={value} maxLength={60} autoComplete="off" onChange={(e) => look(e.target.value === '' ? '' : `?q=${encodeURIComponent(e.target.value)}`)} />
+    </label>
+  )
 }

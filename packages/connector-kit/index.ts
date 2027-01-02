@@ -1,4 +1,4 @@
-import type { Asks, Choice, Field, Gives, Holds, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
+import type { AppFacts, Asks, Choice, Field, Gives, Holds, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
 
 /**
  * Why a step failed. The engine decides what to do from this alone:
@@ -290,7 +290,7 @@ export interface Connector {
   /** For something that few people mean. A workflow drafted from a description uses it only if the description says one of these words. */
   onlyIfSaid?: RegExp
   /** For an app outside of Lintel, in plain words and from its official pages. */
-  facts?: { cost: string; approval: string; limits: string }
+  facts?: AppFacts
   triggers: Record<string, Trigger>
   actions: Record<string, Action>
 }

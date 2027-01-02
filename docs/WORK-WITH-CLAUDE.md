@@ -119,7 +119,7 @@ everything**.
 | Nothing is sent twice, and nothing with made-up data | Automatic test |
 | Your workflows, history and waiting posts survive the update | Automatic test with a database of the version that you use now |
 
-There are 695 automatic tests, and all of them pass. The server was also really killed in the
+There are 699 automatic tests, and all of them pass. The server was also really killed in the
 middle of runs again, and nothing was done twice.
 
 ## What can still go wrong

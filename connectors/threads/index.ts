@@ -18,6 +18,7 @@ export default defineConnector({
   // Without the word, a post for several networks goes through Buffer.
   onlyIfSaid: /\bthreads\b/i,
   facts: {
+    kind: 'social',
     cost: 'Free. It takes no place in your Buffer account.',
     approval: 'A free Meta app of your own, with the use case for Threads. Meta does not have to check it, because it posts only on your own profile.',
     limits: 'Threads allows 250 posts a day. A post has up to 500 characters, and up to 20 pictures or one video of five minutes.',

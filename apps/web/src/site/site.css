@@ -88,6 +88,200 @@ main > .library {
   margin-top: 1rem;
 }
 
+.finder {
+  display: grid;
+  gap: 1rem;
+}
+.search-box {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 30rem;
+}
+.nothing-found {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* ---- One app, and two of them together */
+
+.app-head {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+.two-sides {
+  display: grid;
+  gap: 2.5rem;
+}
+.two-sides > div {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  min-width: 0;
+}
+.ability {
+  border-top: 1.5px solid var(--ink);
+}
+.ability > summary {
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.1rem 1rem;
+  padding: 0.75rem 0;
+  list-style: none;
+}
+.ability > summary::-webkit-details-marker {
+  display: none;
+}
+.ability > summary .help {
+  grid-column: 1;
+}
+.ability > summary::after {
+  content: '+';
+  grid-area: 1 / 2;
+  font-size: 1.375rem;
+  line-height: 1;
+  font-weight: 500;
+}
+.ability[open] > summary::after {
+  content: '\2013';
+}
+.ability > summary:hover b {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.ability > :not(summary) {
+  margin-bottom: 1rem;
+}
+.ability h3 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.boxes,
+.points {
+  list-style: square;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.375rem;
+}
+.pairs {
+  columns: 15rem;
+  column-gap: 2rem;
+  margin-top: 0.75rem;
+}
+.pairs li {
+  break-inside: avoid;
+}
+.pairs a {
+  display: inline-block;
+  padding: 0.45rem 0;
+  color: var(--ink);
+}
+
+.builder {
+  width: 100%;
+  display: grid;
+  gap: 2rem;
+}
+.builder-words {
+  display: grid;
+  gap: 1.125rem;
+  align-content: start;
+  min-width: 0;
+}
+.tick input {
+  accent-color: var(--ink);
+}
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+.builder .structure {
+  align-self: start;
+}
+
+main > section:is(.two-sides, .part, .wide-part) {
+  margin-top: 1.25rem;
+}
+section.wide-part > h2 + .templates,
+.wide-part > h2 + .asked,
+.two-sides h2 + .templates {
+  margin-top: 0.75rem;
+}
+.two-sides .template {
+  grid-template-columns: 1fr;
+}
+
+/* ---- The pages that explain */
+
+.say {
+  max-width: 46rem;
+  padding: 1rem 1.25rem;
+  border: 1.5px solid var(--ink);
+  border-top-width: 9px;
+  font-size: 1.125rem;
+}
+
+.part {
+  display: grid;
+  gap: 0.75rem;
+}
+.part > .help {
+  font-size: 1.0625rem;
+  max-width: 62ch;
+}
+.parts-list {
+  display: grid;
+  margin-top: 0.5rem;
+  border-top: 1.5px solid var(--ink);
+}
+.parts-list > div {
+  display: grid;
+  gap: 0.1rem 1.5rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.parts-list dt {
+  font-weight: 650;
+}
+.parts-list dd {
+  color: var(--graphite);
+}
+.amounts {
+  display: grid;
+  gap: 1.5rem 2.5rem;
+  margin: 0.5rem 0;
+}
+.amounts dt {
+  font-size: 3.5rem;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.amounts dd {
+  max-width: 24ch;
+  margin-top: 0.5rem;
+}
+.costs {
+  margin-top: 0.75rem;
+}
+.costs a {
+  color: var(--ink);
+}
+.jobs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+.jobs a:not(.button) {
+  color: var(--ink);
+  padding: 0.4rem 0;
+}
+
 /* ---- One template */
 
 .exhibit {
@@ -158,6 +352,101 @@ main > .library {
 }
 .places .button {
   padding: 0.45rem 0.85rem;
+}
+.in-line {
+  display: none;
+  gap: 1.5rem;
+}
+.drop {
+  position: relative;
+}
+.drop > summary {
+  display: block;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 550;
+}
+.drop > summary::-webkit-details-marker {
+  display: none;
+}
+.of-group > summary {
+  position: relative;
+  padding-right: 1rem;
+}
+.of-group > summary::before {
+  content: '';
+  position: absolute;
+  inset: -0.7rem -0.4rem;
+}
+/* A small corner that points down, and up when it is open. */
+.of-group > summary::after {
+  content: '';
+  position: absolute;
+  right: 0.15rem;
+  top: 0.45em;
+  width: 0.4rem;
+  height: 0.4rem;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.of-group[open] > summary::after {
+  top: 0.7em;
+  transform: rotate(225deg);
+}
+.of-group > summary[data-here] {
+  box-shadow: 0 3px 0 var(--main);
+}
+.menu > summary {
+  padding: 0.45rem 0.85rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font-weight: 600;
+}
+.menu[open] > summary {
+  color: var(--on-main);
+  background: var(--main);
+}
+.drop-sheet {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  width: min(17rem, 80vw);
+  display: grid;
+  padding: 0.5rem 1.25rem;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-top-width: 9px;
+}
+.of-group .drop-sheet {
+  right: auto;
+  left: -1.25rem;
+  top: calc(100% + 1rem);
+  width: 19rem;
+}
+.places .drop-sheet a {
+  display: grid;
+  padding: 0.7rem 0;
+}
+.places .drop-sheet a::after {
+  content: none;
+}
+.places .drop-sheet a[aria-current] {
+  box-shadow: none;
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.3em;
+}
+.places .drop-sheet a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.drop-sheet a .help {
+  font-weight: 400;
+}
+.drop-sheet a + a {
+  border-top: 1px solid var(--line);
 }
 .site main:not(.front) {
   max-width: 78rem;
@@ -319,10 +608,13 @@ main > .library {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 }
 .promises dt,
-.partners b {
+.partners a {
   display: block;
   font-size: 1.0625rem;
   font-weight: 650;
+}
+.partners a {
+  color: var(--ink);
 }
 .partners span {
   color: var(--graphite);
@@ -368,19 +660,46 @@ main > .library {
   padding: 2rem 1rem calc(3rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   display: grid;
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 2rem 1.5rem;
+}
+.foot-about {
+  grid-column: 1 / -1;
 }
 .foot p {
   color: var(--graphite);
 }
+.foot-about {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
 .foot nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+}
+.foot .foot-apps {
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 1.5rem;
+}
+.foot-apps h2 {
+  grid-column: 1 / -1;
+}
+.foot h2 {
+  font-size: 1rem;
+  font-weight: 650;
+  margin-bottom: 0.25rem;
 }
 .foot nav a {
   color: var(--ink);
-  padding: 0.4rem 0;
+  text-decoration: none;
+  padding: 0.35rem 0;
+}
+.foot nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
 @media (min-width: 52rem) {
@@ -442,5 +761,40 @@ main > .library {
   .tries li:last-child {
     flex: none;
     margin-top: -0.9rem;
+  }
+  .in-line {
+    display: flex;
+  }
+  .menu {
+    display: none;
+  }
+  .two-sides {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3rem 4rem;
+  }
+  .builder {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 4rem;
+  }
+  .parts-list > div {
+    grid-template-columns: 15rem 1fr;
+  }
+  .amounts {
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 4rem;
+  }
+  .foot {
+    grid-template-columns: 1.4fr 1fr 1fr 1.6fr;
+    padding-top: 3rem;
+  }
+  .foot-about {
+    grid-column: auto;
+  }
+  .foot .foot-apps {
+    grid-column: auto;
+  }
+  main > section:is(.two-sides, .part, .wide-part) {
+    margin-top: 2.25rem;
   }
 }

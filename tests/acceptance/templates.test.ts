@@ -282,7 +282,8 @@ describe('Each template does what it says', () => {
     for (let hours = 0; hours < 8 && (await newest(id)).status === 'retrying'; hours++) await world.pass(60)
     const { results } = await env.DB.prepare(`SELECT title FROM alerts WHERE key LIKE 'failed:%'`).all<{ title: string }>()
     expect(results).toHaveLength(1)
-  })
+    // Hours go by here, minute by minute.
+  }, 20_000)
 
   it('posts from Notion go out with their pictures after your tap, and get their tick', async () => {
     const id = await use('posts-from-notion')

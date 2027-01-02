@@ -39,6 +39,7 @@ export default defineConnector({
   version: '1.0.0',
   description: 'Reads the posts of your own Instagram account.',
   facts: {
+    kind: 'social',
     cost: 'Free.',
     approval: 'A professional account that is public, and a free Meta app of your own that belongs to your business portfolio. Meta does not have to check it, because it reads only your own account.',
     limits: 'The access token works until you take it back, unless you chose an end for it in your Meta app.',

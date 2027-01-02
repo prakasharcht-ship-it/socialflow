@@ -8,7 +8,8 @@ export default defineConnector({
   version: '1.0.0',
   description: 'Writes or changes text with the free AI of Cloudflare. It needs no account of its own.',
   facts: {
-    cost: 'Free. It is part of your free Cloudflare account.',
+    kind: 'web',
+    cost: 'Free. It is the free AI of Cloudflare, which has a limit for each day.',
     approval: 'Nothing.',
     limits: 'The free amount is enough for about 100 captions a day.',
   },

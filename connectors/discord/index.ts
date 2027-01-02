@@ -15,6 +15,7 @@ export default defineConnector({
   description: 'Writes into a channel of your Discord server.',
   onlyIfSaid: /\bdiscord\b/i,
   facts: {
+    kind: 'messages',
     cost: 'Free.',
     approval: 'A webhook, which you make in the settings of your own server. You need the permission “Manage Webhooks” there. Nobody has to check it.',
     limits: 'A message has up to 4,096 characters and 10 pictures. Each connection writes into one channel, and can not read anything.',

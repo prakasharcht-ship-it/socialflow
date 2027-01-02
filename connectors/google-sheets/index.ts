@@ -29,6 +29,7 @@ export default defineConnector({
   description: 'Adds rows to a spreadsheet, or starts when a new row appears.',
   reaches: ['spreadsheet', 'sheet'],
   facts: {
+    kind: 'lists',
     cost: 'Free.',
     approval: 'A free Google Cloud project that only you can use. Google does not have to check it.',
     limits: 'Google allows 60 reads and 60 changes a minute. Lintel uses two for each new row, and two to five each time it looks.',

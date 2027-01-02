@@ -2,16 +2,19 @@ import { useState } from 'react'
 import { useConnectors, useTitle } from '../lib.ts'
 import { Link } from '../parts.tsx'
 import { TemplateRow } from '../screens/Templates.tsx'
-import { templateAt, TEMPLATES } from '../templates.ts'
+import { Builder } from '../screens/Builder.tsx'
+import { GROUPS, templateAt, TEMPLATES, type Group } from '../templates.ts'
 import { MarbleRun } from './MarbleRun.tsx'
+import { buildable, USUAL } from './Pages.tsx'
 
-export function Home() {
+export function Home({ signedIn }: { signedIn: boolean }) {
   useTitle(undefined)
   return (
     <main className="front">
       <Opening />
-      <Shelf />
+      <TwoApps signedIn={signedIn} />
       <SayIt />
+      <Shelf />
       <Trouble />
       <Partners />
       <Asked />
@@ -30,9 +33,9 @@ function Opening() {
           <Link href="/templates" className="button main">
             See the templates
           </Link>
-          <a href="#how" className="button">
+          <Link href="/how-it-works" className="button">
             How it works
-          </a>
+          </Link>
         </div>
       </div>
       <MarbleRun />
@@ -55,9 +58,28 @@ function Shelf() {
           </li>
         ))}
       </ul>
-      <Link href="/templates" className="button">
-        See all {TEMPLATES.length} templates
-      </Link>
+      <nav className="jobs" aria-label="Templates by what they are for">
+        <Link href="/templates" className="button">
+          See all {TEMPLATES.length} templates
+        </Link>
+        {(Object.keys(GROUPS) as Group[]).map((group) => (
+          <Link key={group} href={`/templates?group=${group}`}>
+            {GROUPS[group].name}
+          </Link>
+        ))}
+      </nav>
+    </section>
+  )
+}
+
+/** Try it here, without an account. */
+function TwoApps({ signedIn }: { signedIn: boolean }) {
+  const connectors = useConnectors()
+  return (
+    <section>
+      <h2>Put two apps together</h2>
+      <p className="intro">Choose what starts it and what should happen then. The beams on the side follow.</p>
+      {connectors && <Builder apps={buildable(connectors)} connectors={connectors} signedIn={signedIn} usual={USUAL} />}
     </section>
   )
 }
@@ -75,7 +97,7 @@ function SayIt() {
   const { definition } = templateAt(WISHES[chosen]!.key)!
   const parts = [{ app: definition.trigger.connector, part: definition.trigger.trigger }, ...definition.steps.map((step) => ({ app: step.connector, part: step.action }))]
   return (
-    <section id="how" className="say-it">
+    <section className="say-it">
       <div className="say-it-words">
         <h2>Say what should happen</h2>
         <p className="intro">Tap a sentence and see what it becomes.</p>
@@ -168,17 +190,17 @@ function Partners() {
           ?.filter(({ facts }) => facts !== null)
           .map(({ key, name, description }) => (
             <li key={key}>
-              <b>{name}</b>
+              <Link href={`/apps/${key}`}>{name}</Link>
               <span>{description}</span>
             </li>
           ))}
         <li>
-          <b>Claude, ChatGPT and code agents</b>
+          <Link href="/with-ai">Claude, ChatGPT and code agents</Link>
           <span>They can build, test and look after your workflows for you. You decide how much each of them may do.</span>
         </li>
       </ul>
       <Link href="/apps" className="button">
-        What each app needs
+        See all apps
       </Link>
     </section>
   )

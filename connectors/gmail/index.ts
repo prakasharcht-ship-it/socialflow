@@ -19,6 +19,7 @@ export default defineConnector({
   description: 'Sends emails from your own Gmail address. It can not read your mail.',
   reaches: ['Gmail', 'email'],
   facts: {
+    kind: 'messages',
     cost: 'Free.',
     approval: 'A free Google Cloud project that only you can use. Google does not have to check it.',
     limits: 'A personal Gmail account can send up to 500 emails a day. Lintel sends one email to at most 20 addresses.',

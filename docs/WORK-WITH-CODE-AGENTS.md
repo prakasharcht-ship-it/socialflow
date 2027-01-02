@@ -74,7 +74,7 @@ All of them can do the same.
 | Nobody else can come in | Automatic test with made-up programs, look-alike addresses, hidden signs in names, stolen codes, and answers that should go to another web site |
 | Strangers can not fill up your free storage | Automatic test. Lintel stores nothing about a program before you say yes |
 
-There are 695 automatic tests, and all of them pass.
+There are 699 automatic tests, and all of them pass.
 
 ## What can still go wrong
 

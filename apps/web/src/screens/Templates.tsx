@@ -3,7 +3,7 @@ import type { ConnectionInfo, ConnectorInfo, StepDefinition, WorkflowDefinition 
 import { branchesOf } from '#shared'
 import { useAccounts } from '../ConnectionForm.tsx'
 import { api, go, look, reasons, useConnectors, usePath, useTitle } from '../lib.ts'
-import { appsOf, Gone, Link, Loading, Problems, SmallBeam } from '../parts.tsx'
+import { appsOf, Gone, Link, Loading, Problems, SearchBox, SmallBeam } from '../parts.tsx'
 import { GROUPS, templateAt, TEMPLATES, type Group, type Template } from '../templates.ts'
 
 /** All of them, sorted by what you want to get done. */
@@ -20,27 +20,50 @@ export function Templates() {
 
 export function Library() {
   const connectors = useConnectors()
-  const chosen = new URLSearchParams(usePath().split('?')[1]).get('group') as Group | null
-  const groups = (Object.keys(GROUPS) as Group[]).filter((group) => chosen === null || !(chosen in GROUPS) || group === chosen)
+  const asked = new URLSearchParams(usePath().split('?')[1])
+  const chosen = asked.get('group') as Group | null
+  const words = (asked.get('q') ?? '').trim().toLowerCase()
   const show = (group: Group | null) => () => look(group === null ? '' : `?group=${group}`)
+  const fits = ({ title, detail, definition }: Template) => {
+    const apps = connectors ? appsOf({ trigger: definition.trigger, steps: definition.steps.map((step) => step.connector) }, connectors) : []
+    return [title, detail, ...apps].join(' ').toLowerCase().includes(words)
+  }
+  const groups = (Object.keys(GROUPS) as Group[])
+    .filter((group) => chosen === null || !(chosen in GROUPS) || group === chosen)
+    .map((group) => ({ group, templates: TEMPLATES.filter((template) => template.group === group && fits(template)) }))
+    .filter(({ templates }) => templates.length > 0)
   return (
     <div className="library">
-      <div className="kinds" role="group" aria-label="What it is for">
-        <button aria-pressed={groups.length > 1} onClick={show(null)}>
-          All
-        </button>
-        {(Object.keys(GROUPS) as Group[]).map((group) => (
-          <button key={group} aria-pressed={chosen === group} onClick={show(group)}>
-            {GROUPS[group].name}
+      <div className="finder">
+        <SearchBox label="Find a template" value={asked.get('q') ?? ''} />
+        <div className="kinds" role="group" aria-label="What it is for">
+          <button aria-pressed={chosen === null} onClick={show(null)}>
+            All
           </button>
-        ))}
+          {(Object.keys(GROUPS) as Group[]).map((group) => (
+            <button key={group} aria-pressed={chosen === group} onClick={show(group)}>
+              {GROUPS[group].name}
+            </button>
+          ))}
+        </div>
       </div>
-      {groups.map((group) => (
+      {groups.length === 0 && (
+        <div className="nothing-found">
+          <h2>No template fits</h2>
+          <p>
+            Look for the name of an app, or <Link href="/build">put two apps together</Link> yourself.
+          </p>
+          <button className="fit" onClick={show(null)}>
+            Show all templates
+          </button>
+        </div>
+      )}
+      {groups.map(({ group, templates }) => (
         <section key={group} className="kind">
           <h2>{GROUPS[group].name}</h2>
           <p className="help">{GROUPS[group].detail}</p>
           <ul className="templates">
-            {TEMPLATES.filter((template) => template.group === group).map((template) => (
+            {templates.map((template) => (
               <li key={template.key}>
                 <TemplateRow template={template} connectors={connectors} />
               </li>

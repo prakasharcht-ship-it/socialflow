@@ -70,6 +70,7 @@ export default defineConnector({
   description: 'Posts to LinkedIn, X, Threads, YouTube and other networks through your Buffer account.',
   reaches: [...Object.values(NETWORKS), 'Twitter', ...Object.values(YOUTUBE)],
   facts: {
+    kind: 'social',
     cost: 'Free with the free plan of Buffer.',
     approval: 'One API key, which you make in Buffer. You connect LinkedIn, X, Threads or YouTube there. For a LinkedIn page you have to be its admin.',
     limits: 'The free plan allows 3 channels, 10 waiting posts for each channel and 600 requests a day. A post with 10 pictures takes about 12 requests.',

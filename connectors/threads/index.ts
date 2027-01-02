@@ -8,6 +8,9 @@ const ASK_AGAIN_AFTER_SECONDS = { picture: [2, 3, 5, 10, 20, 30], video: [10, 20
 /** The clocks of Threads and Lintel may differ a little. */
 const CLOCK_DIFFERENCE_MS = 60_000
 const NEWEST = 50
+/** Threads gives out at most this many at once. */
+const MOST_READ = 100
+const KINDS: Record<string, string> = { IMAGE: 'pictures', CAROUSEL_ALBUM: 'pictures', VIDEO: 'video' }
 
 export default defineConnector({
   key: 'threads',
@@ -57,6 +60,26 @@ export default defineConnector({
   },
   triggers: {},
   actions: {
+    listPosts: {
+      name: 'Get your newest posts',
+      description: 'Reads what is already on your own profile, such as to see what is still missing there. It posts nothing.',
+      connection: 'required',
+      fields: [{ key: 'most', label: 'How many at most', type: 'number', default: 25, help: `Up to ${MOST_READ}.` }],
+      sample: { count: 1, posts: [{ id: '17900000000000000', text: 'The new library opens its doors.', kind: 'pictures', time: '2026-12-26T10:00:00+0000', link: 'https://www.threads.com/@studio/post/EXAMPLE' }] },
+      repeat: () => 'safe',
+      really: () => null,
+      run: async (input, { request }) => {
+        const most = Number(input['most'] ?? 25)
+        if (!Number.isInteger(most) || most < 1 || most > MOST_READ) throw new StepError('badData', `“How many at most” takes a whole number from 1 to ${MOST_READ}.`)
+        const answer = await read(request, 'me/threads', { fields: 'id,text,timestamp,permalink,media_type', limit: String(most) })
+        const posts = (Array.isArray(answer['data']) ? (answer['data'] as JsonObject[]) : [])
+          // What somebody else wrote is not a post of yours.
+          .filter((post) => text(post, 'media_type') !== 'REPOST_FACADE')
+          .slice(0, most)
+          .map((post) => ({ id: text(post, 'id'), text: text(post, 'text'), kind: KINDS[text(post, 'media_type')] ?? 'text', time: text(post, 'timestamp'), link: text(post, 'permalink') }))
+        return { do: 'next', output: { count: posts.length, posts } }
+      },
+    },
     createPost: {
       name: 'Post on Threads',
       description: 'Posts text with pictures or a video on your own profile, right away.',

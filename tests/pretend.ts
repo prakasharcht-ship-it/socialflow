@@ -166,6 +166,8 @@ export class PretendThreads {
   private made = 0
   private containers = new Map<string, { status: string; fields: Record<string, string>; asked: number; post?: string }>()
   posts: { id: string; text: string; time: string; media: string[]; permalink: string }[] = []
+  /** Posts of others that were passed on. */
+  reposts: string[] = []
   /** How often it says that a thing is still being fetched. */
   slow = 0
   /** What it says about a file that it can not use. */
@@ -204,7 +206,11 @@ export class PretendThreads {
     const [, version, id, edge] = url.pathname.split('/')
     if (version !== 'v1.0') return this.no(100, 'Unknown version')
     if (call.method === 'GET') {
-      if (id === 'me' && edge === 'threads') return { body: { data: [...this.posts].reverse().map(({ id, text, time, permalink }) => ({ id, text, timestamp: time, permalink })) } }
+      if (id === 'me' && edge === 'threads') {
+        const kind = (media: string[]) => (media.length > 1 ? 'CAROUSEL_ALBUM' : media.length === 0 ? 'TEXT_POST' : media[0]!.endsWith('.mp4') ? 'VIDEO' : 'IMAGE')
+        const mine = [...this.posts].reverse().map(({ id, text, time, permalink, media }) => ({ id, ...(text === '' ? {} : { text }), timestamp: time, permalink, media_type: kind(media) }))
+        return { body: { data: [...this.reposts.map((id) => ({ id, media_type: 'REPOST_FACADE', timestamp: '2026-12-26T10:00:00+0000' })), ...mine].slice(0, Number(form.get('limit') ?? 25)) } }
+      }
       if (id === 'me') return { body: { id: '99', username: 'studio' } }
       const container = this.containers.get(id!)
       if (container) {

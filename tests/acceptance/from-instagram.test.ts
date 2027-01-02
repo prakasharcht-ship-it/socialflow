@@ -610,6 +610,32 @@ describe('From Instagram to Threads, without Buffer', () => {
     expect(threads.posts).toHaveLength(0)
   })
 
+  it('tells what is already there, without posting anything', async () => {
+    const connection = await connectThreads()
+    const post = (input: object) => runStep({ key: 'post', connector: 'threads', action: 'createPost', connection, input: { ...input } })
+    const list = async (input: StepDefinition['input'] = {}) => runStep({ key: 'list', connector: 'threads', action: 'listPosts', connection, input })
+    expect(await list()).toMatchObject({ status: 'success', steps: [{ output: { count: 0, posts: [] } }] })
+
+    await post({ text: 'Only words' })
+    await post({ text: 'A house', pictures: 'https://scontent.example.net/1.jpg' })
+    await post({ video: 'https://scontent.example.net/1.mp4' })
+    threads.reposts = ['r1']
+    world.calls = []
+    expect((await list()).steps[0]!.output).toEqual({
+      count: 3,
+      posts: [
+        { id: 't3', text: '', kind: 'video', time: expect.any(String), link: 'https://www.threads.com/@studio/post/t3' },
+        { id: 't2', text: 'A house', kind: 'pictures', time: expect.any(String), link: 'https://www.threads.com/@studio/post/t2' },
+        { id: 't1', text: 'Only words', kind: 'text', time: expect.any(String), link: 'https://www.threads.com/@studio/post/t1' },
+      ],
+    })
+    expect(world.calls.map(({ method }) => method)).toEqual(['GET'])
+    expect(threads.posts).toHaveLength(3)
+    threads.reposts = []
+    expect(await list({ most: 1 })).toMatchObject({ steps: [{ output: { count: 1, posts: [{ id: 't3' }] } }] })
+    for (const most of [0, 101, 2.5]) expect((await list({ most })).message).toContain('from 1 to 100')
+  })
+
   it('refuses what Threads would refuse, before anything is sent', async () => {
     const connection = await connectThreads()
     const run = async (input: object) => (await runStep({ key: 'post', connector: 'threads', action: 'createPost', connection, input: { text: 'x', ...input } })).message

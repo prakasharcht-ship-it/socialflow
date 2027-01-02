@@ -92,6 +92,13 @@ Google asks what Buffer may do, allow everything, or the upload fails.
 then **Connect Threads**. The steps stand there, next to the boxes. You make a small free
 app at Meta, as you did for Instagram. It takes about ten minutes.
 
+**If "The user has not accepted the invite" appears:** open **App roles**, then **Roles**, then
+**Threads Testers** in your Meta app. Your Threads profile has to stand in that list, without
+"Pending". Accept the invitation on Threads, with the same profile.
+
+**What is already on Threads?** The step **Get your newest posts** of Threads reads up to 100 of
+your own posts there. It posts nothing.
+
 ## Part D. Your own LinkedIn profile, without Buffer
 
 This posts on **your profile**, not on your page. Do it on a computer.

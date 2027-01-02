@@ -7,6 +7,7 @@ export const GROUPS = {
   posts: { name: 'Social posts', detail: 'Post once, plan ahead, or find something to post about.' },
   news: { name: 'News and reading', detail: 'Keep an eye on websites and blogs without opening them.' },
   mail: { name: 'Email and reminders', detail: 'Emails that go out at the right moment.' },
+  messages: { name: 'Messages and teams', detail: 'In Telegram, Slack or Discord, to yourself, your team or everybody who follows you.' },
   website: { name: 'Your own website', detail: 'What happens after somebody writes to you there.' },
   learn: { name: 'First steps', detail: 'Small examples to press and look at. They need no account and post nothing.' },
 } as const
@@ -37,6 +38,7 @@ function fromForm(place: PlaceKey): Template {
   return { key: path.split('/').at(-1)!, group: 'posts', title: `From Instagram to ${name}`, detail, definition: { trigger, steps }, form: path }
 }
 
+const newPost = { connector: 'instagram', trigger: 'newPost', every: 15, input: { which: 'all' } }
 const everyMonday = { connector: 'schedule', trigger: 'time', input: { often: 'week', weekday: '1', time: '09:00', timeZone: ownTimeZone() } }
 const newArticle = { connector: 'rss', trigger: 'newItem', every: 60, input: {} }
 const enquiry = { connector: 'webhook', trigger: 'received', input: {} }
@@ -46,6 +48,8 @@ const newRow = (mark: string) => ({ connector: 'google-sheets', trigger: 'newRow
 const ask = (key: string, text: string, most?: number): StepDefinition => ({ key, connector: 'approval', action: 'ask', input: { text, pictures: '', ...(most ? { most } : {}) } })
 const mail = (key: string, subject: string, text: string, to?: string): StepDefinition => ({ key, connector: 'gmail', action: 'send', input: { ...(to ? { to } : {}), subject, text } })
 const addRow = (key: string, cells: Record<string, string>): StepDefinition => ({ key, connector: 'google-sheets', action: 'addRow', input: { cells } })
+const tell = (key: string, app: 'telegram' | 'slack' | 'discord', text: string, more: Record<string, string> = {}): StepDefinition => ({ key, connector: app, action: 'send', input: { text, ...more } })
+const addPage = (key: string, cells: Record<string, string>, text = ''): StepDefinition => ({ key, connector: 'notion', action: 'addPage', input: { cells, text, pictures: '' } })
 /** The day as a sheet can sort it. */
 const day = (key: string, date: string): StepDefinition => ({ key, connector: 'formatter', action: 'date', input: { date, add: 0, unit: 'days', timeZone: ownTimeZone(), look: 'computer', withTime: false } })
 
@@ -77,6 +81,24 @@ export const TEMPLATES: Template[] = [
         ask('step1', '{{trigger.cells.Text}}', PLACES.linkedin.most),
         { key: 'step2', connector: 'delay', action: 'untilDate', input: { date: '{{trigger.cells.Date}}', time: '09:00', timeZone: ownTimeZone() } },
         { key: 'step3', connector: 'buffer', action: 'createPost', input: { text: '{{step1.text}}', pictures: '', when: 'now' } },
+      ],
+    },
+  },
+  {
+    key: 'posts-from-notion',
+    group: 'posts',
+    title: 'Posts that you plan in Notion',
+    detail: 'You write a post on a page in Notion, put pictures below it and tick “Ready”. Lintel shows it to you, posts it after your tap, and ticks “Posted”.',
+    need: 'A database in Notion with two checkboxes, named Ready and Posted.',
+    definition: {
+      trigger: { connector: 'notion', trigger: 'newPage', every: 15, input: { ready: 'Ready' } },
+      steps: [
+        { key: 'step1', connector: 'notion', action: 'readPage', input: { page: '{{trigger.id}}' } },
+        { key: 'step2', connector: 'approval', action: 'ask', input: { text: '{{step1.text}}', pictures: '{{step1.pictures}}', most: PLACES.linkedin.most } },
+        // Links to pictures in Notion work for one hour, and your tap can come later.
+        { key: 'step3', connector: 'notion', action: 'readPage', input: { page: '{{trigger.id}}' } },
+        { key: 'step4', connector: 'buffer', action: 'createPost', input: { text: '{{step2.text}}', pictures: '{{step3.pictures}}', when: 'next' } },
+        { key: 'step5', connector: 'notion', action: 'changePage', input: { page: '{{trigger.id}}', cells: { Posted: 'yes' } } },
       ],
     },
   },
@@ -187,6 +209,14 @@ export const TEMPLATES: Template[] = [
     definition: { trigger: newArticle, steps: [day('step1', ''), addRow('step2', { Date: '{{step1.text}}', Title: '{{trigger.title}}', Link: '{{trigger.link}}' })] },
   },
   {
+    key: 'reading-list-in-notion',
+    group: 'news',
+    title: 'A reading list in Notion',
+    detail: 'Everything that a website publishes becomes a page in your Notion database, with the first lines and the link.',
+    need: 'A database in Notion with a column named Name, which every new one has, and a column named Link.',
+    definition: { trigger: newArticle, steps: [addPage('step1', { Name: '{{trigger.title}}', Link: '{{trigger.link}}' }, '{{trigger.text}}')] },
+  },
+  {
     key: 'weekly-reminder',
     group: 'mail',
     title: 'A reminder every week',
@@ -227,6 +257,81 @@ export const TEMPLATES: Template[] = [
     detail: 'When somebody adds a row to a shared sheet, you get an email with its title and a link to it.',
     need: 'A Google sheet with a column that is different in every row. The template expects the name Title.',
     definition: { trigger: newRow('Title'), steps: [mail('step1', 'New in the sheet: {{trigger.cells.Title}}', '{{trigger.cells.Title}}\n\n{{trigger.link}}')] },
+  },
+  {
+    key: 'post-in-telegram',
+    group: 'messages',
+    title: 'Your Instagram posts in Telegram',
+    detail: 'Every new post goes to your Telegram channel or group, with its text, its pictures or its video, and the link.',
+    definition: { trigger: newPost, steps: [tell('step1', 'telegram', '{{trigger.caption}}\n\n{{trigger.link}}', { pictures: '{{trigger.pictures}}', video: '{{trigger.video}}' })] },
+  },
+  {
+    key: 'news-in-telegram',
+    group: 'messages',
+    title: 'News as a short message',
+    detail: 'When a website publishes something, the AI sums it up in two sentences, and Telegram brings them to your phone.',
+    definition: {
+      trigger: newArticle,
+      steps: [
+        {
+          key: 'step1',
+          connector: 'ai-text',
+          action: 'write',
+          input: { task: 'Sum up this text in at most two short sentences. Use only what the text says. If it is only one sentence long, give it back as it is.', text: '{{trigger.title}}\n\n{{trigger.text}}', answers: answer('The two sentences') },
+        },
+        tell('step2', 'telegram', '{{trigger.title}}\n\n{{step1.text}}\n\n{{trigger.link}}'),
+      ],
+    },
+  },
+  {
+    key: 'idea-to-caption',
+    group: 'messages',
+    title: 'Send an idea, get a caption',
+    detail: 'You write a few words to your bot in Telegram, wherever you are. A few minutes later it answers with a finished caption.',
+    need: 'Choose your own chat in the first part, so that the bot writes only for you.',
+    definition: {
+      trigger: { connector: 'telegram', trigger: 'newMessage', every: 5, input: {} },
+      steps: [
+        {
+          key: 'step1',
+          connector: 'ai-text',
+          action: 'write',
+          input: { task: 'Turn this idea into a caption for Instagram of at most 500 characters. Use only what the idea says, and invent no facts, names or numbers. Write plain text without Markdown.', text: '{{trigger.text}}', answers: answer('The finished caption') },
+        },
+        { key: 'step2', connector: 'telegram', action: 'answer', input: { chat: '{{trigger.chat}}', text: '{{step1.text}}' } },
+      ],
+    },
+  },
+  {
+    key: 'post-in-discord',
+    group: 'messages',
+    title: 'Show new posts in your Discord',
+    detail: 'Every new Instagram post appears in a channel of your Discord server, with its pictures and the link. For a reel, it is the text and the link.',
+    definition: { trigger: newPost, steps: [tell('step1', 'discord', '{{trigger.caption}}\n\n{{trigger.link}}', { pictures: '{{trigger.pictures}}' })] },
+  },
+  {
+    key: 'monday-in-slack',
+    group: 'messages',
+    title: 'Start the week in Slack',
+    detail: 'Every Monday morning, your team gets a question in a channel. You choose the words, the day and the time.',
+    opens: 'step1',
+    definition: { trigger: everyMonday, steps: [tell('step1', 'slack', 'Good morning, everyone.\n\nWhat do you want to finish this week? Please answer in one sentence.')] },
+  },
+  {
+    key: 'enquiry-in-slack',
+    group: 'messages',
+    title: 'Tell your team about each enquiry',
+    detail: 'When somebody writes to you through your website, the whole message appears in a Slack channel right away.',
+    need: FORM_NEEDS,
+    definition: { trigger: enquiry, steps: [tell('step1', 'slack', '{{trigger.body.name}} wrote to us:\n\n{{trigger.body.message}}\n\n{{trigger.body.email}}')] },
+  },
+  {
+    key: 'enquiries-in-notion',
+    group: 'website',
+    title: 'Enquiries from your website in Notion',
+    detail: 'What people type into your contact form becomes a page in your Notion database, with the message on it.',
+    need: `${FORM_NEEDS} You also need a database in Notion with the columns Name and Email.`,
+    definition: { trigger: enquiry, steps: [addPage('step1', { Name: '{{trigger.body.name}}', Email: '{{trigger.body.email}}' }, '{{trigger.body.message}}')] },
   },
   {
     key: 'enquiries-in-a-sheet',

@@ -7,6 +7,7 @@ import { createConnection, finishApproval, startApproval } from '../../apps/api/
 import { checkDefinition, readDefinition } from '../../apps/api/workflows.ts'
 import { GROUPS, templateAt, TEMPLATES } from '../../apps/web/src/templates.ts'
 import { MINUTE, World } from '../helpers.ts'
+import { PretendDiscord, PretendNotion, PretendSlack, PretendTelegram, routeTeams, type Teams } from '../pretend-teams.ts'
 import { PretendBuffer, PretendGoogle, PretendInstagram, PretendLinkedIn, PretendThreads, route } from '../pretend.ts'
 
 const HOST = 'https://lintel.example.workers.dev'
@@ -19,6 +20,7 @@ let buffer: PretendBuffer
 let google: PretendGoogle
 let linkedin: PretendLinkedIn
 let threads: PretendThreads
+let teams: Teams
 let articles: { title: string; text: string }[]
 let site: () => Response
 let accounts: Record<string, string>
@@ -30,12 +32,16 @@ beforeEach(async () => {
   threads = new PretendThreads(() => world.time)
   google = new PretendGoogle()
   linkedin = new PretendLinkedIn()
+  teams = { telegram: new PretendTelegram(), discord: new PretendDiscord(), slack: new PretendSlack(), notion: new PretendNotion(() => world.time) }
+  teams.notion.columns = { Name: { type: 'title' }, Link: { type: 'url' }, Email: { type: 'email' }, Ready: { type: 'checkbox' }, Posted: { type: 'checkbox' } }
   google.sheets[0]!.cells = [COLUMNS]
   articles = [{ title: 'An old article', text: 'Old.' }]
   site = () => new Response('<h1>Hello</h1>')
   world.app = (call) => {
     if (call.url === FEED) return new Response(`<rss version="2.0"><channel><title>The News</title>${articles.map(({ title, text }) => `<item><title>${title}</title><link>https://news.example.com/${encodeURIComponent(title)}</link><description>${text}</description></item>`).join('')}</channel></rss>`)
     if (call.url.startsWith('https://www.example.com')) return site()
+    const theirs = routeTeams(call, teams)
+    if (theirs) return theirs
     const { status = 200, body, headers } = route(call, instagram, buffer, threads, google, linkedin)
     return Response.json(body ?? null, { status, ...(headers ? { headers } : {}) })
   }
@@ -48,6 +54,10 @@ beforeEach(async () => {
     ['youtube', 'google', { clientId: google.clientId, clientSecret: google.clientSecret }, google],
     ['linkedin', 'app', { clientId: linkedin.clientId, clientSecret: linkedin.clientSecret }, linkedin],
     ['threads', 'app', { appId: threads.appId, appSecret: threads.appSecret }, threads],
+    ['telegram', 'bot', { token: teams.telegram.token }],
+    ['discord', 'webhook', { address: teams.discord.address }],
+    ['slack', 'webhook', { address: teams.slack.address }],
+    ['notion', 'token', { token: teams.notion.token }],
   ]
   for (const [connector, signIn, values, app] of ways) {
     const saved = await createConnection(world.deps, 'owner', { connector, signIn, name: connector, values })
@@ -69,6 +79,8 @@ function fill({ trigger, steps }: WorkflowDefinition): WorkflowDefinition {
     gmail: { to: 'me@example.com' },
     buffer: { channel: 'chan-li' },
     'http-request': { url: 'https://www.example.com/' },
+    telegram: { chat: '77' },
+    notion: { database: teams.notion.id },
   }
   const filled = <P extends { connector: string; input: JsonObject }>(part: P): P => ({ ...part, ...(accounts[part.connector] ? { connection: accounts[part.connector] } : {}), input: { ...boxes[part.connector], ...part.input } })
   return { trigger: filled(trigger), steps: steps.map(filled) }
@@ -119,7 +131,7 @@ describe('The library', () => {
       expect(readDefinition(definition), key).toEqual(JSON.parse(JSON.stringify(definition)))
       if (opens) expect(definition.steps.some((step) => step.key === opens), key).toBe(true)
       const left = (await flawsOf(definition)).map(({ text }) => text)
-      for (const text of left) expect(text, key).toMatch(/^(“(Web address|Where to post|To|Link of the spreadsheet|Sheet)” is empty\.|Choose (an|the) account.*)$/)
+      for (const text of left) expect(text, key).toMatch(/^(“(Web address|Where to post|Where to|To|Link of the spreadsheet|Sheet|Database)” is empty\.|Choose (an|the) account.*)$/)
       expect(await flawsOf(fill(definition)), key).toEqual([])
     }
   })
@@ -270,6 +282,69 @@ describe('Each template does what it says', () => {
     for (let hours = 0; hours < 8 && (await newest(id)).status === 'retrying'; hours++) await world.pass(60)
     const { results } = await env.DB.prepare(`SELECT title FROM alerts WHERE key LIKE 'failed:%'`).all<{ title: string }>()
     expect(results).toHaveLength(1)
+  })
+
+  it('posts from Notion go out with their pictures after your tap, and get their tick', async () => {
+    const id = await use('posts-from-notion')
+    const page = teams.notion.add({ Name: { title: [{ text: { content: 'Stairs' } }] } }, [
+      { type: 'paragraph', paragraph: { rich_text: [{ text: { content: 'Light on the stairs.' } }] } },
+      { type: 'image', image: { file_upload: { id: 'photo' }, caption: [] } },
+    ])
+    await world.pass(16)
+    expect(await everyRun(id)).toEqual([])
+    page.properties['Ready'] = { checkbox: true }
+    await world.pass(16)
+    await world.pass(120)
+    expect(await approveIt(id)).toBe('Light on the stairs.')
+    expect(await newest(id)).toMatchObject({ status: 'success' })
+    expect(buffer.posts).toHaveLength(1)
+    // The links are fresh ones, and not those from before your tap.
+    expect([...buffer.assets.values()].map(({ url }) => url)).toEqual([`https://files.example.net/photo?fresh=${world.time}`])
+    expect(page.properties['Posted']).toEqual({ checkbox: true })
+  })
+
+  it('things from elsewhere become pages in Notion', async () => {
+    await use('reading-list-in-notion')
+    await newArticle('A new bridge', 'It is made of timber.')
+    const enquiries = await use('enquiries-in-notion')
+    await world.start(enquiries, { method: 'POST', query: {}, body: { name: 'Asha', email: 'asha@example.com', message: 'Hello!' } })
+    await world.work()
+    expect(teams.notion.pages).toMatchObject([
+      { properties: { Name: { title: [{ text: { content: 'A new bridge' } }] }, Link: { url: 'https://news.example.com/A%20new%20bridge' } }, children: [{ paragraph: { rich_text: [{ text: { content: 'It is made of timber.' } }] } }] },
+      { properties: { Email: { email: 'asha@example.com' } }, children: [{ paragraph: { rich_text: [{ text: { content: 'Hello!' } }] } }] },
+    ])
+  })
+
+  it('new posts appear in Telegram and Discord, also reels', async () => {
+    await use('post-in-telegram')
+    await use('post-in-discord')
+    const normal = world.app
+    world.app = (call) => (call.url.includes('.mp4') ? new Response(new Uint8Array(1), { status: 206, headers: { 'content-type': 'video/mp4', 'content-range': 'bytes 0-0/5000000' } }) : normal(call))
+    instagram.posts.push({ id: 'p1', caption: 'A house', media: ['IMAGE', 'IMAGE'], time: '2027-01-10T04:30:00+0000' }, { id: 'p2', caption: 'A film', media: ['VIDEO'], time: '2027-01-10T04:40:00+0000' })
+    await world.pass(16)
+    expect(teams.telegram.sent.map(({ method }) => method).sort()).toEqual(['sendMediaGroup', 'sendVideo'])
+    expect(teams.discord.sent.map(({ message, files }) => [message.content, files.length]).sort()).toEqual([
+      ['A film\n\nhttps://www.instagram.com/p/p2/', 0],
+      ['A house\n\nhttps://www.instagram.com/p/p1/', 2],
+    ])
+  })
+
+  it('short news, an idea that becomes a caption, and words for the team', async () => {
+    await use('news-in-telegram')
+    await newArticle('A new bridge', 'It is made of timber.')
+    await use('idea-to-caption')
+    teams.telegram.write('The stairs at noon')
+    await world.pass(6)
+    expect(teams.telegram.sent.map(({ given }) => given)).toEqual([
+      { chat_id: '77', text: 'A new bridge\n\nFrom the AI\n\nhttps://news.example.com/A%20new%20bridge' },
+      { chat_id: '77', text: 'From the AI' },
+    ])
+    const monday = await use('monday-in-slack')
+    await world.start(monday, atThatTime(fill(templateAt('monday-in-slack')!.definition)))
+    await world.work()
+    await world.start(await use('enquiry-in-slack'), { method: 'POST', query: {}, body: { name: 'Asha', email: 'asha@example.com', message: 'Hello!' } })
+    await world.work()
+    expect(teams.slack.sent).toEqual([{ text: expect.stringContaining('What do you want to finish this week?') }, { text: 'Asha wrote to us:\n\nHello!\n\nasha@example.com' }])
   })
 
   it('the first steps show what they promise, without any account', async () => {

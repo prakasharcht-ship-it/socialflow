@@ -6,6 +6,7 @@ export interface Call {
   headers: Headers | Record<string, string>
   body: string
   bytes?: Uint8Array
+  form?: FormData
 }
 export interface Answer {
   status?: number

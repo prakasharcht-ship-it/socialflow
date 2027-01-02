@@ -14,6 +14,8 @@ const ENDS_SOON = 5 * MINUTE
 const RENEW_LOCK = 90_000
 const SHORTEST_SECRET = 5
 const HIDDEN = '(hidden)'
+/** Some apps have their key inside the web address. Shorter parts of an address are only names. */
+const SHORTEST_IN_ADDRESS = 20
 
 /** Nothing goes on with this account until the person does something. */
 export class ConnectionProblem extends StepError {
@@ -172,6 +174,7 @@ export function makeHider(signIn: SignIn, values: JsonObject): (text: string) =>
     // Then there is nothing more to hide.
   }
   for (const value of [...headers.values(), ...url.searchParams.values()]) secrets.push(value, ...value.split(' ').slice(1))
+  secrets.push(...url.pathname.split('/').filter((part) => part.length >= SHORTEST_IN_ADDRESS))
 
   const forms = secrets.flatMap((secret) => [secret, encodeURIComponent(secret), JSON.stringify(secret).slice(1, -1)])
   const unique = [...new Set(forms)].filter((form) => form.length >= SHORTEST_SECRET).sort((a, b) => b.length - a.length)

@@ -10,7 +10,7 @@ interface Row {
 /** Shows the AI what a good answer looks like. Those with a part that Lintel does not offer right now are left out. */
 export const EXAMPLES: { wish: string; name: string; starts_when: string; start: string; steps: Row[]; cannot: string[] }[] = [
   {
-    wish: 'Every Friday at 5 pm, write a friendly goodbye for the weekend, post it on Threads and tell my team on Slack.',
+    wish: 'Every Friday at 5 pm, write a friendly goodbye for the weekend, post it on Threads and tell my team on Microsoft Teams.',
     name: 'Friday goodbye',
     starts_when: 'it is Friday at 5 pm',
     start: 'schedule.time',
@@ -18,7 +18,7 @@ export const EXAMPLES: { wish: string; name: string; starts_when: string; start:
       { what: 'write a friendly goodbye for the weekend', do: 'ai-text.write' },
       { what: 'post it on Threads', do: 'buffer.createPost' },
     ],
-    cannot: ['Telling the team on Slack'],
+    cannot: ['Telling the team on Microsoft Teams'],
   },
   {
     wish: 'When an order over 500 comes in from my shop, note it in my sheet. Otherwise wait a day. In both cases, email the customer a thank you after that.',

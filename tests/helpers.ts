@@ -19,6 +19,8 @@ interface Call {
   body: string
   /** The body, if it is not text. */
   bytes?: Uint8Array<ArrayBuffer>
+  /** The body, if it is a form with files in it. */
+  form?: FormData
 }
 
 /** Lintel with a clock, a queue and an internet that the test controls. */
@@ -47,6 +49,7 @@ export class World {
           headers: new Headers(init.headers),
           body: typeof init.body === 'string' ? init.body : '',
           ...(init.body instanceof Uint8Array ? { bytes: init.body as Uint8Array<ArrayBuffer> } : {}),
+          ...(init.body instanceof FormData ? { form: init.body } : {}),
           // If a part of it gets lost on the way, this fails, as on the real internet.
           ...(init.body instanceof ReadableStream ? { bytes: new Uint8Array(await new Response(init.body).arrayBuffer()) } : {}),
         }

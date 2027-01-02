@@ -13,6 +13,7 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 - [From Instagram to LinkedIn, X, Threads and YouTube](docs/MORE-PLACES.md), each as its own automation
 - [Let Claude work in Lintel](docs/WORK-WITH-CLAUDE.md), from a chat, in your own words
 - [Let code agents work in Lintel](docs/WORK-WITH-CODE-AGENTS.md), such as Codex, OpenCode and Claude Code
+- [Telegram, Discord, Slack and Notion](docs/TEAMS.md), step by step
 - [Accounts for other people](docs/PEOPLE.md), by invitation, each with everything of their own
 - [The check after Phase 7](docs/CHECK.md), what was found and repaired
 - [The plan](docs/PLAN.md): how it works, what comes in which phase, and the risks
@@ -20,9 +21,9 @@ other apps. It runs on Cloudflare's free plan, so no computer has to stay on.
 All 7 phases are built: Run now, Webhook, Schedule, timed checks that never
 handle an item twice, Filter, Paths, Loop, Delay, Formatter, Storage, workflows that use
 each other, HTTP Request, Instagram, News and blogs, Google Sheets, Gmail, AI text,
-Approval, Buffer (LinkedIn, X, Threads and YouTube), your own LinkedIn profile, Threads and YouTube directly, encrypted
+Approval, Buffer (LinkedIn, X, Threads and YouTube), your own LinkedIn profile, Threads and YouTube directly, Telegram, Discord, Slack and Notion, encrypted
 connections (API key, login, OAuth 2), automatic retries, a history that you can search, sign-in, alerts on phones and by email, a monthly limit,
-a website that everybody can see, with 24 templates, an editor with drafts, versions, folders, data to tap on and tests
+a website that everybody can see, with 33 templates, an editor with drafts, versions, folders, data to tap on and tests
 of one step, drafts from a description in your own words, and a connector for Claude,
 ChatGPT and code agents, so that you can build and run everything from a chat. You can
 invite other people, and each of them gets an account of their own.

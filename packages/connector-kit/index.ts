@@ -90,6 +90,11 @@ export interface OutboundInit {
    * on piece by piece and never kept. The sign-in does not go to that address.
    */
   file?: { address: string; kind: 'picture' | 'video'; part?: { first: number; last: number } }
+  /**
+   * Instead of `body`: a form with pictures from other web addresses in it, for apps
+   * that keep the pictures themselves. The sign-in does not go to those addresses.
+   */
+  form?: { fields: Record<string, string>; pictures: { name: string; address: string }[] }
 }
 
 export interface OutboundResponse {
@@ -325,6 +330,24 @@ export function number(input: JsonObject, key: string): number | null {
   const given = typeof value === 'string' ? value.trim() : ''
   const plain = /^[+-]?\d{1,3}(,\d{2,3})*,\d{3}(\.\d+)?$/.test(given) ? given.replaceAll(',', '') : given
   return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(plain) ? Number(plain) : null
+}
+
+/** Cuts a long text where a line or a word ends. Put together, the pieces are the same text again. */
+export function pieces(words: string, most: number, lengthOf: (piece: string) => number = (piece) => piece.length): string[] {
+  const found: string[] = []
+  let rest = words
+  while (lengthOf(rest) > most) {
+    let end = Math.min(most, rest.length)
+    while (end > 1 && lengthOf(rest.slice(0, end)) > most) end = Math.floor(end * 0.9)
+    const line = rest.lastIndexOf('\n', end - 1) + 1
+    const word = rest.lastIndexOf(' ', end - 1) + 1
+    // Never through the middle of an emoji.
+    const hard = end > 1 && /[\uD800-\uDBFF]/.test(rest[end - 1]!) ? end - 1 : end
+    const cut = line > end / 2 ? line : word > end / 2 ? word : hard
+    found.push(rest.slice(0, cut))
+    rest = rest.slice(cut)
+  }
+  return rest === '' ? found : [...found, rest]
 }
 
 /** Whether a box holds inserted data, so that nothing can be said about it before a run. */

@@ -40,7 +40,7 @@ function Opening() {
   )
 }
 
-const ON_SHELF = ['instagram-to-linkedin', 'posts-from-a-sheet', 'article-in-short', 'answer-an-enquiry', 'three-ideas', 'ask-after-a-week']
+const ON_SHELF = ['instagram-to-linkedin', 'posts-from-notion', 'article-in-short', 'answer-an-enquiry', 'idea-to-caption', 'enquiry-in-slack']
 
 function Shelf() {
   const connectors = useConnectors()

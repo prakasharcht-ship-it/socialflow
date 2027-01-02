@@ -4,6 +4,8 @@ const TIME_LIMIT_MS = 30_000
 /** A large file takes a while. It has to be shorter than the engine waits for a slow step. */
 const FILE_TIME_LIMIT_MS = 8 * 60_000
 const SIZE_LIMIT = 256 * 1024
+/** All pictures of one form are in memory at the same time. */
+const FORM_LIMIT = 24 * 1024 * 1024
 const MAX_REDIRECTS = 5
 /** A key can be in a header with any name, so only these go along to another site. */
 const KEPT_ON_NEW_SITE = ['accept', 'accept-language', 'content-type', 'user-agent']
@@ -20,7 +22,9 @@ export interface OutboundOptions {
 
 /** The only door to the internet. Every connector goes through here. */
 export async function request(options: OutboundOptions, address: string, init: OutboundInit = {}): Promise<OutboundResponse> {
-  const { response, url } = init.file === undefined ? await open(options, address, init) : await open(options, address, { ...init, body: await passOn(options, init.file) }, FILE_TIME_LIMIT_MS)
+  const { file, form, ...rest } = init
+  const body = file ? await passOn(options, file) : form ? await fillForm(options, form) : undefined
+  const { response, url } = body === undefined ? await open(options, address, rest) : await open(options, address, { ...rest, body }, FILE_TIME_LIMIT_MS)
   try {
     const { text, cutShort } = await readUpTo(response, SIZE_LIMIT)
     return { status: response.status, headers: response.headers, text, cutShort }
@@ -84,6 +88,46 @@ async function passOn(options: OutboundOptions, file: File): Promise<ReadableStr
   return readable
 }
 
+const ENDINGS: Record<string, string> = { 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' }
+
+/** One picture after the other, so that they never wait for each other. */
+async function fillForm(options: OutboundOptions, { fields, pictures }: NonNullable<OutboundInit['form']>): Promise<FormData> {
+  const form = new FormData()
+  for (const [name, value] of Object.entries(fields)) form.append(name, value)
+  let room = FORM_LIMIT
+  for (const [i, { name, address }] of pictures.entries()) {
+    const { headers, body } = await openFile(options, { address, kind: 'picture' })
+    const type = headers.get('content-type')?.split(';')[0]!.trim().toLowerCase() ?? ''
+    const bytes = await readBytes(body, room, new URL(address).host)
+    room -= bytes.byteLength
+    form.append(name, new Blob([bytes], { type: ENDINGS[type] ? type : 'image/jpeg' }), `picture-${i + 1}.${ENDINGS[type] ?? 'jpg'}`)
+  }
+  return form
+}
+
+async function readBytes(body: ReadableStream<Uint8Array>, room: number, host: string): Promise<Uint8Array<ArrayBuffer>> {
+  const parts: Uint8Array[] = []
+  let size = 0
+  try {
+    for await (const part of body) {
+      size += part.byteLength
+      if (size > room) break
+      parts.push(part)
+    }
+  } catch {
+    // The site that should get the picture has heard nothing yet.
+    throw new StepError('temporary', `The connection to ${host} broke in the middle of a picture.`)
+  }
+  if (size > room) throw new StepError('badData', `The pictures are larger than ${FORM_LIMIT / 1024 / 1024} MB together.`)
+  const all = new Uint8Array(size)
+  let at = 0
+  for (const part of parts) {
+    all.set(part, at)
+    at += part.byteLength
+  }
+  return all
+}
+
 function checkFile({ status, headers }: Response, { host }: URL, kind: File['kind'], part: File['part']): StepError | undefined {
   if (status === 429 || status >= 500) return new StepError('temporary', `${host} could not give the ${kind} right now (${status}).`)
   if (part && status === 200) return new StepError('badData', `${host} gives the ${kind} only as a whole, and not in parts.`)
@@ -94,7 +138,7 @@ function checkFile({ status, headers }: Response, { host }: URL, kind: File['kin
   return undefined
 }
 
-type AnyInit = Omit<OutboundInit, 'body' | 'file'> & { body?: OutboundInit['body'] | ReadableStream }
+type AnyInit = Omit<OutboundInit, 'body' | 'file' | 'form'> & { body?: OutboundInit['body'] | ReadableStream | FormData }
 
 /** Follows redirects and returns the first real answer, not read yet. */
 async function open({ fetch, ownHost, sign, staysOnSite }: OutboundOptions, address: string, init: AnyInit, limit = TIME_LIMIT_MS): Promise<{ response: Response; url: URL }> {

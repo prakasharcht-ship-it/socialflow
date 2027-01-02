@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import type { ConnectionInfo, ConnectionState, ConnectorInfo, JsonObject, NeedsConnection } from '#shared'
 import { Fields, startValues } from './Fields.tsx'
-import { api, reasons, useLoad } from './lib.ts'
+import { api, reasons, useConnectors, useLoad } from './lib.ts'
 import { CopyBox, Link, Problems, WithLinks } from './parts.tsx'
 
 export interface Accounts {
@@ -121,6 +121,7 @@ export function Approve({ id, endsAt, onReady }: { id: string; /** Of an account
   const [problem, setProblem] = useState('')
   const { data, reload } = useAccounts(() => (address === '' ? null : 3000))
   const now = data?.connections.find((c) => c.id === id)
+  const trouble = useConnectors()?.find((c) => c.key === now?.connector)?.signIns.find((s) => s.key === now?.signIn)?.trouble ?? []
   const ready = now?.state === 'ready' && now.endsAt !== (endsAt ?? undefined)
 
   useEffect(() => {
@@ -156,6 +157,21 @@ export function Approve({ id, endsAt, onReady }: { id: string; /** Of an account
         Approve on {new URL(address).host}
       </a>
       <span className="help">It opens in a new tab and works for 15 minutes. Approve there, then come back here. This page notices it by itself.</span>
+      {trouble.length > 0 && (
+        <details className="found">
+          <summary>If that page shows an error</summary>
+          <dl className="what-helps">
+            {trouble.map(({ sees, helps }) => (
+              <div key={sees}>
+                <dt>{sees}</dt>
+                <dd>
+                  <WithLinks text={helps} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
     </div>
   )
 }
@@ -214,6 +230,11 @@ export function AccountPicker({ connector, needs, value, accounts, onReload, onC
       {chosen && !adding && chosen.state === 'needs reconnecting' && (
         <span className="help">
           This account needs you. <Link href={`/connections/${chosen.id}`}>Open it</Link>
+        </span>
+      )}
+      {chosen && !adding && chosen.state === 'ready' && chosen.problem !== null && (
+        <span className="help">
+          Something was missing when Lintel tested this account. <Link href={`/connections/${chosen.id}`}>See what it is</Link>
         </span>
       )}
       {adding && (

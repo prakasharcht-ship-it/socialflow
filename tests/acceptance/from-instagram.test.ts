@@ -385,6 +385,9 @@ describe('From Instagram to YouTube, without Buffer', () => {
     }
     expect(await says('uploadLimitExceeded', 400)).toContain('no more videos for this channel today')
     expect(await says('accessNotConfigured')).toContain('The YouTube Data API v3 is not switched on in your Google project. Open https://console.cloud.google.com/apis/library/youtube.googleapis.com')
+    // The older way of Google to name the project.
+    google.youtubeSays = () => ({ status: 403, body: { error: { code: 403, message: 'YouTube Data API v3 has not been used in project 5678 before or it is disabled.', errors: [{ reason: 'accessNotConfigured' }] } } })
+    expect((await runStep(one)).message).toContain('youtube.googleapis.com?project=5678, ')
     expect(await says('forbidden')).toContain('Google did not allow this')
     // The last one, because after that the connection waits for you.
     expect(await says('youtubeSignupRequired', 401)).toContain('needs you')

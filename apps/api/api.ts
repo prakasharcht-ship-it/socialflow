@@ -141,7 +141,7 @@ api.get('/connectors', (c) => {
     description,
     triggers: Object.entries(triggers).map(([k, t]) => ({ key: k, name: t.name, description: t.description, kind: t.kind, connection: t.connection ?? null, fields: t.fields, sample: t.sample, gives: t.gives ?? null })),
     actions: Object.entries(actions).map(([k, a]) => ({ key: k, name: a.name, description: a.description, connection: a.connection ?? null, fields: a.fields, sample: a.sample, gives: a.gives ?? null, holds: a.holds ?? null, asks: a.asks ?? null })),
-    signIns: Object.entries(signIns).map(([k, s]) => ({ key: k, name: s.name, description: s.description, fields: s.fields, how: s.how ?? [], needsApproval: s.approval !== undefined })),
+    signIns: Object.entries(signIns).map(([k, s]) => ({ key: k, name: s.name, description: s.description, fields: s.fields, how: s.how ?? [], trouble: s.trouble ?? [], needsApproval: s.approval !== undefined })),
   }))
   return c.json(list)
 })

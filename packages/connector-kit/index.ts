@@ -1,4 +1,4 @@
-import type { AppFacts, Asks, Choice, Field, Gives, Holds, Json, JsonObject, NeedsConnection, Picture, Review } from '#shared'
+import type { AppFacts, Asks, Choice, Field, Gives, Holds, Json, JsonObject, NeedsConnection, Picture, Review, Trouble } from '#shared'
 
 /**
  * Why a step failed. The engine decides what to do from this alone:
@@ -199,6 +199,8 @@ export interface SignIn {
   renew?: (values: JsonObject, request: Request) => Promise<Fresh>
   /** How to get what the boxes ask for, one short sentence per step. */
   how?: string[]
+  /** What the app's own page may say instead of letting you approve, and what helps. */
+  trouble?: Trouble[]
   /** For apps where you approve on the app's own page (OAuth 2). */
   approval?: {
     /** Boxes that can change without approving again. */

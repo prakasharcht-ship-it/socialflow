@@ -36,6 +36,8 @@ export default defineConnector({
   signIns: {
     google: googleSignIn({
       ...service,
+      account: 'that has your YouTube channel',
+      lookalikes: 'The “YouTube Analytics API” and the “YouTube Reporting API” look almost the same, but they can not upload anything.',
       sites: [SITE, OTHER_SITE],
       scopes: {
         'https://www.googleapis.com/auth/youtube.upload': 'Manage your YouTube videos',

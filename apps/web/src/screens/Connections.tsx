@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ConnectionInfo, ConnectorInfo } from '#shared'
 import { Approve, ConnectionForm, useAccounts } from '../ConnectionForm.tsx'
 import { api, go, useConnectors, useTitle } from '../lib.ts'
-import { Gone, Link, Loading, Problem, Problems } from '../parts.tsx'
+import { Gone, Link, Loading, Problem, Problems, WithLinks } from '../parts.tsx'
 
 export function Connections() {
   useTitle('Connections')
@@ -106,6 +106,7 @@ export function Connection({ id }: { id: string }) {
   }
   const signIn = connector.signIns.find((s) => s.key === connection.signIn)
   const { label, tone, words } = state(connection)
+  const hint = connection.state === 'ready' && !connection.proven && signIn?.fields.some((field) => field.key === 'testAddress') ? 'Fill in “Address for a test” below, and Lintel can check that the sign-in works.' : words
 
   const act = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -126,7 +127,9 @@ export function Connection({ id }: { id: string }) {
       <h1>{connection.name}</h1>
       <section className={`verdict tone-${tone}`} aria-live="polite">
         <h2>{label}</h2>
-        <p>{connection.problem ?? words}</p>
+        <p>
+          <WithLinks text={connection.problem ?? hint} />
+        </p>
         {note && <p>{note}</p>}
         <p className="help">{describe(connection, connectors)}</p>
         <div className="buttons">
@@ -181,28 +184,48 @@ export function Connection({ id }: { id: string }) {
 }
 
 /** The app sent you back after its approval page. */
-let finishing: Promise<{ name: string }> | undefined
+interface Finished {
+  name: string
+  /** You are signed in, but the app does not let Lintel work yet. */
+  missing?: { connection: string; why: string }
+}
+let finishing: Promise<Finished> | undefined
 export function BackFromApp() {
   useTitle('Connecting')
-  const [name, setName] = useState('')
+  const [done, setDone] = useState<Finished>()
   const [problem, setProblem] = useState('')
   useEffect(() => {
     const given = new URLSearchParams(location.search)
-    finishing ??= api<{ name: string }>('POST', '/connections/finish', {
+    finishing ??= api<Finished>('POST', '/connections/finish', {
       state: given.get('state') ?? '',
       code: given.get('code') ?? '',
       error: given.get('error_description') ?? given.get('error') ?? '',
     })
-    finishing.then((done) => setName(done.name), (e: Error) => setProblem(e.message))
+    finishing.then(setDone, (e: Error) => setProblem(e.message))
     // The code works once, but it should not stay in the address bar either.
     history.replaceState(null, '', location.pathname)
   }, [])
 
   if (problem) return <Problem action={<button onClick={() => go('/connections')}>See my connections</button>}>{problem}</Problem>
-  if (!name) return <Loading what="Finishing the connection" />
+  if (!done) return <Loading what="Finishing the connection" />
+  if (done.missing) {
+    const { connection, why } = done.missing
+    return (
+      <section className="empty">
+        <h1>“{done.name}” is signed in, but one thing is missing</h1>
+        <p>
+          <WithLinks text={why} />
+        </p>
+        <p>Then open the connection and press “Test again”.</p>
+        <button className="main" onClick={() => go(`/connections/${connection}`)}>
+          Open the connection
+        </button>
+      </section>
+    )
+  }
   return (
     <section className="empty">
-      <h1>“{name}” is connected</h1>
+      <h1>“{done.name}” is connected</h1>
       <p>You can close this tab and go back to where you were.</p>
       <button className="main" onClick={() => go('/connections')}>
         See my connections
@@ -219,11 +242,12 @@ function Back() {
   )
 }
 
-function state({ state, proven }: ConnectionInfo): { label: string; tone: string; words: string } {
+function state({ state, proven, problem }: ConnectionInfo): { label: string; tone: string; words: string } {
   if (state === 'needs approval') return { label: 'Not finished', tone: 'you', words: 'Approve Lintel on the page of the app. Nothing can use this connection before that.' }
   if (state === 'needs reconnecting') return { label: 'Needs you', tone: 'you', words: '' }
   if (proven) return { label: 'Works', tone: 'good', words: 'Lintel made a test call, and the app accepted it.' }
-  return { label: 'Saved, not tested', tone: 'quiet', words: 'Fill in “Address for a test” below, and Lintel can check that the sign-in works.' }
+  if (problem !== null) return { label: 'Signed in, but the test failed', tone: 'you', words: '' }
+  return { label: 'Saved, not tested', tone: 'quiet', words: 'Press “Test again”, and Lintel checks that the sign-in works.' }
 }
 
 function describe({ connector, signIn, usedBy }: ConnectionInfo, connectors: ConnectorInfo[]): string {

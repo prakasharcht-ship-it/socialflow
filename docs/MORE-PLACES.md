@@ -53,7 +53,9 @@ look first, choose **Show it to me first** before you switch it on.
 ## Part B. YouTube
 
 Do this on a computer. You make a small free project at Google that belongs only to you. If
-you made one for Google Sheets or Gmail before, take that one.
+you made one for Google Sheets or Gmail before, **with the same Google account**, take that
+one. The project only works for the account that made it, so use the account that has your
+YouTube channel from the start.
 
 1. In Lintel, choose **New workflow**, then **From Instagram to YouTube**.
 2. Under **Your YouTube**, choose **Directly**, then **Connect YouTube**.
@@ -133,7 +135,9 @@ Open it, choose **Approve**, and it goes on. Until then nothing stops.
 | "Threads could not use the video" | It is longer than five minutes, or in a format that Threads does not take |
 | An alert that LinkedIn, Threads or YouTube needs you | Open **Connections**, and approve it there again |
 | "LinkedIn did not allow this" | Open your LinkedIn app, look under **Products** whether **Share on LinkedIn** is there, and approve again |
-| "The YouTube Data API v3 is not switched on" | Open the link in the message, check that **Lintel** is chosen at the top, press **Enable**, and wait a few minutes |
+| "The YouTube Data API v3 is not switched on" | Open the link in the message. It leads to the right page of your own project. The page has to say **YouTube Data API v3**, not "YouTube Reporting API" or "YouTube Analytics API". Press **Enable**, wait a few minutes, and choose **Test again** |
+| Google: "client_user_mismatch" | The project was made with another Google account than the one you chose. Make it with the account that has your channel |
+| Google: "redirect_uri_mismatch" | The return address is missing at Google, or the client is not a **Web application** |
 | "This Google account has no YouTube channel yet" | Make a channel on YouTube, or approve again with the account that has one |
 | "The video is not at … any more" | The run waited for some days. Choose **Run all of it again** |
 
@@ -152,7 +156,7 @@ Open it, choose **Approve**, and it goes on. Until then nothing stops.
 
 ## What can still go wrong
 
-1. **Nothing was posted directly on your real LinkedIn profile, X, Threads or YouTube yet.** Your first try is the real test.
+1. **YouTube has taken real videos from Lintel. Nothing was posted directly on a real LinkedIn profile, X or Threads yet.** Your first try is the real test.
 2. **The new instructions for the AI** were only tried with a pretend AI. Read the first texts. If
    one is not good, send it to me.
 3. **X, Meta, Google and Buffer change their rules** now and then. Lintel tells you if a post fails.

@@ -134,10 +134,12 @@ do not allow it.
 2. Below "Return address", choose **Copy address**. Leave this page open.
 3. In a new tab, open
    `https://console.cloud.google.com/auth/overview/personal?clientType=web`. Sign in with
-   the Google account that Lintel should use. If Google asks for your country and its
+   the Google account that Lintel should use. What you make there works only for that one
+   account, so look at the picture at the top right. If Google asks for your country and its
    terms, answer that first.
 4. Under "Select Project", choose **Create a new project**. Name it `Lintel`.
-5. As the name of the client, type `Lintel`. "Application type" is **Web application**.
+5. As the name of the client, type `Lintel`. "Application type" has to be **Web
+   application**, not "Desktop app".
 6. Under "Authorized redirect URIs", choose **Add URI**, and paste the address from
    Lintel.
 7. Agree to the User Data Policy, and choose **Continue**.
@@ -235,9 +237,10 @@ You see the same in Lintel, for every app, under **Connections > See all apps**.
 | "You once said no when the browser asked" | Tap the sign to the left of the web address, and allow notifications. Then reload the page |
 | Alerts are on, but nothing comes | Look in the settings of your phone whether notifications are allowed for your browser or for Lintel, and whether a mode such as "Do not disturb" is on. Then choose **Send me a test** |
 | Google: "redirect_uri_mismatch" | The return address at Google is not the one from Lintel. Copy it again. Google can take some minutes until a change works |
+| Google: "client_user_mismatch" | The project was made with another Google account than the one you chose. Approve with the account of the project, or make a new project with the right account |
 | Google: a warning that it has not verified the app | It is your own app, so you can go on. Choose **Advanced**, and then the link that leads to Lintel |
 | "Google gave access for only 7 days" | The project is of another kind. Make a new one, exactly with the address in step 1 |
-| "The Gmail API is not switched on in your Google project" | Do step 2 again, and check that **Lintel** is chosen at the top. Wait a few minutes |
+| "The Gmail API is not switched on in your Google project" | Open the link in the message. It leads to the right page of your own project. Press **Enable**, wait a few minutes, and choose **Test again** |
 | "Google did not give the permission" | Approve again, and tick all boxes on Google's page |
 | Google's first page looks different, or does not open | Take a picture of it and show it to me. Leave out the secret |
 | The client secret is gone | Make a new secret for the same client, under **Clients** at Google. Then change it in Lintel under **Connections** |

@@ -440,8 +440,9 @@ describe('Approving on the page of an app (OAuth 2)', () => {
     const id = await connectOAuth(app)
     const back = await approve(app, id)
     world.app = (call) => (call.url === testAddress ? new Response('', { status: 404 }) : app.answer(call))
-    expect(await finishApproval(world.deps, 'owner', back, ORIGIN)).toEqual({ name: 'My app' })
-    expect(await info(id)).toMatchObject({ state: 'ready', proven: false })
+    const why = expect.stringContaining('404')
+    expect(await finishApproval(world.deps, 'owner', back, ORIGIN)).toEqual({ name: 'My app', missing: { connection: id, why } })
+    expect(await info(id)).toMatchObject({ state: 'ready', proven: false, problem: why })
   })
 
   it('asks for a new approval only when something important changes', async () => {

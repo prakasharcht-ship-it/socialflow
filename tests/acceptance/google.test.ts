@@ -61,9 +61,22 @@ describe('Signing in with Google', () => {
     google.switchedOn = []
     for (const connector of ['gmail', 'google-sheets'] as const) {
       const id = await connect(connector)
-      expect(await state(id)).toMatchObject({ state: 'ready', proven: false })
-      expect(await testConnection(world.deps, 'owner', id)).toMatchObject({ problems: [expect.stringMatching(/API is not switched on.*press “Enable”/)] })
+      const why = expect.stringMatching(/API is not switched on.*\?project=1234, .*press “Enable”/)
+      expect(await approve(id)).toEqual({ name: `My ${connector}`, missing: { connection: id, why } })
+      expect(await state(id)).toMatchObject({ state: 'ready', proven: false, problem: why })
+      expect(await testConnection(world.deps, 'owner', id)).toMatchObject({ problems: [why] })
+      google.switchedOn = ['gmail.googleapis.com', 'sheets.googleapis.com']
+      expect(await testConnection(world.deps, 'owner', id)).toEqual({ proven: true })
+      expect(await state(id)).toMatchObject({ proven: true, problem: null })
+      google.switchedOn = []
     }
+  })
+
+  it('keeps no reason that passes by itself', async () => {
+    const normal = world.app
+    world.app = (call) => (call.url.includes('gmail.googleapis.com') ? new Response('', { status: 503 }) : normal(call))
+    const id = await connect('gmail')
+    expect(await state(id)).toMatchObject({ state: 'ready', proven: false, problem: null })
   })
 
   it('refuses a client ID that can not be one', async () => {

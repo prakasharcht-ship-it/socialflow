@@ -169,6 +169,13 @@ export interface AppFacts {
   limits: string
 }
 
+/** Something that may go wrong on the page of another app. */
+export interface Trouble {
+  /** What the person sees there. */
+  sees: string
+  helps: string
+}
+
 export interface ConnectorInfo {
   key: string
   name: string
@@ -176,7 +183,7 @@ export interface ConnectorInfo {
   description: string
   triggers: { key: string; name: string; description: string; kind: TriggerKind; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null }[]
   actions: { key: string; name: string; description: string; connection: NeedsConnection | null; fields: Field[]; sample: Json; gives: Gives | null; holds: Holds | null; asks: Asks | null }[]
-  signIns: { key: string; name: string; description: string; fields: Field[]; how: string[]; needsApproval: boolean }[]
+  signIns: { key: string; name: string; description: string; fields: Field[]; how: string[]; trouble: Trouble[]; needsApproval: boolean }[]
   /** For an app outside of Lintel. */
   facts: AppFacts | null
 }
@@ -194,7 +201,7 @@ export interface ConnectionInfo {
   connector: string
   signIn: string
   state: ConnectionState
-  /** Why it needs you, in plain words. */
+  /** Why it needs you, in plain words. If it is ready: what was still missing when it was last tested. */
   problem: string | null
   /** True when a test call proved that the app accepts it. */
   proven: boolean

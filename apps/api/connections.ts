@@ -120,7 +120,7 @@ async function keepApproval(deps: EngineDeps, row: ConnectionRow, signIn: SignIn
     const { details, secrets } = await sealed(deps, row.id, signIn, values)
     // If the sign-in was renewed at this very moment, the new keys must win.
     const saved = await deps.db
-      .prepare('UPDATE connections SET name = ?, details = ?, secrets = ?, proven = ?, updated_at = ? WHERE id = ? AND secrets = ? RETURNING id')
+      .prepare('UPDATE connections SET name = ?, details = ?, secrets = ?, problem = NULL, proven = ?, updated_at = ? WHERE id = ? AND secrets = ? RETURNING id')
       .bind(name, details, secrets, proven ? 1 : 0, deps.now(), row.id, row.secrets)
       .first()
     return saved ? { id: row.id, state: 'ready' } : { problems: ['Lintel was renewing this sign-in at the same moment. Save again.'] }
@@ -134,6 +134,8 @@ interface Tried {
   values: JsonObject
   state: ConnectionState
   proven: boolean
+  /** Why the test failed, if the sign-in itself is good. */
+  missing?: string | null
   expiresAt: number | null
   renewAt: number | null
 }
@@ -154,22 +156,25 @@ async function prove(deps: EngineDeps, name: string, signIn: SignIn, values: Jso
   const all = { ...values, ...fresh?.secrets }
   const ownHost = await readOwnHost(deps.db)
   let proven = false
+  let missing: string | null = null
   try {
     proven = await signIn.test(all, (url, init) => signedRequest(deps, ownHost, name, signIn, all, url, init))
   } catch (error) {
     if (!onlySignIn || !(error instanceof StepError) || error.kind === 'signIn') throw error
+    // What passes by itself is not worth keeping.
+    if (error.kind !== 'temporary') missing = error.message
   }
-  return { values: all, state: 'ready', proven, ...lifetime(deps.now(), fresh) }
+  return { values: all, state: 'ready', proven, missing, ...lifetime(deps.now(), fresh) }
 }
 
 async function store(deps: EngineDeps, row: ConnectionRow, signIn: SignIn, tried: Tried, name = row.name): Promise<void> {
   const { details, secrets } = await sealed(deps, row.id, signIn, tried.values)
   await deps.db
     .prepare(
-      `UPDATE connections SET name = ?, details = ?, secrets = ?, state = ?, problem = NULL, proven = ?, expires_at = ?, renew_at = ?, renewing_until = NULL, updated_at = ?
+      `UPDATE connections SET name = ?, details = ?, secrets = ?, state = ?, problem = ?, proven = ?, expires_at = ?, renew_at = ?, renewing_until = NULL, updated_at = ?
        WHERE id = ? AND owner_id = ?`,
     )
-    .bind(name, details, secrets, tried.state, tried.proven ? 1 : 0, tried.expiresAt, tried.renewAt, deps.now(), row.id, row.owner_id)
+    .bind(name, details, secrets, tried.state, tried.missing ?? null, tried.proven ? 1 : 0, tried.expiresAt, tried.renewAt, deps.now(), row.id, row.owner_id)
     .run()
   if (tried.state === 'ready') await connectionWorksAgain(deps, row.id)
 }
@@ -219,7 +224,7 @@ export async function startApproval(deps: EngineDeps, ownerId: string, id: strin
 }
 
 /** You came back from the approval page of the app. */
-export async function finishApproval(deps: EngineDeps, ownerId: string, back: { state: string; code: string; error: string }, origin: string): Promise<{ name: string } | { problems: string[] }> {
+export async function finishApproval(deps: EngineDeps, ownerId: string, back: { state: string; code: string; error: string }, origin: string): Promise<{ name: string; missing?: { connection: string; why: string } } | { problems: string[] }> {
   const { db } = deps
   const state = await sha256(back.state)
   const found = await db
@@ -240,8 +245,9 @@ export async function finishApproval(deps: EngineDeps, ownerId: string, back: { 
     const fresh = await signIn.approval.finish(values, { redirect: returnAddress(origin), code: back.code, verifier: String(verifier) }, secretRequest(deps, await readOwnHost(deps.db)))
     // An old renewal key belongs to the old approval.
     delete values['refreshToken']
-    await store(deps, row, signIn, await prove(deps, row.name, signIn, values, fresh, { onlySignIn: true }))
-    return { name: row.name }
+    const tried = await prove(deps, row.name, signIn, values, fresh, { onlySignIn: true })
+    await store(deps, row, signIn, tried)
+    return { name: row.name, ...(tried.missing ? { missing: { connection: row.id, why: tried.missing } } : {}) }
   } catch (error) {
     if (error instanceof StepError) return { problems: [error.message] }
     throw error

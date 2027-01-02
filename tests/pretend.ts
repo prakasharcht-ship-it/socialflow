@@ -402,7 +402,7 @@ export class PretendGoogle {
     if (new Headers(headers).get('authorization') !== `Bearer ${this.access}`) return this.no(401, 'UNAUTHENTICATED', 'Request had invalid authentication credentials.')
     if (url.host === 'openidconnect.googleapis.com') return { body: { sub: '1', email: this.address, email_verified: true } }
     if (!this.switchedOn.includes(url.host)) {
-      return { status: 403, body: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'The API has not been used in project 1234 before or it is disabled.', details: [{ reason: 'SERVICE_DISABLED' }] } } }
+      return { status: 403, body: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'The API has not been used in project 1234 before or it is disabled.', details: [{ reason: 'SERVICE_DISABLED', metadata: { consumer: 'projects/1234', service: url.host } }] } } }
     }
     if (url.host === 'youtube.googleapis.com') return this.youtubeSays(method, url) ?? this.youtube(url, method, new Headers(headers), body, bytes)
     const answer = url.host === 'gmail.googleapis.com' ? this.mail(JSON.parse(body)) : this.sheet(url, method, body)

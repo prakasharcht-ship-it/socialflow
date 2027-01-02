@@ -186,7 +186,7 @@ export function Data({ value }: { value: Json }) {
 
 /** Turns web addresses inside a sentence into links. */
 export function WithLinks({ text }: { text: string }) {
-  return text.split(/(https:\/\/[^\s,]+)/).map((part, i) =>
+  return text.split(/(https:\/\/[^\s,]*[^\s,.:;!?)”"'])/).map((part, i) =>
     i % 2 === 0 ? (
       part
     ) : (
@@ -253,7 +253,9 @@ export function Problems({ list }: { list: string[] }) {
     <Problem>
       <ul>
         {list.map((problem) => (
-          <li key={problem}>{problem}</li>
+          <li key={problem}>
+            <WithLinks text={problem} />
+          </li>
         ))}
       </ul>
     </Problem>

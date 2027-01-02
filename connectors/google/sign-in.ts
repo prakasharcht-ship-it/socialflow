@@ -16,6 +16,10 @@ interface Service {
   api: string
   /** Its address in the library of Google Cloud. */
   library: string
+  /** Which account to take, if it is not just any. */
+  account?: string
+  /** Others in the library that are easy to take for this one. */
+  lookalikes?: string
   sites: string[]
   /** What Lintel asks for, each with what the box next to it says on Google's page. */
   scopes: Record<string, string>
@@ -26,7 +30,7 @@ interface Service {
 }
 
 /** Every Google app signs in the same way, with your own free Google Cloud project. */
-export function googleSignIn({ api, library, sites, scopes, withAddress, test }: Service): SignIn {
+export function googleSignIn({ api, library, account = 'that Lintel should use', lookalikes, sites, scopes, withAddress, test }: Service): SignIn {
   return {
     ...oauth2((values) => ({
       approvePage: APPROVE_PAGE,
@@ -39,13 +43,19 @@ export function googleSignIn({ api, library, sites, scopes, withAddress, test }:
     name: 'Your own Google project',
     description: 'A sign-in from your own free Google Cloud project. Nobody else can use it.',
     how: [
-      `Open ${PERSONAL_PAGE} with the Google account that Lintel should use. This page is for projects that only you use, so Google does not have to check anything.`,
-      'Under “Select Project”, choose “Create a new project” and name it Lintel. If you made one for another Google app before, choose that one.',
-      'As the name of the client, type Lintel. “Application type” is “Web application”. Under “Authorized redirect URIs”, click “Add URI” and paste the address that is shown below.',
+      `Open ${PERSONAL_PAGE} with the Google account ${account}. Look at the picture at the top right: if it shows another account, switch first. What you make here works only for that one account, so Google does not have to check anything.`,
+      'Under “Select Project”, choose “Create a new project” and name it Lintel. If you made one here with the same account before, choose that one.',
+      'As the name of the client, type Lintel. “Application type” has to be “Web application”, and not “Desktop app”. Under “Authorized redirect URIs”, click “Add URI” and paste the return address that is shown below.',
       'Agree to the User Data Policy, and click “Continue”.',
       'Copy the client ID and the client secret, and paste them below. Google shows the secret only once.',
-      `Open https://console.cloud.google.com/apis/library/${library}, check that the project Lintel is chosen at the top, and press “Enable”.`,
-      'Press “Save, then approve” here, and approve with the same Google account. If Google shows boxes to tick, tick all of them.',
+      `Open https://console.cloud.google.com/apis/library/${library}, and check that the page says “${api}” and that the project Lintel is chosen at the top. Then press “Enable”.${lookalikes ? ` ${lookalikes}` : ''}`,
+      'Press “Save, then approve” here, and approve with the same Google account as in step 1. If Google shows boxes to tick, tick all of them.',
+    ],
+    trouble: [
+      { sees: 'Error 400: redirect_uri_mismatch', helps: 'The return address is missing at Google, or the client is not a “Web application”. Open https://console.cloud.google.com/auth/clients, choose the client, and paste the return address of Lintel under “Authorized redirect URIs”. If you can not find that box there, make a new client of the type “Web application”. It can take a few minutes until Google knows about it.' },
+      { sees: 'Error 403: client_user_mismatch', helps: `The project was made with another Google account than the one you just chose. Approve with the account of the project. If that is not the account ${account}, start again from step 1 with the right one.` },
+      { sees: 'Error 403: access_denied', helps: `The project is not of the kind that only you use. Make a new one on ${PERSONAL_PAGE}, and paste its client ID and client secret into Lintel.` },
+      { sees: 'Google has not verified this app', helps: 'It is your own app, so you can go on. Choose “Advanced”, and then the link that leads to Lintel.' },
     ],
     fields: [
       { key: 'clientId', label: 'Client ID', type: 'text', required: true, placeholder: '….apps.googleusercontent.com' },
@@ -84,7 +94,9 @@ export function googleError({ api, library }: Pick<Service, 'api' | 'library'>, 
   const { said, reasons } = readError(answer)
   const words = said === '' ? '' : ` Google said: ${said.slice(0, 300)}`
   if (reasons.some((reason) => NOT_SWITCHED_ON.includes(reason))) {
-    return new StepError('permanent', `The ${api} is not switched on in your Google project. Open https://console.cloud.google.com/apis/library/${library}, press “Enable”, wait a few minutes, and try again.`)
+    const project = readProject(answer)
+    const where = project === '' ? `https://console.cloud.google.com/apis/library/${library}, choose your project at the top` : `https://console.cloud.google.com/apis/library/${library}?project=${project}, which is the right page in your project`
+    return new StepError('permanent', `The ${api} is not switched on in your Google project. Open ${where}, press “Enable”, wait a few minutes, and try again.`)
   }
   if (response.status === 429 || (response.status === 403 && reasons.some((reason) => TOO_FAST.includes(reason)))) {
     const wait = /retry after (\d{4}-[\d-]+T[\d:.]+Z)/i.exec(said)
@@ -98,6 +110,14 @@ export function googleError({ api, library }: Pick<Service, 'api' | 'library'>, 
   if (response.status === 403) return new StepError('permanent', `Google did not allow this.${words}`)
   if (response.status >= 500) return answerToError(response.status, said, response.headers)
   return new StepError('badData', `Google did not accept the request (${response.status}).${words}`)
+}
+
+/** The number of the project that the sign-in belongs to, so that the link opens the right one of several. */
+function readProject(answer: Json): string {
+  const error = ((answer as JsonObject | null)?.['error'] ?? {}) as JsonObject
+  const details = Array.isArray(error['details']) ? (error['details'] as JsonObject[]) : []
+  const named = details.map((one) => text((one?.['metadata'] ?? {}) as JsonObject, 'consumer')).join(' ')
+  return (/projects\/(\d+)/.exec(named) ?? /\bproject (\d+)/.exec(text(error, 'message')))?.[1] ?? ''
 }
 
 /** Google writes the reason in one of three places, depending on the app. */

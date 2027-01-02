@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { EACH, sameGroup, type Field, type Inside, type Json, type JsonObject, type RoundInfo, type RunDetail, type RunStatus, type RunStepDetail } from '#shared'
 import { lineName } from '../editor/places.ts'
 import { api, clock, duration, go, upcoming, useConnectors, useLoad, useOnce, useTitle, when } from '../lib.ts'
-import { Beam, Data, Link, Loading, NotLoaded, Problem, Status, statusLabel, Structure, tone } from '../parts.tsx'
+import { Beam, Data, Link, Loading, NotLoaded, Problem, Status, statusLabel, Structure, tone, WithLinks } from '../parts.tsx'
 import { ReviewSheet } from '../ReviewSheet.tsx'
 
 const MOVING: RunStatus[] = ['waiting', 'running']
@@ -52,7 +52,7 @@ export function Run({ id }: { id: string }) {
       ) : (
         <section className={`verdict tone-${tone(run.status)}`} aria-live="polite">
           <h2>{headline(run)}</h2>
-          {run.message && <p>{run.message}</p>}
+          {run.message && <p><WithLinks text={run.message} /></p>}
           {run.wakeAt && <p>{run.status === 'delayed' ? `It goes on ${upcoming(run.wakeAt)}.` : `The next try is at about ${clock(run.wakeAt)}.`}</p>}
           <div className="buttons">
             {run.hold?.why === 'connection' && run.hold.connection && (
@@ -198,7 +198,7 @@ function StepBeam({ step, all, run }: { step: RunStepDetail; all: RunStepDetail[
       <details key={step.status} open={important}>
         <summary className="beam-head">{head}</summary>
         <div className="beam-body">
-          {step.error && <p className="error-text">{step.error}</p>}
+          {step.error && <p className="error-text"><WithLinks text={step.error} /></p>}
           {step.called && (
             <p>
               <Link href={`/history/${step.called.runId}`}>Open the run of “{step.called.workflowName}”</Link>

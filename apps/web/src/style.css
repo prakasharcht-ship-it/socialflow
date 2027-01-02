@@ -975,6 +975,15 @@ main.alone {
   gap: 0.5rem;
 }
 
+.what-helps {
+  display: grid;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.what-helps dt {
+  font-weight: 600;
+}
+
 /* ---- Wider screens */
 
 @media (min-width: 40rem) {

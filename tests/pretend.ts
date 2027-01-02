@@ -170,6 +170,8 @@ export class PretendThreads {
   reposts: string[] = []
   /** How often it says that a thing is still being fetched. */
   slow = 0
+  /** How often it does not know a finished thing yet when it is to be published. */
+  unknown = 0
   /** What it says about a file that it can not use. */
   broken = ''
   problem: Answer | null = null
@@ -237,6 +239,7 @@ export class PretendThreads {
     if (edge !== 'threads_publish' || !container) return this.no(24, 'The requested resource does not exist')
     if (container.post) return { body: { id: container.post } }
     if (container.status !== 'FINISHED') return this.no(24, 'The media is not ready')
+    if (this.unknown-- > 0) return { status: 400, body: { error: { message: 'The requested resource does not exist', code: 24, error_user_msg: `The media with ID ${fields['creation_id']} cannot be found.` } } }
     const { media_type, image_url, video_url, children, text = '' } = container.fields
     const media = media_type === 'CAROUSEL' ? children!.split(',').map((child) => this.containers.get(child)!.fields['image_url']!) : [image_url ?? video_url ?? []].flat()
     container.post = `t${this.posts.length + 1}`

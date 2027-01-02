@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decide, loadChoices, minuteTick, settleHold } from '#engine'
 import type { StepDefinition } from '#shared'
 import { listAttention } from '../../apps/api/attention.ts'
@@ -551,6 +551,18 @@ describe('From Instagram to your own LinkedIn profile, without Buffer', () => {
 })
 
 describe('From Instagram to Threads, without Buffer', () => {
+  // Threads is given half a minute before each post. Here a second takes ten milliseconds.
+  let waits: number[]
+  beforeEach(() => {
+    waits = []
+    const real = globalThis.setTimeout
+    vi.stubGlobal('setTimeout', (go: () => void, ms = 0) => {
+      waits.push(ms / 1000)
+      return real(go, ms / 100)
+    })
+  })
+  afterEach(() => void vi.unstubAllGlobals())
+
   const direct = async () => ({ place: 'threads', through: { connector: 'threads', connection: await connectThreads() }, target: {} }) as const
 
   it('posts one picture, several, a video and only text', async () => {
@@ -576,6 +588,19 @@ describe('From Instagram to Threads, without Buffer', () => {
     threads.slow = 0
     threads.broken = 'INVALID_ASPEC_RATIO'
     expect(await newPost(workflow)).toMatchObject({ status: 'error', message: expect.stringContaining('INVALID_ASPEC_RATIO') })
+    expect(threads.posts).toHaveLength(1)
+  })
+
+  it('gives Threads the time that it asks for, and tries again if it does not know its own file yet', async () => {
+    const workflow = await switchOn(await direct())
+    threads.unknown = 3
+    expect(await newPost(workflow, ['IMAGE', 'IMAGE'])).toMatchObject({ status: 'success', steps: [{}, {}, { output: { id: 't1', pictures: 2 } }] })
+    // Before that there is only the clock of the AI step.
+    expect(waits.slice(waits.indexOf(30)).filter((seconds) => seconds >= 5)).toEqual([30, 5, 10, 20])
+    expect(threads.posts).toHaveLength(1)
+    // It does not go on forever, and says what Threads said.
+    threads.unknown = 100
+    expect(await newPost(workflow)).toMatchObject({ status: 'error', message: expect.stringContaining('cannot be found') })
     expect(threads.posts).toHaveLength(1)
   })
 

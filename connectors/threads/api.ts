@@ -27,6 +27,9 @@ function answerOf(response: OutboundResponse): JsonObject {
   return data
 }
 
+/** Threads does not know a file yet that it has just taken. A little later it does. */
+export class NotThereYet extends StepError {}
+
 /** Meta sends its own numbers for each kind of problem. */
 function explain(error: JsonObject): StepError {
   const code = Number(error['code'])
@@ -35,7 +38,8 @@ function explain(error: JsonObject): StepError {
   if ([4, 17, 32, 613].includes(code)) return new StepError('temporary', 'Threads says Lintel asked too often. Lintel waits an hour.', { retryAfterMs: HOUR_MS })
   if (code === 1 || code === 2 || error['is_transient'] === true) return new StepError('temporary', `Threads has a problem of its own right now. It said: ${said}`, { received: 'unknown' })
   if (code === 10 || (code >= 200 && code < 300)) return new StepError('permanent', `This sign-in is not allowed to do that. Approve it again, and allow everything that Threads asks. Threads said: ${said}`)
-  return new StepError('badData', `Threads did not accept the post. It said: ${said}`)
+  const refused = `Threads did not accept the post. It said: ${said}`
+  return code === 24 || /cannot be found|non-existent/i.test(said) ? new NotThereYet('badData', refused) : new StepError('badData', refused)
 }
 
 // ---- The sign-in

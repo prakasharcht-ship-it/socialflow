@@ -1,10 +1,15 @@
 import { defineConnector, pictures, StepError, text, type Request } from '#connector-kit'
 import type { Json, JsonObject, Picture } from '#shared'
-import { finish, read, renew, send, SITE } from './api.ts'
+import { finish, NotThereYet, read, renew, send, SITE } from './api.ts'
 
 const MOST = { characters: 500, pictures: 20, alt: 1000 }
 /** Threads fetches the files itself. Lintel asks after these waits if it is done. A video needs longer. */
 const ASK_AGAIN_AFTER_SECONDS = { picture: [2, 3, 5, 10, 20, 30], video: [10, 20, 30, 60, 60, 60] }
+/** Meta asks for about 30 seconds between the last file and the post. Words alone need no wait. */
+const REST_SECONDS = 30
+const LOOK_AGAIN_AFTER_SECONDS = [5, 10, 20, 30, 60]
+/** The engine waits ten minutes for a slow step. Publishing may need four of them. */
+const READY_WITHIN_MS = 5 * 60_000
 /** The clocks of Threads and Lintel may differ a little. */
 const CLOCK_DIFFERENCE_MS = 60_000
 const NEWEST = 50
@@ -112,8 +117,11 @@ export default defineConnector({
         if (length > MOST.characters) throw new StepError('badData', `The text has ${length} characters. Threads takes at most ${MOST.characters}, and an emoji counts as several.`)
 
         // Nobody sees anything of this until it is published, and Threads throws it away after a day.
+        const started = Date.now()
         const me = text(await read(request, 'me', { fields: 'id' }), 'id')
         const prepared = await prepare(request, me, words, all, video)
+        if (all.length > 0 || video !== '') await wait(REST_SECONDS)
+        if (Date.now() - started > READY_WITHIN_MS) throw new StepError('temporary', 'Threads needs very long to load the files.')
         const id = text(await publish(request, me, prepared), 'id')
         const about = await read(request, id, { fields: 'permalink' }).catch(() => ({}))
         return { do: 'next', output: outputOf(input, id, text(about, 'permalink')) }
@@ -135,7 +143,7 @@ function lengthOnThreads(words: string): number {
 async function prepare(request: Request, me: string, words: string, all: Picture[], video: string): Promise<string> {
   const make = async (fields: Record<string, string>) => {
     try {
-      return text(await send(request, `${me}/threads`, fields), 'id')
+      return text(await patiently(() => send(request, `${me}/threads`, fields)), 'id')
     } catch (error) {
       // Nothing was posted yet, so a lost answer is no reason to worry.
       if (error instanceof StepError) throw new StepError(error.kind, error.message, error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs })
@@ -158,24 +166,40 @@ async function prepare(request: Request, me: string, words: string, all: Picture
 
 async function ready(request: Request, id: string, kind: keyof typeof ASK_AGAIN_AFTER_SECONDS): Promise<string> {
   for (const seconds of ASK_AGAIN_AFTER_SECONDS[kind]) {
-    const state = await read(request, id, { fields: 'status,error_message' })
+    const state = await patiently(() => read(request, id, { fields: 'status,error_message' }))
     if (state['status'] === 'FINISHED' || state['status'] === 'PUBLISHED') return id
     if (state['status'] === 'ERROR' || state['status'] === 'EXPIRED') throw new StepError('badData', `Threads could not use the ${kind}. It said: ${text(state, 'error_message') || 'nothing'}`)
-    await new Promise((done) => setTimeout(done, seconds * 1000))
+    await wait(seconds)
   }
   throw new StepError('temporary', `Threads needs very long to load the ${kind}.`)
 }
 
 /** Publishing the same thing again gives the same post, so a lost answer can simply be asked for once more. */
 async function publish(request: Request, me: string, id: string): Promise<JsonObject> {
+  const once = () => patiently(() => send(request, `${me}/threads_publish`, { creation_id: id }))
   try {
-    return await send(request, `${me}/threads_publish`, { creation_id: id })
+    return await once()
   } catch (error) {
     if (!(error instanceof StepError) || error.received !== 'unknown') throw error
-    await new Promise((done) => setTimeout(done, 3000))
-    return send(request, `${me}/threads_publish`, { creation_id: id })
+    await wait(3)
+    return once()
   }
 }
+
+/** Only for "I do not know this file": then nothing has happened, and it can be asked again. */
+async function patiently<T>(ask: () => Promise<T>): Promise<T> {
+  for (const seconds of LOOK_AGAIN_AFTER_SECONDS) {
+    try {
+      return await ask()
+    } catch (error) {
+      if (!(error instanceof NotThereYet)) throw error
+      await wait(seconds)
+    }
+  }
+  return ask()
+}
+
+const wait = (seconds: number) => new Promise<void>((done) => setTimeout(done, seconds * 1000))
 
 /** Threads may tidy up links and spaces. */
 const plain = (words: string): string => words.replace(/https?:\/\/\S+/g, 'link').replace(/\s+/g, ' ').trim()
